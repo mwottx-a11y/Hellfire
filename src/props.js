@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import { drawSprite, spriteReady, spriteAnchor, dirIndex } from './sprites.js';
 import { TAU, shade, rgba } from './util.js';
-import { drawGlow, drawFlame, shadow, light } from './gfx.js';
+import { drawGlow, drawFlame, shadow, light, up } from './gfx.js';
 import { drawIcon } from './icons.js';
 
 export function drawRewardOrb(c, it, t) {
@@ -23,7 +23,7 @@ export function drawRewardOrb(c, it, t) {
   c.fillStyle = '#120a14'; c.beginPath(); c.arc(it.x, y, 17 * born, 0, TAU); c.fill();
   c.strokeStyle = col; c.lineWidth = 2.5; c.beginPath(); c.arc(it.x, y, 17 * born, 0, TAU); c.stroke();
   drawIcon(c, it.icon, it.x, y, 25 * born, { color: it.iconColor, glow: false });
-  light(it.x, it.y - 20, 190, col, 0.9);
+  light(...up(it.x, it.y, 20), 190, col, 0.9);
 }
 
 export function drawPedestal(c, it, t) {
@@ -48,7 +48,7 @@ export function drawPedestal(c, it, t) {
   c.fillStyle = 'rgba(12,6,10,0.85)'; c.beginPath(); c.roundRect ? c.roundRect(it.x - w / 2, it.y + 9, w, 17, 8) : c.rect(it.x - w / 2, it.y + 9, w, 17); c.fill();
   drawIcon(c, 'cinders', it.x - w / 2 + 10, it.y + 17.5, 13, { glow: false });
   c.fillStyle = afford ? '#ffe9b0' : '#ff6a6a'; c.fillText(txt, it.x + 7, it.y + 18);
-  light(it.x, it.y - 30, 110, col, 0.5);
+  light(...up(it.x, it.y, 30), 110, col, 0.5);
 }
 
 export function drawFountain(c, it, t) {
@@ -67,7 +67,7 @@ export function drawFountain(c, it, t) {
     drawGlow(c, it.x + Math.sin(i * 2.4 + t) * 12, it.y - 10 - k * 46, 5 * (1 - k) + 1, col, 1 - k);
   }
   c.globalCompositeOperation = 'source-over';
-  light(it.x, it.y - 14, 170, col, 0.8);
+  light(...up(it.x, it.y, 14), 170, col, 0.8);
 }
 
 /** The great pyre at the heart of the hub. */
@@ -93,7 +93,7 @@ export function drawPyre(c, it, t) {
     const x = it.x + Math.cos(a) * 30, y = it.y + Math.sin(a) * 11;
     if (Math.sin(a) >= 0) { c.fillStyle = '#5a4a48'; c.beginPath(); c.ellipse(x, y - 3, 8, 6, 0, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,160,90,0.25)'; c.beginPath(); c.ellipse(x, y - 5, 6, 2.5, 0, 0, TAU); c.fill(); }
   }
-  light(it.x, it.y - 30, 420, '#ff8a3a', 1.1 + 0.08 * Math.sin(t * 11));
+  light(...up(it.x, it.y, 30), 420, '#ff8a3a', 1.1 + 0.08 * Math.sin(t * 11));
 }
 
 /** The Reliquary: a slab of soulglass where permanent upgrades are bought. */
@@ -118,7 +118,7 @@ export function drawReliquary(c, it, t) {
   c.globalCompositeOperation = 'lighter';
   drawGlow(c, it.x, y - 34, 18, '#6ff2e0', 0.5 + 0.3 * Math.sin(t * 3));
   c.globalCompositeOperation = 'source-over';
-  light(it.x, it.y - 30, 220, col, 0.85);
+  light(...up(it.x, it.y, 30), 220, col, 0.85);
 }
 
 /** The Armory: a weapon rack. */
@@ -138,17 +138,17 @@ export function drawArmory(c, it, t) {
   c.fillStyle = '#6a5a60'; c.beginPath(); c.arc(it.x + 17, it.y - 26, 6.5, 0, TAU); c.fill(); c.fillRect(it.x + 12.5, it.y - 24, 9, 12);
   c.fillStyle = '#e8c27a'; c.fillRect(it.x + 12.5, it.y - 15, 9, 2.5);
   c.globalCompositeOperation = 'lighter'; drawGlow(c, it.x, it.y - 24, 44, '#ffb35a', 0.25 + 0.06 * Math.sin(t * 2)); c.globalCompositeOperation = 'source-over';
-  light(it.x, it.y - 20, 170, '#ffb35a', 0.6);
+  light(...up(it.x, it.y, 20), 170, '#ffb35a', 0.6);
 }
 
 const NPC_O = { sy: 1 }, NPC_AN = [0, 0];
 /** Hub characters look out of the screen, and turn to the player when they come close (never fully away). */
 function npcDir(it) {
   const p = G.player;
-  let a = Math.PI / 2;
+  let a = Math.PI * 0.75;            // south-west: straight at the camera
   if (p && !p.dead) {
     const dx = p.x - it.x, dy = p.y - it.y;
-    if (dx * dx + dy * dy < 190 * 190 && dy > -20) a = Math.atan2(dy, dx);
+    if (dx * dx + dy * dy < 190 * 190 && dy - dx > -28) a = Math.atan2(dy, dx);
   }
   return (it.sprDir = dirIndex(a, it.sprDir));
 }
@@ -200,7 +200,7 @@ export function drawPeddler(c, it, t) {
     drawSprite(c, 'peddler', fr, dir, it.x, it.y, NPC_O);
     const a = spriteAnchor('peddler', 'face', fr, dir, NPC_AN);
     if (a && dir < 5) { c.globalCompositeOperation = 'lighter'; drawGlow(c, it.x + a[0], it.y + a[1], 14, '#ffd54a', 0.3 + 0.15 * Math.sin(t * 4)); c.globalCompositeOperation = 'source-over'; }
-    light(it.x, it.y - 30, 150, '#ffd54a', 0.5);
+    light(...up(it.x, it.y, 30), 150, '#ffd54a', 0.5);
     return;
   }
   const x = it.x, y = it.y - bob;
@@ -220,13 +220,13 @@ export function drawPeddler(c, it, t) {
   c.fillStyle = '#ffd54a'; c.beginPath(); c.arc(x - 3.3, y - 38.5, 2.5, 0, TAU); c.arc(x + 3.3, y - 38.5, 2.5, 0, TAU); c.fill();
   c.strokeStyle = '#ffd54a'; c.lineWidth = 1.2; c.beginPath(); c.arc(x, y - 36, 4.5, 0.25, Math.PI - 0.25); c.stroke();
   c.globalCompositeOperation = 'lighter'; drawGlow(c, x, y - 38, 14, '#ffd54a', 0.5 + 0.2 * Math.sin(t * 4)); c.globalCompositeOperation = 'source-over';
-  light(x, y - 30, 150, '#ffd54a', 0.5);
+  light(...up(x, y, 30), 150, '#ffd54a', 0.5);
 }
 
 /** Small floating label above an interactable when it is in range. */
 export function drawPromptRing(c, it, t) {
   c.strokeStyle = 'rgba(255,233,176,0.75)'; c.lineWidth = 2;
   c.setLineDash([6, 5]); c.lineDashOffset = -t * 22;
-  c.beginPath(); c.ellipse(it.x, it.y + 2, (it.ring || 26), (it.ring || 26) * 0.42, 0, 0, TAU); c.stroke();
+  c.beginPath(); c.arc(it.x, it.y, (it.ring || 26) * 1.15, 0, TAU); c.stroke();
   c.setLineDash([]);
 }

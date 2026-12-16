@@ -44,4 +44,5 @@ and direction, so the game can attach live effects (a flame, a charging glow) to
 
     HF_TMP=/some/tmp python study.py [--preview] [--land] [--port] [camera ids...]
 
-It is a look test only: the room in it is hand-placed, not built the way the game builds rooms.
+It is a look test only: the room in it is hand-placed, not built the way the game builds rooms. The game adopted
+camera **D** from it (orthographic, turned 45 degrees, 30 degrees above the floor).

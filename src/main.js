@@ -2,12 +2,12 @@
 import { G, hooks } from './state.js';
 import { clamp, damp, rand, lerp } from './util.js';
 import {
-  initGfx, ctx, canvas, applyCamera, worldScale, viewBounds, setMaxDpr, getMaxDpr,
+  initGfx, ctx, canvas, applyCamera, applyGround, applyBillboard, viewBounds, setMaxDpr, getMaxDpr,
   updateParticles, drawParticles, updateEffects, drawEffects, updateTexts, drawTexts,
   beginLights, updateTempLights, renderLighting, renderPost, light, particle, P_GLOW, resetTransform, worldToScreen,
+  isoX, isoY, isoAngle, up, PROJ_LIFT, ISO_Z, shadow,
 } from './gfx.js';
-import { NORTH_WALL_H, PILLAR_H, drawAbyss, drawFloor, drawHazards, addRoomLights, drawProp, drawDoor } from './world.js';
-import { T } from './state.js';
+import { NORTH_WALL_H, drawAbyss, drawFloor, drawHazards, addRoomLights, drawProp, drawDoor, drawDoorGlow } from './world.js';
 import { loadMeta } from './meta.js';
 import { initInput, pollInput, input } from './input.js';
 import { updatePlayer, drawPlayer, recalcStats } from './player.js';
@@ -150,17 +150,18 @@ function updateCamera(realDt, dt) {
   const s = G.view.zoom * cam.zoomMul;
   const vw = G.view.w / s, vh = G.view.h / s;
   const portrait = G.view.h > G.view.w;
-  let tx = p.x, ty = p.y - 14;
-  if (p.moving && !p.dead) { tx += Math.cos(p.moveAng) * 22; ty += Math.sin(p.moveAng) * 16; }
+  // everything here is in screen space: the room is a diamond, wider than it is tall
+  let tx = isoX(p.x, p.y), ty = isoY(p.x, p.y) - 18;
+  if (p.moving && !p.dead) { const a = isoAngle(p.moveAng); tx += Math.cos(a) * 24; ty += Math.sin(a) * 14; }
   const boss = G.boss && !G.boss.dead ? G.boss : null;
-  if (boss) { tx = lerp(tx, boss.x, 0.22); ty = lerp(ty, boss.y, 0.22); }
-  if (!started) { tx = room.cx + Math.sin(G.real * 0.25) * 30; ty = room.cy - 20; }
+  if (boss) { tx = lerp(tx, isoX(boss.x, boss.y), 0.22); ty = lerp(ty, isoY(boss.x, boss.y), 0.22); }
+  if (!started) { tx = isoX(room.cx, room.cy) + Math.sin(G.real * 0.25) * 30; ty = isoY(room.cx, room.cy) - 30; }
   // keep the hero above the thumbs in portrait
-  if (portrait) ty += vh * 0.07;
-  // clamp to the room (with margins for the back wall and the abyss rim)
-  const mx = 70, top = room.y0 - NORTH_WALL_H - 50, bot = room.y1 + (portrait ? vh * 0.3 : 90);
-  const lo = room.x0 - mx + vw / 2, hi = room.x1 + mx - vw / 2;
-  tx = lo > hi ? lerp((room.x0 + room.x1) / 2, tx, 0.25) : clamp(tx, lo, hi);
+  if (portrait) ty += vh * 0.06;
+  // clamp to the room (with margins for the far walls and the abyss rim)
+  const R = room.iso, mx = 70, top = R.y0 - NORTH_WALL_H * ISO_Z - 46, bot = R.y1 + (portrait ? vh * 0.26 : 80);
+  const lo = R.x0 - mx + vw / 2, hi = R.x1 + mx - vw / 2;
+  tx = lo > hi ? lerp((R.x0 + R.x1) / 2, tx, 0.25) : clamp(tx, lo, hi);
   const loY = top + vh / 2, hiY = bot - vh / 2;
   ty = loY > hiY ? lerp((top + bot) / 2, ty, 0.25) : clamp(ty, loY, hiY);
   const k = damp(started ? 7 : 1.2, realDt);
@@ -182,19 +183,20 @@ function spawnMotes(dt) {
   moteT = 0.11;
   const B = G.room.biome, vb = viewBounds(40);
   const x = rand(vb.x0, vb.x1), y = rand(vb.y0, vb.y1);
-  particle(P_GLOW, x, y, rand(-10, 10), rand(-26, -8), rand(2.2, 4.5), rand(1.6, 3.6), B.mote || '#ffb070', { drag: 0.2, g: -4, a: 0.7 });
+  particle(P_GLOW, x, y, rand(-10, 10), rand(-26, -8), rand(2.2, 4.5), rand(1.6, 3.6), B.mote || '#ffb070', { drag: 0.2, g: -4, a: 0.7, iso: true });
 }
 
 // ------------------------------------------------------------------------------------------------ render
+// Things that stand up are sorted back to front: the camera looks north-east, so "nearer" is further south-west.
 const list = [];
 let listN = 0;
-function push(y, kind, o) {
+function push(x, y, kind, o) {
   let it = list[listN];
-  if (!it) it = list[listN] = { y: 0, kind: 0, o: null };
-  it.y = y; it.kind = kind; it.o = o;
+  if (!it) it = list[listN] = { d: 0, kind: 0, o: null };
+  it.d = y - x; it.kind = kind; it.o = o;
   listN++;
 }
-const byY = (a, b) => a.y - b.y;
+const byDepth = (a, b) => a.d - b.d;
 
 function render(fade) {
   const room = G.room, p = G.player, t = G.time, B = room.biome;
@@ -203,54 +205,58 @@ function render(fade) {
   drawAbyss(c, room, G.real);
   applyCamera(c);
   drawFloor(c, room);
+  // flat on the floor
+  applyGround(c);
   drawHazards(c, room, t);
+  for (const d of room.doors) drawDoorGlow(c, d, t);
   drawZones(c);
   drawTelegraphs(c);
+  if (p.prompt && !G.uiOpen) drawPromptRing(c, p.prompt, G.real);
+  for (const pr of G.projectiles) shadow(c, pr.x, pr.y, Math.min(11, pr.r * 0.8), Math.min(11, pr.r * 0.8), pr.team === 'enemy' ? 0.34 : 0.2);
   drawEffects(c, true);
   for (const d of room.doors) drawDoor(c, d, room, t);
-  if (p.prompt && !G.uiOpen) drawPromptRing(c, p.prompt, G.real);
 
-  // y-sorted world
-  const vb = viewBounds(160);
+  // depth-sorted world
   listN = 0;
-  for (const pl of room.pillars) if (pl.x > vb.x0 - T && pl.x < vb.x1 && pl.y > vb.y0 - T && pl.y < vb.y1 + PILLAR_H) push(pl.sortY, 0, pl);
-  for (const pr of room.props) if (!pr.dead && pr.kind !== 'collider') push(pr.sortY, 1, pr);
-  for (const it of G.interactables) if (!it.dead && it.draw) push(it.sortY !== undefined ? it.sortY : it.y, 2, it);
-  for (const e of G.enemies) if (!e.dead) push(e.y, 3, e);
-  for (const k of G.pickups) push(k.y, 4, k);
-  for (const pr of G.projectiles) push(pr.y + 4, 5, pr);
-  push(p.y, 6, p);
+  for (const pl of room.pillars) push(pl.cx, pl.cy, 0, pl);
+  for (const pr of room.props) if (!pr.dead && pr.kind !== 'collider') push(pr.x, pr.sortY, 1, pr);
+  for (const it of G.interactables) if (!it.dead && it.draw) push(it.x, it.sortY !== undefined ? it.sortY : it.y, 2, it);
+  for (const e of G.enemies) if (!e.dead) push(e.x, e.y, 3, e);
+  for (const k of G.pickups) push(k.x, k.y, 4, k);
+  for (const pr of G.projectiles) push(pr.x, pr.y + 4, 5, pr);
+  push(p.x, p.y, 6, p);
   // sort only the live part of the pooled list
-  const live = list.slice(0, listN).sort(byY);
+  const live = list.slice(0, listN).sort(byDepth);
   for (let i = 0; i < live.length; i++) {
     const it = live[i], o = it.o;
     switch (it.kind) {
-      case 0: c.drawImage(o.sprite, o.x, o.y - PILLAR_H, T, T + PILLAR_H); break;
-      case 1: drawProp(c, o, room, t); break;
-      case 2: o.draw(c, o, t); break;
-      case 3: drawEnemy(c, o); break;
-      case 4: drawPickup(c, o); break;
-      case 5: drawProjectile(c, o); break;
-      case 6: drawPlayer(c); break;
+      case 0: applyCamera(c); c.drawImage(o.sprite, o.sx, o.sy, o.sw, o.sh); break;
+      case 1: applyBillboard(c, o.x, o.y, o.h || 0); drawProp(c, o, room, t); break;
+      case 2: applyBillboard(c, o.x, o.y); o.draw(c, o, t); break;
+      case 3: applyBillboard(c, o.x, o.y); drawEnemy(c, o); break;
+      case 4: applyBillboard(c, o.x, o.y); drawPickup(c, o); break;
+      case 5: applyBillboard(c, o.x, o.y, PROJ_LIFT); drawProjectile(c, o); break;
+      case 6: applyBillboard(c, o.x, o.y); drawPlayer(c); break;
     }
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   }
   drawEffects(c, false);
+  applyCamera(c);
   drawParticles(c);
   c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
 
   // lighting
   addRoomLights(room, t);
-  if (!p.dead) light(p.x, p.y - 16, 310, '#ffb070', 1);
-  else light(p.x, p.y - 16, 250 * Math.max(0.25, 1 - p.deadT * 0.5), '#ff7040', 0.8);
-  for (const e of G.enemies) if (!e.dead && !(e.spawnT > 0)) light(e.x, e.y - e.r, e.boss ? 240 : e.r * 4.2 + 30, e.boss || e.elite ? e.color : null, e.boss ? 0.9 : 0.55);
-  for (const pr of G.projectiles) light(pr.x, pr.y - 10, 70, pr.color || null, 0.6);
+  if (!p.dead) light(...up(p.x, p.y, 16), 310, '#ffb070', 1);
+  else light(...up(p.x, p.y, 16), 250 * Math.max(0.25, 1 - p.deadT * 0.5), '#ff7040', 0.8);
+  for (const e of G.enemies) if (!e.dead && !(e.spawnT > 0)) light(...up(e.x, e.y, e.r), e.boss ? 240 : e.r * 4.2 + 30, e.boss || e.elite ? e.color : null, e.boss ? 0.9 : 0.55);
+  for (const pr of G.projectiles) light(...up(pr.x, pr.y, PROJ_LIFT), 70, pr.color || null, 0.6);
   for (const tg of G.telegraphs) { if (tg.shape === 'line') continue; light(tg.x, tg.y, (tg.r || 60) * 1.5, null, 0.5); }
   renderLighting(B.ambient, B.ambientA);
 
   // unlit overlays
+  for (const e of G.enemies) if (!e.dead) { applyBillboard(c, e.x, e.y); drawEnemyBar(c, e); }
   applyCamera(c);
-  for (const e of G.enemies) if (!e.dead) drawEnemyBar(c, e);
   drawLabels(c);
   drawTexts(c);
   resetTransform(c);
@@ -297,11 +303,11 @@ function drawLabels(c) {
   for (const it of G.interactables) {
     if (it.dead || !it.title) continue;
     if (!any) { any = true; c.font = "700 10px Cinzel, serif"; c.textAlign = 'center'; c.textBaseline = 'middle'; }
-    const y = it.y - (it.titleY || 60) + Math.sin(G.real * 1.6 + it.x) * 1.5;
+    const x = isoX(it.x, it.y), y = isoY(it.x, it.y) - (it.titleY || 60) + Math.sin(G.real * 1.6 + it.x) * 1.5;
     const near = G.player.prompt === it;
     c.globalAlpha = near ? 1 : 0.78;
-    c.lineWidth = 3; c.strokeStyle = 'rgba(8,4,10,0.85)'; c.strokeText(it.title.toUpperCase(), it.x, y);
-    c.fillStyle = near ? '#fff3de' : '#e8c27a'; c.fillText(it.title.toUpperCase(), it.x, y);
+    c.lineWidth = 3; c.strokeStyle = 'rgba(8,4,10,0.85)'; c.strokeText(it.title.toUpperCase(), x, y);
+    c.fillStyle = near ? '#fff3de' : '#e8c27a'; c.fillText(it.title.toUpperCase(), x, y);
   }
   c.globalAlpha = 1;
 }

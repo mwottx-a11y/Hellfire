@@ -3,7 +3,7 @@ import { G, hooks } from './state.js';
 import { drawSprite, spriteReady, dirIndex, spriteAnchor } from './sprites.js';
 import { TAU, clamp, lerp, rand, damp, angDiff, angTo, dist, dist2, chance, pick } from './util.js';
 import { input, consume } from './input.js';
-import { fx, sparks, embers, smoke, shake, hitstop, flashLight, drawGlow, drawFlame, shadow, light, particle, P_GLOW, P_SMOKE, worldToScreen, floatText } from './gfx.js';
+import { fx, sparks, embers, smoke, shake, hitstop, flashLight, drawGlow, drawFlame, shadow, light, particle, P_GLOW, P_SMOKE, worldToScreen, floatText, isoAngle, velAngle, groundAngle, up, PROJ_LIFT, ISO_X, ISO_Y } from './gfx.js';
 import { has, val, hasRune, slotPatron } from './boons.js';
 import { rank } from './meta.js';
 import { moveEntity, inHazard, resolveCircle } from './world.js';
@@ -75,8 +75,8 @@ function slotMult(slot) {
 function getAim(range) {
   const p = G.player;
   if (input.aimActive) {
-    const [sx, sy] = worldToScreen(p.x, p.y - 16);
-    return Math.atan2(input.aimY * G.view.dpr - sy, input.aimX * G.view.dpr - sx);
+    const [sx, sy] = worldToScreen(...up(p.x, p.y, 16));
+    return groundAngle(input.aimX * G.view.dpr - sx, input.aimY * G.view.dpr - sy);
   }
   const ref = p.moving ? p.moveAng : p.aim;
   let best = null, bs = 1e9;
@@ -140,20 +140,20 @@ function attackHit() {
   p.struck = true;
   if (w === 'blade') {
     const col = slotColor('attack', '#ffb35a');
-    if (a.heavy) { fx.thrust(p.x, p.y - 14, p.aim, a.range + 16, col, 0.22, 20); fx.slash(p.x, p.y - 14, p.aim, a.range, a.arc, col, 0.2, a.dir, 0.5); }
-    else fx.slash(p.x, p.y - 14, p.aim, a.range, a.arc, col, 0.2, a.dir);
+    if (a.heavy) { fx.thrust(...up(p.x, p.y, 14), p.aim, a.range + 16, col, 0.22, 20); fx.slash(...up(p.x, p.y, 14), p.aim, a.range, a.arc, col, 0.2, a.dir, 0.5); }
+    else fx.slash(...up(p.x, p.y, 14), p.aim, a.range, a.arc, col, 0.2, a.dir);
     audio.sfx(a.heavy ? 'swing3' : a.step ? 'swing2' : 'swing1');
     const n = strike('attack', a.dmg, a.range, a.arc, a.knock, a.heavy, p.aim);
     if (a.heavy && hasRune('r_wave')) {
       spawnProjectile({
-        team: 'player', x: p.x + Math.cos(p.aim) * 40, y: p.y - 12 + Math.sin(p.aim) * 40, angle: p.aim, speed: 560, r: 30, life: 0.55, pierce: true,
+        team: 'player', x: p.x + Math.cos(p.aim) * 40, y: p.y + Math.sin(p.aim) * 40, angle: p.aim, speed: 560, r: 30, life: 0.55, pierce: true,
         dmg: 30 * slotMult('attack'), kind: 'attack', slot: 'attack', color: col, knock: 160, draw: drawWave,
       });
     }
     if (a.heavy) shake(n ? 5 : 2);
   } else if (w === 'fists') {
     const col = slotColor('attack', '#ffb35a');
-    fx.thrust(p.x + Math.cos(p.aim + 1.57 * a.dir) * 7, p.y - 16 + Math.sin(p.aim + 1.57 * a.dir) * 4, p.aim, a.range + 6, col, 0.13, a.heavy ? 18 : 11);
+    fx.thrust(...up(p.x + Math.cos(p.aim + 1.57 * a.dir) * 7, p.y + Math.sin(p.aim + 1.57 * a.dir) * 7, 16), p.aim, a.range + 6, col, 0.13, a.heavy ? 18 : 11);
     audio.sfx(a.heavy ? 'swing3' : 'punch', { pitch: a.heavy ? 1 : 1 + a.step * 0.04 });
     strike('attack', a.dmg, a.range, a.arc, a.knock, a.heavy, p.aim);
     if (a.heavy && hasRune('r_quake')) {
@@ -171,7 +171,7 @@ function throwChakram(angle, scale) {
   const p = G.player;
   const big = hasRune('r_big');
   spawnProjectile({
-    team: 'player', x: p.x + Math.cos(angle) * 18, y: p.y - 14 + Math.sin(angle) * 18, angle, speed: 690, r: big ? 22 : 14, life: 5,
+    team: 'player', x: p.x + Math.cos(angle) * 18, y: p.y + Math.sin(angle) * 18, angle, speed: 690, r: big ? 22 : 14, life: 5,
     pierce: true, ghost: true, dmg: 15 * scale * (big ? 1.4 : 1), color: slotColor('attack', '#ffb35a'), back: false, travelled: 0, spin: rand(TAU), breaks: true,
     update(pr, dt) {
       pr.spin += dt * 24;
@@ -183,12 +183,12 @@ function throwChakram(angle, scale) {
         const wallAhead = G.room && (G.room.tiles && (blocked(pr.x + pr.vx * 0.04, pr.y + pr.vy * 0.04)));
         if (sp < 130 || pr.travelled > 330 || wallAhead) { pr.back = true; pr.hit.clear(); if (wallAhead) sparks(pr.x, pr.y, 5, pr.color, 200); }
       } else {
-        const a = angTo(pr.x, pr.y, pl.x, pl.y - 14);
+        const a = angTo(pr.x, pr.y, pl.x, pl.y);
         const sp = Math.min(900, Math.hypot(pr.vx, pr.vy) + 2600 * dt);
         pr.vx = Math.cos(a) * sp; pr.vy = Math.sin(a) * sp;
-        if (dist2(pr.x, pr.y, pl.x, pl.y - 14) < 26 * 26) { pr.dead = true; audio.sfx('chakramCatch', { volume: 0.4 }); }
+        if (dist2(pr.x, pr.y, pl.x, pl.y) < 26 * 26) { pr.dead = true; audio.sfx('chakramCatch', { volume: 0.4 }); }
       }
-      if (chance(dt * 30)) particle(P_GLOW, pr.x, pr.y, 0, 0, 0.2, pr.r * 0.5, pr.color);
+      if (chance(dt * 30)) particle(P_GLOW, ...up(pr.x, pr.y, PROJ_LIFT), 0, 0, 0.2, pr.r * 0.5, pr.color);
     },
     onHit(pr, e) {
       const mult = slotMult('attack') * (pr.back && hasRune('r_return') ? 2 : 1);
@@ -221,7 +221,7 @@ function startSpecial() {
     const long = hasRune('r_orbit');
     p.orbit = { t: 0, dur: long ? 6.4 : 3.2, n: long ? 4 : 3, col, hits: new Map() };
     audio.sfx('chakramThrow', { pitch: 0.7 }); audio.sfx('fireWhoosh', { volume: 0.6 });
-    fx.ring(p.x, p.y - 12, 10, 80, col, 0.3, 5);
+    fx.ring(...up(p.x, p.y, 12), 10, 80, col, 0.3, 5);
   }
   if (hooks.onHud) hooks.onHud();
 }
@@ -232,9 +232,9 @@ function specialUpdate(dt) {
     const big = hasRune('r_spin');
     const R = big ? 142 : 106;
     const doHit = () => {
-      fx.slash(p.x, p.y - 12, p.aim, R, TAU * 0.98, a.col, 0.3, 1, 0.45);
+      fx.slash(...up(p.x, p.y, 12), p.aim, R, TAU * 0.98, a.col, 0.3, 1, 0.45);
       fx.ring(p.x, p.y, 20, R, a.col, 0.3, 6, true);
-      embers(p.x, p.y - 10, 10, a.col, { speed: 240, up: 10, size: 6 });
+      embers(...up(p.x, p.y, 10), 10, a.col, { speed: 240, up: 10, size: 6 });
       flashLight(p.x, p.y, R * 2.2, a.col, 0.3);
       shake(6);
       const um = p.umbral > 0;
@@ -264,7 +264,7 @@ function specialUpdate(dt) {
     breakProps(p.x, p.y, 40);
     if (p.stateT >= a.dur && !p.struck) {
       p.struck = true;
-      fx.thrust(p.x, p.y - 16, -Math.PI / 2, 70, a.col, 0.25, 22);
+      fx.thrust(...up(p.x, p.y, 16), -Math.PI / 2, 70, a.col, 0.25, 22);
       if (hasRune('r_meteor')) { explosion(p.x, p.y, 95, a.col); aoe(p.x, p.y, 95, 30 * slotMult('special'), { kind: 'aoe', knock: 260, color: a.col }); }
     }
   }
@@ -278,7 +278,7 @@ function updateOrbit(dt) {
   const R = 74, mult = slotMult('special');
   for (let i = 0; i < o.n; i++) {
     const a = o.t * 6.4 + (i / o.n) * TAU;
-    const x = p.x + Math.cos(a) * R, y = p.y - 12 + Math.sin(a) * R * 0.8;
+    const x = p.x + Math.cos(a) * R, y = p.y + Math.sin(a) * R;
     for (const e of G.enemies.slice()) {
       if (e.dead || dist(x, y, e.x, e.y - e.r * 0.5) > 20 + e.r) continue;
       const last = o.hits.get(e) || -9;
@@ -296,7 +296,7 @@ function doCast() {
   if (p.castRegen <= 0) p.castRegen = 3.4;
   p.aim = getAim(600);
   const patron = slotPatron('cast');
-  const x = p.x + Math.cos(p.aim) * 16, y = p.y - 14 + Math.sin(p.aim) * 16;
+  const x = p.x + Math.cos(p.aim) * 16, y = p.y + Math.sin(p.aim) * 16;
   const m = p.stats.dmg * (has('b_supper') && p.hp < p.stats.maxHp * 0.4 ? 1 + val('b_supper') / 100 : 1);
   audio.sfx('cast');
   p.kx -= Math.cos(p.aim) * 70; p.ky -= Math.sin(p.aim) * 70;
@@ -321,7 +321,7 @@ function doCast() {
         for (const e of G.enemies.slice()) {
           if (n >= 3 || e.dead || e.spawnT > 0 || dist(pr.x, pr.y, e.x, e.y) > 140 + e.r) continue;
           n++;
-          fx.bolt(pr.x, pr.y, e.x, e.y - e.r, '#bfefff', 0.14, 2, 10);
+          fx.bolt(...up(pr.x, pr.y, PROJ_LIFT), ...up(e.x, e.y, e.r), '#bfefff', 0.14, 2, 10);
           damageEnemy(e, d, { kind: 'bolt', color: '#bfefff', noProc: true });
         }
         if (n) { audio.sfx('lightning', { volume: 0.3, pitch: 1.3 }); flashLight(pr.x, pr.y, 140, '#bfefff', 0.12, 0.6); }
@@ -343,7 +343,7 @@ function doCast() {
           const t = nearestEnemy(pr.x, pr.y, 360);
           if (t && pr.t > 0.08) {
             const sp = Math.hypot(pr.vx, pr.vy), a = Math.atan2(pr.vy, pr.vx);
-            const na = a + clamp(angDiff(a, angTo(pr.x, pr.y, t.x, t.y - t.r * 0.6)), -7 * dt, 7 * dt);
+            const na = a + clamp(angDiff(a, angTo(pr.x, pr.y, t.x, t.y)), -7 * dt, 7 * dt);
             pr.vx = Math.cos(na) * sp; pr.vy = Math.sin(na) * sp; pr.angle = na;
           }
         },
@@ -381,7 +381,7 @@ function startDash() {
   p.dashHit = new Set(); p.dashTrail = 0; p.dashFrom = { x: p.x, y: p.y };
   p.atk = null;
   audio.sfx('dash');
-  smoke(p.x, p.y - 4, 3, '#3a2a30', { size: 9, a: 0.4 });
+  smoke(...up(p.x, p.y, 4), 3, '#3a2a30', { size: 9, a: 0.4 });
   const patron = slotPatron('dash');
   if (patron === 'storm') { const d = val('s_dash') * p.stats.dmg, x = p.x, y = p.y; later(0.06, () => lightningStrike(x, y, d, 84)); }
   if (hooks.onHud) hooks.onHud();
@@ -395,7 +395,7 @@ function endDash() {
   else if (patron === 'frost') {
     audio.sfx('freeze', { volume: 0.5, pitch: 1.2 });
     fx.ring(p.x, p.y, 10, 115, '#bfeeff', 0.3, 6, true);
-    sparks(p.x, p.y - 6, 12, '#dff6ff', 260);
+    sparks(...up(p.x, p.y, 6), 12, '#dff6ff', 260);
     flashLight(p.x, p.y, 200, '#8fd8ff', 0.25);
     aoe(p.x, p.y, 115, val('i_dash') * m, { kind: 'aoe', color: '#bfeeff', each: (e) => addChill(e, 4) });
   } else if (patron === 'shadow') { p.umbral = 2.2; }
@@ -406,10 +406,10 @@ function addGhost(color) {
   const x = p.x, y = p.y, flip = Math.cos(p.aim) >= 0 ? 1 : -1;
   if (spriteReady('wick')) {
     const dir = p.sprDir || 0, fr = p.state === 'dash' ? 'dash' : 'attack', o = { tint: color, tintA: 1 };
-    fx.ghost((c) => drawSprite(c, 'wick', fr, dir, x, y, o), 0.26);
+    fx.ghost((c) => drawSprite(c, 'wick', fr, dir, x, y, o), 0.26, x, y);
     return;
   }
-  fx.ghost((c) => drawSilhouette(c, x, y, flip, color), 0.26);
+  fx.ghost((c) => drawSilhouette(c, x, y, flip, color), 0.26, x, y);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -490,7 +490,7 @@ export function updatePlayer(dt) {
         p.dashHit.add(e);
         damageEnemy(e, val('b_dash') * s.dmg, { kind: 'dash', angle: p.dashDir, knock: 120, color: '#ff9aa8' });
         addRend(e);
-        fx.slash(e.x, e.y - e.r, p.dashDir + 1.57, 34, 2.2, '#ff3355', 0.18, 1);
+        fx.slash(...up(e.x, e.y, e.r), p.dashDir + 1.57, 34, 2.2, '#ff3355', 0.18, 1);
       }
     }
     if (p.stateT >= dur) endDash();
@@ -597,6 +597,9 @@ export function drawPlayer(c) {
   const C = (col) => (hurt ? '#ffffff' : col);
   const w = weapon();
   let x = p.x, y = p.y;
+  // The body is drawn upright, so from here on the aim and dash directions are the angles they have on screen.
+  const worldAim = p.aim, worldDash = p.dashDir, svx = (p.vx + p.vy) * ISO_X;
+  p.aim = isoAngle(worldAim); p.dashDir = isoAngle(worldDash || 0);
   const ca = Math.cos(p.aim), sa = Math.sin(p.aim);
   const flip = ca >= 0 ? 1 : -1;
   const spd = Math.hypot(p.vx, p.vy);
@@ -617,7 +620,7 @@ export function drawPlayer(c) {
   if (behind) drawWeapon(c, p, w, wAng, C);
   let fpx = x, fpy = y - 44;          // where the head flame burns
   if (spriteReady('wick')) {
-    const dir = p.sprDir = dirIndex(p.state === 'dash' ? p.dashDir : p.aim, p.sprDir);
+    const dir = p.sprDir = dirIndex(p.state === 'dash' ? worldDash : worldAim, p.sprDir);
     const fr = p.state === 'dash' ? 'dash' : (p.state === 'attack' || p.state === 'special') ? 'attack'
       : spd > 30 ? 'run' + (((Math.floor(p.runPhase / TAU * 6) % 6) + 6) % 6) : 'idle';
     const breathe = fr === 'idle' ? 1 + Math.sin(t * 2.6) * 0.016 : 1;
@@ -646,7 +649,7 @@ export function drawPlayer(c) {
     c.beginPath(); c.ellipse(x + 4.5 + lq * 3.5 * run * flip, y - 3 - Math.max(0, lq) * 4 * run, 4, 4.5, 0, 0, TAU); c.fill();
     // ---- body ----
     const by = y - bob;
-    const lean = clamp(p.vx / 236, -1, 1) * 2.5;
+    const lean = clamp(svx / 236, -1, 1) * 2.5;
     c.fillStyle = C('#2a1d2c');
     c.beginPath();
     c.moveTo(x - 8, by - 6); c.quadraticCurveTo(x - 10.5 + lean * 0.3, by - 18, x - 6.5 + lean, by - 26);
@@ -690,11 +693,12 @@ export function drawPlayer(c) {
   c.globalCompositeOperation = 'source-over';
   c.save();
   c.translate(fpx, fpy);
-  c.rotate(clamp(-p.vx / 400, -0.6, 0.6) + (p.state === 'dash' ? -Math.cos(p.dashDir) * 0.9 : 0));
+  c.rotate(clamp(-svx / 400, -0.6, 0.6) + (p.state === 'dash' ? -Math.cos(p.dashDir) * 0.9 : 0));
   drawFlame(c, 0, 0, 9 * hpK, (15 + Math.sin(t * 11) * 1.5) * hpK * (p.state === 'dash' ? 1.5 : 1), t, hurt ? ['#fff', '#fff', '#fff'] : ['#ff5a1a', '#ffb347', '#fff3c4'], 1.3);
   c.restore();
   if (!behind) drawWeapon(c, p, w, wAng, C);
   c.globalAlpha = 1;
+  p.aim = worldAim; p.dashDir = worldDash;
 }
 
 function weaponAngle(p, w) {
@@ -773,9 +777,9 @@ function drawWeapon(c, p, w, ang, C) {
     const o = p.orbit;
     const fade = Math.min(1, (o.dur - o.t) / 0.4);
     for (let i = 0; i < o.n; i++) {
-      const a = o.t * 6.4 + (i / o.n) * TAU;
+      const a = o.t * 6.4 + (i / o.n) * TAU, ox = Math.cos(a) * 74, oy = Math.sin(a) * 74;
       c.globalAlpha = fade;
-      drawRing(c, p.x + Math.cos(a) * 74, p.y - 12 + Math.sin(a) * 74 * 0.8, 13, t * 20, o.col, C);
+      drawRing(c, p.x + (ox + oy) * ISO_X, p.y - 12 + (oy - ox) * ISO_Y, 13, t * 20, o.col, C);
     }
     c.globalAlpha = 1;
   }
@@ -801,7 +805,7 @@ function drawRing(c, x, y, r, spin, col, C) {
 function drawChakram(c, pr) { drawRing(c, pr.x, pr.y, pr.r * 0.62, pr.spin, pr.color); }
 
 function drawBolt(c, pr) {
-  const a = Math.atan2(pr.vy, pr.vx);
+  const a = velAngle(pr.vx, pr.vy);
   c.globalCompositeOperation = 'lighter';
   drawGlow(c, pr.x, pr.y, pr.r * 3.4, pr.color, 0.8);
   c.save(); c.translate(pr.x, pr.y); c.rotate(a);
@@ -811,7 +815,7 @@ function drawBolt(c, pr) {
   c.beginPath(); c.ellipse(0, 0, pr.r * 0.85, pr.r * 0.6, 0, 0, TAU); c.fill();
   c.restore();
   c.globalCompositeOperation = 'source-over';
-  if (chance(0.5)) particle(P_GLOW, pr.x, pr.y, rand(-20, 20), rand(-20, 20), 0.25, pr.r * 0.5, pr.color);
+  if (chance(0.5)) particle(P_GLOW, ...up(pr.x, pr.y, PROJ_LIFT), rand(-20, 20), rand(-20, 20), 0.25, pr.r * 0.5, pr.color);
 }
 function drawBall(c, pr) {
   c.globalCompositeOperation = 'lighter';
@@ -828,27 +832,27 @@ function drawBall(c, pr) {
 function drawLance(c, pr) {
   c.globalCompositeOperation = 'lighter';
   drawGlow(c, pr.x, pr.y, 30, '#8fd8ff', 0.7);
-  c.save(); c.translate(pr.x, pr.y); c.rotate(Math.atan2(pr.vy, pr.vx));
+  c.save(); c.translate(pr.x, pr.y); c.rotate(velAngle(pr.vx, pr.vy));
   c.fillStyle = '#8fd8ff'; c.globalAlpha = 0.6;
   c.beginPath(); c.moveTo(26, 0); c.lineTo(-10, -7); c.lineTo(-60, 0); c.lineTo(-10, 7); c.closePath(); c.fill();
   c.globalAlpha = 1; c.fillStyle = '#f4feff';
   c.beginPath(); c.moveTo(26, 0); c.lineTo(-4, -3.5); c.lineTo(-22, 0); c.lineTo(-4, 3.5); c.closePath(); c.fill();
   c.restore();
   c.globalCompositeOperation = 'source-over';
-  if (chance(0.7)) particle(P_GLOW, pr.x, pr.y, rand(-30, 30), rand(-30, 30), 0.3, 4, '#dff6ff');
+  if (chance(0.7)) particle(P_GLOW, ...up(pr.x, pr.y, PROJ_LIFT), rand(-30, 30), rand(-30, 30), 0.3, 4, '#dff6ff');
 }
 function drawKnife(c, pr) {
   c.globalCompositeOperation = 'lighter';
   drawGlow(c, pr.x, pr.y, 18, '#b06bff', 0.7);
   c.globalCompositeOperation = 'source-over';
-  c.save(); c.translate(pr.x, pr.y); c.rotate(Math.atan2(pr.vy, pr.vx));
+  c.save(); c.translate(pr.x, pr.y); c.rotate(velAngle(pr.vx, pr.vy));
   c.fillStyle = '#1a0f24'; c.beginPath(); c.moveTo(13, 0); c.lineTo(-6, -4.5); c.lineTo(-10, 0); c.lineTo(-6, 4.5); c.closePath(); c.fill();
   c.fillStyle = '#e8ccff'; c.beginPath(); c.moveTo(13, 0); c.lineTo(-5, -2.6); c.lineTo(-5, 0); c.closePath(); c.fill();
   c.restore();
-  if (chance(0.5)) particle(P_GLOW, pr.x, pr.y, 0, 0, 0.22, 4, '#b06bff');
+  if (chance(0.5)) particle(P_GLOW, ...up(pr.x, pr.y, PROJ_LIFT), 0, 0, 0.22, 4, '#b06bff');
 }
 function drawWave(c, pr) {
-  const a = Math.atan2(pr.vy, pr.vx);
+  const a = velAngle(pr.vx, pr.vy);
   const k = clamp(pr.life / 0.2, 0, 1);
   c.globalCompositeOperation = 'lighter';
   c.save(); c.translate(pr.x, pr.y); c.rotate(a);

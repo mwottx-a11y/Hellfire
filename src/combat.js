@@ -1,7 +1,7 @@
 // Shared combat rules: damage, status effects, lightning, explosions, telegraphs, projectiles, zones, pickups.
 import { G, hooks } from './state.js';
 import { TAU, clamp, rand, randInt, angDiff, dist, dist2, compact, chance, lerp } from './util.js';
-import { fx, sparks, embers, smoke, debris, floatText, shake, hitstop, flash, flashLight, slowmo, drawGlow, particle, P_GLOW } from './gfx.js';
+import { fx, sparks, embers, smoke, debris, floatText, shake, hitstop, flash, flashLight, slowmo, drawGlow, particle, P_GLOW, up, PROJ_LIFT } from './gfx.js';
 import { has, val, slotPatron, PATRONS } from './boons.js';
 import { blocksProjectile, outOfRoom, tileAt, HAZARD } from './world.js';
 import { audio } from './audio.js';
@@ -48,9 +48,9 @@ function freeze(e) {
   e.frozen = e.boss ? 0.9 : 1.9;
   e.freezeImmune = e.boss ? 7 : 4.5;
   audio.sfx('freeze');
-  fx.ring(e.x, e.y - e.r, 6, e.r + 34, '#bfeeff', 0.3, 4);
-  sparks(e.x, e.y - e.r, 10, '#dff6ff', 220);
-  floatText(e.x, e.y - e.r * 2 - 18, 'FROZEN', '#bfeeff', 13);
+  fx.ring(...up(e.x, e.y, e.r), 6, e.r + 34, '#bfeeff', 0.3, 4);
+  sparks(...up(e.x, e.y, e.r), 10, '#dff6ff', 220);
+  floatText(...up(e.x, e.y, e.r * 2 + 18), 'FROZEN', '#bfeeff', 13);
   if (has('duo_steam') && e.burn > 0) {
     const d = val('duo_steam');
     later(0.12, () => { explosion(e.x, e.y, 120, '#ffe6c8'); aoe(e.x, e.y, 120, d, { kind: 'aoe', color: '#ffd9b0' }); });
@@ -79,7 +79,7 @@ export function updateStatuses(e, dt) {
       damageEnemy(e, d, { kind: 'dot', color: '#ff9a3a', noProc: true });
       if (chance(0.5)) audio.sfx('burnTick', { volume: 0.35 });
     }
-    if (chance(dt * 9)) embers(e.x + rand(-e.r, e.r), e.y - rand(e.r * 1.6), 1, chance(0.5) ? '#ff7a2a' : '#ffd166', { up: 50, size: 4 });
+    if (chance(dt * 9)) embers(...up(e.x + rand(-e.r, e.r) * 0.7, e.y + rand(-e.r, e.r) * 0.7, rand(e.r * 1.6)), 1, chance(0.5) ? '#ff7a2a' : '#ffd166', { up: 50, size: 4 });
     if (e.burnT <= 0) e.burn = 0;
   }
   if (e.chill > 0) {
@@ -104,19 +104,19 @@ function thaw(e, died) {
     const d = val('i_shatter');
     audio.sfx('shatter');
     fx.ring(e.x, e.y, 10, 110, '#bfeeff', 0.3, 5, true);
-    debris(e.x, e.y - e.r, 8, '#cfefff', 240);
-    sparks(e.x, e.y - e.r, 12, '#ffffff', 280);
+    debris(...up(e.x, e.y, e.r), 8, '#cfefff', 240);
+    sparks(...up(e.x, e.y, e.r), 12, '#ffffff', 280);
     aoe(e.x, e.y, 110, d, { kind: 'aoe', color: '#bfeeff', exclude: e, each: (o) => addChill(o, 3) });
-  } else if (!died) sparks(e.x, e.y - e.r, 6, '#dff6ff', 160);
+  } else if (!died) sparks(...up(e.x, e.y, e.r), 6, '#dff6ff', 160);
 }
 function triggerDoom(e) {
   let d = e.doom; e.doom = 0;
   if (e.dead) return;
   if (has('duo_pyre')) d *= 1 + val('duo_pyre') / 100;
   audio.sfx('doom');
-  fx.blast(e.x, e.y - e.r, 40, '#b06bff', 0.3);
-  fx.ring(e.x, e.y - e.r, 4, 54, '#d8a8ff', 0.3, 4);
-  sparks(e.x, e.y - e.r, 10, '#d8a8ff', 260);
+  fx.blast(...up(e.x, e.y, e.r), 40, '#b06bff', 0.3);
+  fx.ring(...up(e.x, e.y, e.r), 4, 54, '#d8a8ff', 0.3, 4);
+  sparks(...up(e.x, e.y, e.r), 10, '#d8a8ff', 260);
   flashLight(e.x, e.y, 150, '#b06bff', 0.25);
   if (has('duo_pyre')) {
     fx.ring(e.x, e.y, 10, 95, '#ff7a2a', 0.3, 4, true);
@@ -145,8 +145,8 @@ export function damageEnemy(e, amount, o = {}) {
   if (e.shield && direct && o.angle !== undefined && !(e.frozen > 0) && !(e.stun > 0) && !e.shieldDown) {
     if (Math.abs(angDiff(e.facing, o.angle + Math.PI)) < 1.15) {
       audio.sfx('shieldBlock');
-      sparks(e.x - Math.cos(o.angle) * e.r, e.y - e.r - Math.sin(o.angle) * e.r, 6, '#cfd6e6', 220, { dir: o.angle + Math.PI, spread: 1.6 });
-      floatText(e.x, e.y - e.r * 2 - 14, 'BLOCKED', '#b8c0d0', 11, { bold: false });
+      sparks(...up(e.x - Math.cos(o.angle) * e.r, e.y - Math.sin(o.angle) * e.r, e.r), 6, '#cfd6e6', 220, { dir: o.angle + Math.PI, spread: 1.6 });
+      floatText(...up(e.x, e.y, e.r * 2 + 14), 'BLOCKED', '#b8c0d0', 11, { bold: false });
       e.kx += Math.cos(o.angle) * 60; e.ky += Math.sin(o.angle) * 60;
       return 0;
     }
@@ -177,9 +177,9 @@ export function damageEnemy(e, amount, o = {}) {
       const spill = -e.armor; e.armor = 0;
       e.hp -= spill;
       audio.sfx('armorBreak');
-      debris(e.x, e.y - e.r, 10, '#ffd54a', 260);
-      fx.ring(e.x, e.y - e.r, 8, e.r + 40, '#ffd54a', 0.35, 5);
-      floatText(e.x, e.y - e.r * 2 - 20, 'ARMOR BROKEN', '#ffd54a', 12);
+      debris(...up(e.x, e.y, e.r), 10, '#ffd54a', 260);
+      fx.ring(...up(e.x, e.y, e.r), 8, e.r + 40, '#ffd54a', 0.35, 5);
+      floatText(...up(e.x, e.y, e.r * 2 + 20), 'ARMOR BROKEN', '#ffd54a', 12);
       e.stun = Math.max(e.stun || 0, e.boss ? 0 : 0.9);
       armored = false;
       hitstop(0.07);
@@ -197,11 +197,11 @@ export function damageEnemy(e, amount, o = {}) {
   // feedback
   const tx = e.x, ty = e.y - e.r * 1.6 - 10;
   if (kind === 'dot') floatText(tx, ty, dmg, o.color || '#ff9a3a', 11, { bold: false, dur: 0.5 });
-  else if (crit) floatText(tx, ty - 4, dmg + '!', '#ffe14a', 22);
+  else if (crit) floatText(...up(tx, ty, 4), dmg + '!', '#ffe14a', 22);
   else floatText(tx, ty, dmg, o.color || (armored ? '#ffe9a0' : '#ffffff'), kind === 'bolt' || kind === 'aoe' || kind === 'doom' ? 14 : 15);
   if (direct) {
     const ang = o.angle !== undefined ? o.angle : rand(TAU);
-    sparks(e.x, e.y - e.r, crit ? 10 : 5, crit ? '#ffe14a' : (o.color || '#ffd9a0'), crit ? 340 : 240, { dir: ang, spread: 1.4 });
+    sparks(...up(e.x, e.y, e.r), crit ? 10 : 5, crit ? '#ffe14a' : (o.color || '#ffd9a0'), crit ? 340 : 240, { dir: ang, spread: 1.4 });
     if (hitSfxT <= 0) {
       hitSfxT = 0.04;
       audio.sfx(crit ? 'crit' : o.heavy ? 'hitHeavy' : 'hit', { pan: clamp((e.x - (p ? p.x : e.x)) / 300, -0.6, 0.6) });
@@ -247,7 +247,7 @@ export function chainLightning(from, dmg, bounces) {
     hit.add(best);
     const a = cur, t = best;
     later(delay, () => {
-      fx.bolt(a.x, a.y - a.r, t.x, t.y - t.r, '#bfefff', 0.16, 2.5, 12);
+      fx.bolt(...up(a.x, a.y, a.r), ...up(t.x, t.y, t.r), '#bfefff', 0.16, 2.5, 12);
       flashLight(t.x, t.y, 110, '#bfefff', 0.15, 0.7);
       damageEnemy(t, dmg, { kind: 'bolt', color: '#bfefff', noProc: true });
     });
@@ -301,11 +301,11 @@ export function killEnemy(e, o = {}) {
   if (e.doomT > 0) e.doomT = 0;
   // death burst
   audio.sfx('kill', { pitch: clamp(1.25 - e.r / 50, 0.6, 1.3) });
-  fx.blast(e.x, e.y - e.r, e.r * 2.2, col, 0.3);
-  fx.ring(e.x, e.y - e.r * 0.5, e.r * 0.5, e.r * 3, col, 0.35, 5);
-  sparks(e.x, e.y - e.r, 10 + (e.r | 0) / 2, col, 320);
-  debris(e.x, e.y - e.r, 5 + (e.r / 4 | 0), e.bodyColor || '#2a1a20', 240);
-  smoke(e.x, e.y - e.r, 4, '#120a10', { size: e.r, speed: 60 });
+  fx.blast(...up(e.x, e.y, e.r), e.r * 2.2, col, 0.3);
+  fx.ring(...up(e.x, e.y, e.r * 0.5), e.r * 0.5, e.r * 3, col, 0.35, 5);
+  sparks(...up(e.x, e.y, e.r), 10 + (e.r | 0) / 2, col, 320);
+  debris(...up(e.x, e.y, e.r), 5 + (e.r / 4 | 0), e.bodyColor || '#2a1a20', 240);
+  smoke(...up(e.x, e.y, e.r), 4, '#120a10', { size: e.r, speed: 60 });
   flashLight(e.x, e.y, 150, col, 0.25, 0.8);
   shake(e.elite ? 7 : 3);
   if (e.elite || e.boss) hitstop(0.09);
@@ -338,12 +338,12 @@ export function damagePlayer(amount, o = {}) {
   p.invuln = o.hazard ? 0.55 : 0.75;
   p.hurtT = 0.25;
   if (G.run) { G.run.dmgTaken += dmg; G.run.roomDmgTaken += dmg; }
-  floatText(p.x, p.y - 52, '-' + dmg, '#ff4d5e', 19);
+  floatText(...up(p.x, p.y, 52), '-' + dmg, '#ff4d5e', 19);
   flash('#ff1030', 0.28);
   shake(9); hitstop(0.09);
   audio.sfx('playerHurt');
   vibrate(40);
-  sparks(p.x, p.y - 16, 10, '#ff4d5e', 300);
+  sparks(...up(p.x, p.y, 16), 10, '#ff4d5e', 300);
   if (o.x !== undefined) {
     const a = Math.atan2(p.y - o.y, p.x - o.x);
     p.kx += Math.cos(a) * 260; p.ky += Math.sin(a) * 260;
@@ -358,9 +358,9 @@ export function damagePlayer(amount, o = {}) {
       audio.sfx('secondWind');
       flash('#ffd166', 0.7); slowmo(0.9, 0.2); shake(14);
       fx.ring(p.x, p.y, 10, 260, '#ffd166', 0.6, 10, true);
-      fx.blast(p.x, p.y - 16, 120, '#ffd166', 0.5);
-      embers(p.x, p.y - 16, 26, '#ffd166', { speed: 220, up: 60, size: 7 });
-      floatText(p.x, p.y - 70, 'SECOND WIND', '#ffd166', 20, { dur: 1.4 });
+      fx.blast(...up(p.x, p.y, 16), 120, '#ffd166', 0.5);
+      embers(...up(p.x, p.y, 16), 26, '#ffd166', { speed: 220, up: 60, size: 7 });
+      floatText(...up(p.x, p.y, 70), 'SECOND WIND', '#ffd166', 20, { dur: 1.4 });
       for (const e of G.enemies) {
         const d = dist(e.x, e.y, p.x, p.y);
         if (d < 260 && !e.boss) { const a = Math.atan2(e.y - p.y, e.x - p.x); e.kx += Math.cos(a) * 520; e.ky += Math.sin(a) * 520; stun(e, 1.2); }
@@ -382,8 +382,8 @@ export function healPlayer(n, quiet) {
   p.hp = Math.min(p.stats.maxHp, p.hp + n);
   const got = Math.round(p.hp - before);
   if (got <= 0) return;
-  floatText(p.x, p.y - 52, '+' + got, '#6ff2a0', 15);
-  embers(p.x, p.y - 14, Math.min(10, 2 + got), '#6ff2a0', { speed: 50, up: 70, size: 5 });
+  floatText(...up(p.x, p.y, 52), '+' + got, '#6ff2a0', 15);
+  embers(...up(p.x, p.y, 14), Math.min(10, 2 + got), '#6ff2a0', { speed: 50, up: 70, size: 5 });
   if (!quiet && G.real - healSfxT > 0.25) { healSfxT = G.real; audio.sfx('heal', { volume: got > 5 ? 1 : 0.5 }); }
 }
 
@@ -434,7 +434,7 @@ export function drawTelegraphs(c) {
     const k = clamp(t.t / t.dur, 0, 1);
     const urgent = k > 0.8 ? (Math.sin(G.time * 50) > 0 ? 1 : 0.6) : 1;
     if (t.shape === 'circle') {
-      c.save(); c.translate(t.x, t.y); c.scale(1, 0.84);
+      c.save(); c.translate(t.x, t.y);
       c.globalAlpha = 0.16 * urgent; c.fillStyle = t.color;
       c.beginPath(); c.arc(0, 0, t.r, 0, TAU); c.fill();
       c.globalAlpha = 0.34 * urgent;
@@ -488,7 +488,7 @@ export function updateProjectiles(dt) {
     }
     if (p.homing && p.team === 'enemy' && pl && !pl.dead && p.t < (p.homeFor || 2.5)) {
       const sp = Math.hypot(p.vx, p.vy), a = Math.atan2(p.vy, p.vx);
-      const want = Math.atan2(pl.y - 14 - p.y, pl.x - p.x);
+      const want = Math.atan2(pl.y - p.y, pl.x - p.x);
       const na = a + clamp(angDiff(a, want), -p.homing * dt, p.homing * dt);
       p.vx = Math.cos(na) * sp; p.vy = Math.sin(na) * sp;
     }
@@ -496,7 +496,7 @@ export function updateProjectiles(dt) {
     if (p.life <= 0) { killProjectile(p, false); continue; }
     if (!p.ghost && (blocksProjectile(room, p.x, p.y) || outOfRoom(room, p.x, p.y))) { killProjectile(p, true); continue; }
     if (p.team === 'enemy') {
-      if (pl && !pl.dead && dist2(p.x, p.y, pl.x, pl.y - 12) < (p.r + pl.r * 0.75) ** 2) {
+      if (pl && !pl.dead && dist2(p.x, p.y, pl.x, pl.y) < (p.r + pl.r * 0.75) ** 2) {
         if (pl.invuln > 0) { if (pl.state === 'dash') continue; }
         if (damagePlayer(p.dmg, { x: p.x - p.vx * 0.1, y: p.y - p.vy * 0.1 })) killProjectile(p, true);
       }
@@ -504,7 +504,7 @@ export function updateProjectiles(dt) {
       for (const e of G.enemies) {
         if (e.dead || e.spawnT > 0 || e.untargetable || p.hit.has(e)) continue;
         const rr = p.r + e.r;
-        if (dist2(p.x, p.y, e.x, e.y - e.r * 0.6) > rr * rr) continue;
+        if (dist2(p.x, p.y, e.x, e.y) > rr * rr) continue;
         p.hit.add(e);
         let keep = p.pierce;
         if (p.onHit) keep = p.onHit(p, e) || keep;
@@ -520,7 +520,7 @@ function killProjectile(p, impact) {
   if (p.dead) return;
   p.dead = true;
   if (p.onDeath) p.onDeath(p, impact);
-  else if (impact) sparks(p.x, p.y, 4, p.color, 160);
+  else if (impact) sparks(...up(p.x, p.y, PROJ_LIFT), 4, p.color, 160);
 }
 export function drawProjectile(c, p) {
   if (p.draw) { p.draw(c, p); return; }
@@ -550,7 +550,7 @@ export function updateZones(dt) {
   for (const z of G.zones) {
     z.t += dt; z.tickT -= dt;
     if (z.t >= z.dur) { z.dead = true; continue; }
-    if (chance(dt * 7)) embers(z.x + rand(-z.r, z.r) * 0.7, z.y + rand(-z.r, z.r) * 0.5, 1, z.color, { up: 60, size: 4 });
+    if (chance(dt * 7)) embers(z.x + rand(-z.r, z.r) * 0.7, z.y + rand(-z.r, z.r) * 0.7, 1, z.color, { up: 60, size: 4 });
     if (z.tickT <= 0) {
       z.tickT = z.tick;
       if (z.team === 'player') {
@@ -570,13 +570,13 @@ export function drawZones(c) {
   for (const z of G.zones) {
     const k = z.t / z.dur;
     const a = (k < 0.1 ? k / 0.1 : k > 0.75 ? (1 - k) / 0.25 : 1) * (0.75 + 0.25 * Math.sin(G.time * 12 + z.ph));
-    c.save(); c.translate(z.x, z.y); c.scale(1, 0.72);
+    c.save(); c.translate(z.x, z.y);
     drawGlow(c, 0, 0, z.r * 1.5, z.color, 0.5 * a);
     drawGlow(c, 0, 0, z.r * 0.8, '#ffffff', 0.16 * a);
     c.restore();
     if (z.team === 'enemy') {
       c.globalAlpha = 0.7 * a; c.strokeStyle = z.color; c.lineWidth = 2;
-      c.beginPath(); c.ellipse(z.x, z.y, z.r, z.r * 0.8, 0, 0, TAU); c.stroke(); c.globalAlpha = 1;
+      c.beginPath(); c.arc(z.x, z.y, z.r, 0, TAU); c.stroke(); c.globalAlpha = 1;
     }
   }
   c.globalCompositeOperation = 'source-over';
@@ -608,11 +608,11 @@ export function updatePickups(dt) {
     const d = dist(k.x, k.y, p.x, p.y);
     if (k.t > 0.45 && (d < 150 || calm || k.t > 6)) {
       const sp = 300 + k.t * 500;
-      const a = Math.atan2(p.y - 10 - k.y, p.x - k.x);
+      const a = Math.atan2(p.y - k.y, p.x - k.x);
       k.vx = lerp(k.vx, Math.cos(a) * sp, 0.2); k.vy = lerp(k.vy, Math.sin(a) * sp, 0.2);
     } else { k.vx *= 1 - 3 * dt; k.vy *= 1 - 3 * dt; }
     k.x += k.vx * dt; k.y += k.vy * dt;
-    if (d < 20 && k.t > 0.3) { k.dead = true; collect(k); particle(P_GLOW, k.x, k.y - 8, 0, -30, 0.25, 8, '#ffd166'); }
+    if (d < 20 && k.t > 0.3) { k.dead = true; collect(k); particle(P_GLOW, ...up(k.x, k.y, 8), 0, -30, 0.25, 8, '#ffd166'); }
   }
   compact(G.pickups);
 }
@@ -640,8 +640,8 @@ export function breakProps(x, y, r) {
     if (dist(x, y, p.x, p.y - 8) > r + p.r) continue;
     p.dead = true; p.solid = false;
     audio.sfx('urnBreak', { pitch: rand(0.9, 1.2) });
-    debris(p.x, p.y - 10, 7, '#7d5a4c', 200);
-    smoke(p.x, p.y - 8, 2, '#2a1a20', { size: 9 });
+    debris(...up(p.x, p.y, 10), 7, '#7d5a4c', 200);
+    smoke(...up(p.x, p.y, 8), 2, '#2a1a20', { size: 9 });
     if (G.run && chance(0.6)) { const n = randInt(1, 3); for (let i = 0; i < n; i++) spawnPickup('cinder', p.x, p.y, 1); }
     if (G.run && G.player && G.player.hp < G.player.stats.maxHp * 0.5 && chance(0.06)) spawnPickup('heal', p.x, p.y, 5);
   }

@@ -5,7 +5,7 @@
 import { SPRITES } from './spritedata.js';
 
 const TAU = Math.PI * 2;
-// game direction index: 0 = east, 1 = south-east, 2 = south (towards the camera) ... 7 = north-east
+// direction index as seen on screen: 0 = right, 1 = down-right, 2 = towards the camera ... 7 = up-right
 const COL = [2, 1, 0, 1, 2, 3, 4, 3];
 const FLIP = [0, 0, 0, 1, 1, 1, 0, 0];
 
@@ -33,9 +33,14 @@ export function loadSprites(ids = Object.keys(SPRITES)) {
 export const spriteReady = (id) => !!(sheets[id] && sheets[id].ready);
 export const spriteMeta = (id) => SPRITES[id];
 
-/** Nearest of the eight facings for an angle, sticky around the previous one so it does not flicker at a boundary. */
+// The camera is turned 45 degrees, so a character walking east in the world is seen heading up-right.
+const VIEW_YAW = Math.PI / 4;
+/**
+ * Nearest of the eight facings for a world angle, sticky around the previous one so it does not flicker
+ * at a boundary.
+ */
 export function dirIndex(angle, prev) {
-  const a = ((angle % TAU) + TAU) % TAU;
+  const a = (((angle - VIEW_YAW) % TAU) + TAU) % TAU;
   if (prev !== undefined) {
     let d = Math.abs(a - prev * (Math.PI / 4));
     if (d > Math.PI) d = TAU - d;

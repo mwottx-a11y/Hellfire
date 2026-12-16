@@ -1,7 +1,7 @@
 // A descent: room sequence, encounters, rewards, the shop, bosses, and the hub between runs.
 import { G, T, hooks } from './state.js';
 import { TAU, rand, randInt, chance, pick, weighted, shuffle, dist, clamp } from './util.js';
-import { fx, sparks, embers, shake, flash, slowmo, hitstop, floatText, clearParticles, flashLight, light } from './gfx.js';
+import { fx, sparks, embers, shake, flash, slowmo, hitstop, floatText, clearParticles, flashLight, light, up, snapCamera } from './gfx.js';
 import { makeRoom, BIOMES, updateFlow, randomFloorPoint, nearestFloor, tileAt, FLOOR } from './world.js';
 import { createPlayer, recalcStats } from './player.js';
 import { clearCombat, healPlayer, explosion, later, spawnPickup } from './combat.js';
@@ -80,7 +80,7 @@ export function enterHub(reason) {
   gate.open = true; gate.color = '#ffb35a'; gate.reward = { icon: 'boss', iconColor: '#ffb35a' }; gate.armed = false;
   const p = createPlayer(room.cx, room.cy + 78);
   p.aim = -Math.PI / 2;
-  G.cam.x = p.x; G.cam.y = p.y;
+  snapCamera(p.x, p.y);
   const solid = (x, y, r) => room.props.push({ kind: 'collider', x, y, r, solid: true, sortY: -1e9 });
   // pyre
   G.interactables.push({ kind: 'pyre', x: room.cx, y: room.cy, r: 0, disabled: true, draw: drawPyre, sortY: room.cy + 8 });
@@ -236,7 +236,7 @@ function loadRoom(spec) {
   p.state = 'idle'; p.atk = null; p.orbit = null; p.invuln = 0.6;
   p.autoWalk = { x: room.spawn.x, y: room.spawn.y - 52, t: 0.7 };
   for (const cp of p.cape) { cp.x = p.x; cp.y = p.y - 10; }
-  G.cam.x = p.x; G.cam.y = p.y - 60;
+  snapCamera(p.x, p.y, 40);
   updateFlow(room, p.x, p.y);
   if (depth > G.meta.deepest) { G.meta.deepest = depth; }
   // quiet embers
@@ -363,7 +363,7 @@ function roomCleared() {
   // every cleared chamber pays a little soulglass, so even a short descent buys progress
   const b = G.run.biome;
   later(0.7, () => addGlass([4, 5, 7][b] * (G.run.spec.kind === 'elite' ? 2 : 1)));
-  if (G.run.roomDmgTaken === 0 && G.run.spec.kind !== 'shop') later(0.4, () => { floatText(p.x, p.y - 70, 'FLAWLESS', '#ffd166', 16, { dur: 1.2 }); for (let i = 0; i < 6; i++) spawnPickup('cinder', p.x, p.y - 20, 1); });
+  if (G.run.roomDmgTaken === 0 && G.run.spec.kind !== 'shop') later(0.4, () => { floatText(...up(p.x, p.y, 70), 'FLAWLESS', '#ffd166', 16, { dur: 1.2 }); for (let i = 0; i < 6; i++) spawnPickup('cinder', p.x, p.y, 1); });
 }
 
 function spawnReward(r) {
@@ -378,7 +378,7 @@ function spawnReward(r) {
     use(it) {
       if (G.time - it.born < 0.45) return;
       it.dead = true;
-      sparks(it.x, it.y - 24, 16, look.color, 320);
+      sparks(...up(it.x, it.y, 24), 16, look.color, 320);
       giveReward(r, () => { G.run.phase = 'doors'; openDoors(); });
     },
   });
@@ -392,7 +392,7 @@ export function addGlass(n, x, y) {
   saveMeta();
   audio.sfx('soulglass');
   const p = G.player;
-  floatText(x === undefined ? p.x : x, (y === undefined ? p.y : y) - 60, '+' + n + ' soulglass', '#b89cff', 15, { dur: 1.3 });
+  floatText(...up(x === undefined ? p.x : x, y === undefined ? p.y : y, 60), '+' + n + ' soulglass', '#b89cff', 15, { dur: 1.3 });
   ui.updateHud();
 }
 
@@ -403,7 +403,7 @@ function giveReward(r, done) {
     case 'boon': offerBoon(r.patron, r.elite ? 0.3 : 0, finish); break;
     case 'kindling': {
       const choices = rollKindlingChoices();
-      if (!choices.length) { run.cinders += 40; floatText(p.x, p.y - 60, '+40 cinders', '#ffb347', 15); finish(); break; }
+      if (!choices.length) { run.cinders += 40; floatText(...up(p.x, p.y, 60), '+40 cinders', '#ffb347', 15); finish(); break; }
       ui.boonChoice({ title: 'Kindling', sub: 'Stoke a boon you already carry.', icon: 'kindling', color: '#ffd166', choices, onPick: (ch) => { grantBoon(ch); audio.sfx('levelUp'); finish(); } });
       break;
     }
@@ -413,9 +413,9 @@ function giveReward(r, done) {
       ui.runeChoice(ids, (id) => { run.runes.push(id); run.anvils++; audio.sfx('anvil'); finish(); });
       break;
     }
-    case 'cinders': run.cinders += r.amount; run.cindersEarned += r.amount; audio.sfx('purchase'); floatText(p.x, p.y - 60, '+' + r.amount + ' cinders', '#ffb347', 17, { dur: 1.2 }); finish(); break;
+    case 'cinders': run.cinders += r.amount; run.cindersEarned += r.amount; audio.sfx('purchase'); floatText(...up(p.x, p.y, 60), '+' + r.amount + ' cinders', '#ffb347', 17, { dur: 1.2 }); finish(); break;
     case 'glass': addGlass(r.amount); finish(); break;
-    case 'heart': run.bonusHp += 25; recalcStats(); healPlayer(25); audio.sfx('levelUp'); floatText(p.x, p.y - 74, '+25 MAX HEALTH', '#ff7a8a', 16, { dur: 1.3 }); finish(); break;
+    case 'heart': run.bonusHp += 25; recalcStats(); healPlayer(25); audio.sfx('levelUp'); floatText(...up(p.x, p.y, 74), '+25 MAX HEALTH', '#ff7a8a', 16, { dur: 1.3 }); finish(); break;
     default: finish();
   }
 }
@@ -423,13 +423,13 @@ function giveReward(r, done) {
 function offerBoon(patron, bonus, done) {
   const run = G.run, p = G.player;
   const choices = rollBoonChoices(patron, bonus);
-  if (!choices.length) { run.cinders += 45; floatText(p.x, p.y - 60, '+45 cinders', '#ffb347', 15); done(); return; }
+  if (!choices.length) { run.cinders += 45; floatText(...up(p.x, p.y, 60), '+45 cinders', '#ffb347', 15); done(); return; }
   const P = PATRONS[patron];
   ui.boonChoice({
     title: P.name, sub: P.title, patron, color: P.color, quote: randomQuote(patron), choices,
     rerolls: run.rerolls,
     onReroll: () => { run.rerolls--; offerBoon(patron, bonus, done); },
-    onPick: (ch) => { grantBoon(ch); audio.sfx('boonGet'); flash(P.color, 0.25); fx.ring(p.x, p.y - 16, 10, 120, P.color, 0.5, 8); embers(p.x, p.y - 16, 18, P.color, { speed: 160, up: 60, size: 6 }); done(); },
+    onPick: (ch) => { grantBoon(ch); audio.sfx('boonGet'); flash(P.color, 0.25); fx.ring(...up(p.x, p.y, 16), 10, 120, P.color, 0.5, 8); embers(...up(p.x, p.y, 16), 18, P.color, { speed: 160, up: 60, size: 6 }); done(); },
   });
 }
 
@@ -483,7 +483,7 @@ hooks.onEnemyKilled = (e) => {
     slowmo(1.6, 0.14); flash('#ffffff', 0.8); shake(22); hitstop(0.2);
     for (const pr of G.projectiles) if (pr.team === 'enemy') pr.dead = true;
     G.telegraphs.length = 0;
-    for (const o of G.enemies) if (!o.dead && o !== e) later(rand(0.1, 0.5), () => { if (!o.dead) { o.noLoot = true; o.hp = 0; o.dead = true; fx.blast(o.x, o.y - o.r, o.r * 2, o.color, 0.3); sparks(o.x, o.y - o.r, 8, o.color, 260); } });
+    for (const o of G.enemies) if (!o.dead && o !== e) later(rand(0.1, 0.5), () => { if (!o.dead) { o.noLoot = true; o.hp = 0; o.dead = true; fx.blast(...up(o.x, o.y, o.r), o.r * 2, o.color, 0.3); sparks(...up(o.x, o.y, o.r), 8, o.color, 260); } });
     for (let i = 0; i < 9; i++) later(0.15 + i * 0.16, () => explosion(e.x + rand(-60, 60), e.y - rand(0, 80), rand(50, 90), i % 2 ? e.color : '#ffffff', i > 6));
     ui.updateHud();
   }
@@ -514,7 +514,7 @@ hooks.onPlayerDeath = () => {
   audio.sfx('playerDeath'); audio.music('death', { fade: 0.3 });
   slowmo(1.4, 0.15); flash('#ff1030', 0.6); shake(18);
   const p = G.player;
-  embers(p.x, p.y - 16, 30, '#ff8a3a', { speed: 200, up: 80, size: 7 });
+  embers(...up(p.x, p.y, 16), 30, '#ff8a3a', { speed: 200, up: 80, size: 7 });
   G.meta.lastResult = 'death';
   saveMeta();
   setTimeout(() => { if (G.run === run) ui.death(runStats()); }, 1900);
@@ -561,7 +561,7 @@ function setupShop(room) {
         if (run.cinders < price) { audio.sfx('uiDeny'); ui.toast('Not enough cinders', it.name + ' costs ' + price); return; }
         run.cinders -= price; self.sold = true; self.disabled = true;
         audio.sfx('purchase');
-        sparks(x, y - 40, 14, it.color, 300);
+        sparks(...up(x, y, 40), 14, it.color, 300);
         it.buy(() => { recalcStats(); ui.updateHud(); });
         ui.updateHud();
       },
@@ -577,7 +577,7 @@ function setupShop(room) {
       if (self.used) return;
       self.used = true; self.disabled = true;
       healPlayer(Math.round(G.player.stats.maxHp * 0.35));
-      fx.ring(self.x, self.y - 10, 10, 90, '#6ff2a0', 0.5, 6);
+      fx.ring(...up(self.x, self.y, 10), 10, 90, '#6ff2a0', 0.5, 6);
     },
   });
   // the peddler

@@ -2,7 +2,7 @@
 import { G, T } from './state.js';
 import { drawSprite, spriteReady, dirIndex, spriteAnchor, entityFrame } from './sprites.js';
 import { TAU, clamp, lerp, rand, randInt, chance, pick, angDiff, angTo, angApproach, dist, compact, mix, damp } from './util.js';
-import { fx, sparks, embers, smoke, shake, drawGlow, drawFlame, shadow, flashLight, light } from './gfx.js';
+import { fx, sparks, embers, smoke, shake, drawGlow, drawFlame, shadow, flashLight, light, up } from './gfx.js';
 import { moveEntity, lineClear, flowDir, inHazard, randomFloorPoint, resolveCircle, tileAt, FLOOR } from './world.js';
 import { damagePlayer, damageEnemy, healPlayer, telegraph, bullet, updateStatuses, killEnemy, explosion, spawnZone } from './combat.js';
 import { has } from './boons.js';
@@ -90,7 +90,7 @@ function* wispBrain(e) {
     const a = aP(e);
     audio.sfx('enemyShoot');
     const n = e.elite ? 3 : 1;
-    for (let i = 0; i < n; i++) bullet(e.x, e.y - 20, a + (i - (n - 1) / 2) * 0.28, 235, 8 * e.dmg, { color: e.color });
+    for (let i = 0; i < n; i++) bullet(e.x, e.y, a + (i - (n - 1) / 2) * 0.28, 235, 8 * e.dmg, { color: e.color });
     yield* wait(e, 0.3);
   }
 }
@@ -118,7 +118,7 @@ function* houndBrain(e) {
       if (blocked && dist(ox, oy, e.x, e.y) < 720 * dt * 0.5) { crashed = true; break; }
     }
     if (crashed) {
-      setState(e, 'dazed'); shake(4); sparks(e.x, e.y - 10, 8, '#ffd9a0', 240); audio.sfx('hitHeavy', { volume: 0.6 });
+      setState(e, 'dazed'); shake(4); sparks(...up(e.x, e.y, 10), 8, '#ffd9a0', 240); audio.sfx('hitHeavy', { volume: 0.6 });
       yield* wait(e, 1.15);
     } else { setState(e, 'recover'); yield* wait(e, 0.5); }
     cd = rand(1.2, 2.2);
@@ -184,7 +184,7 @@ function* knightBrain(e) {
     while (w > 0) { const dt = yield; w -= dt; e.facing = angApproach(e.facing, aP(e), 3 * dt); }
     setState(e, 'attack');
     audio.sfx('swing2', { pitch: 0.8 });
-    fx.slash(e.x, e.y - 14, e.facing, 86, 2.2, e.color, 0.2, 1);
+    fx.slash(...up(e.x, e.y, 14), e.facing, 86, 2.2, e.color, 0.2, 1);
     const p = G.player;
     if (dist(e.x, e.y, p.x, p.y) < 90 + p.r && Math.abs(angDiff(e.facing, aP(e))) < 1.25) damagePlayer(14 * e.dmg, { x: e.x, y: e.y });
     yield* wait(e, 0.25);
@@ -205,9 +205,9 @@ function* cantorBrain(e) {
       if (tele <= 0 && dP(e) < 120) {
         tele = 4.5;
         const pt = randomFloorPoint(G.room, (x, y) => dist(x, y, G.player.x, G.player.y) > 240);
-        fx.ring(e.x, e.y - 16, 30, 4, e.color, 0.25, 4); smoke(e.x, e.y - 16, 4, '#0a2a30', { size: 14 });
+        fx.ring(...up(e.x, e.y, 16), 30, 4, e.color, 0.25, 4); smoke(...up(e.x, e.y, 16), 4, '#0a2a30', { size: 14 });
         e.x = pt.x; e.y = pt.y; audio.sfx('teleport');
-        fx.ring(e.x, e.y - 16, 4, 34, e.color, 0.3, 4);
+        fx.ring(...up(e.x, e.y, 16), 4, 34, e.color, 0.3, 4);
       }
     }
     setState(e, 'windup');
@@ -216,10 +216,10 @@ function* cantorBrain(e) {
     audio.sfx('enemyShoot', { pitch: 0.8 });
     if (n++ % 2 === 0) {
       const a = aP(e), k = e.elite ? 7 : 5;
-      for (let i = 0; i < k; i++) bullet(e.x, e.y - 22, a + (i - (k - 1) / 2) * 0.24, 215, 9 * e.dmg, { color: e.color });
+      for (let i = 0; i < k; i++) bullet(e.x, e.y, a + (i - (k - 1) / 2) * 0.24, 215, 9 * e.dmg, { color: e.color });
     } else {
       const k = e.elite ? 14 : 10, off = rand(TAU);
-      for (let i = 0; i < k; i++) bullet(e.x, e.y - 22, off + (i / k) * TAU, 150, 9 * e.dmg, { color: e.color });
+      for (let i = 0; i < k; i++) bullet(e.x, e.y, off + (i / k) * TAU, 150, 9 * e.dmg, { color: e.color });
     }
     yield* wait(e, 0.4);
   }
@@ -240,7 +240,7 @@ function* lurkerBrain(e) {
       let w = 0.65;
       while (w > 0) { const dt = yield; w -= dt; face(e, dt, 5); }
       audio.sfx('enemyShoot', { pitch: 1.2 });
-      for (let i = -1; i <= 1; i++) bullet(e.x, e.y - 26, aP(e) + i * 0.3, 250, 8 * e.dmg, { color: e.color });
+      for (let i = -1; i <= 1; i++) bullet(e.x, e.y, aP(e) + i * 0.3, 250, 8 * e.dmg, { color: e.color });
     }
     setState(e, 'recover');
     yield* wait(e, 1.0);
@@ -262,8 +262,8 @@ function* seerBrain(e) {
     if (n++ % 3 === 2) {
       let a = aP(e);
       for (let i = 0; i < (e.elite ? 26 : 18); i++) {
-        bullet(e.x, e.y - 26, a, 190, 8 * e.dmg, { color: e.color });
-        bullet(e.x, e.y - 26, a + Math.PI, 190, 8 * e.dmg, { color: e.color });
+        bullet(e.x, e.y, a, 190, 8 * e.dmg, { color: e.color });
+        bullet(e.x, e.y, a + Math.PI, 190, 8 * e.dmg, { color: e.color });
         a += 0.36;
         if (i % 3 === 0) audio.sfx('enemyShoot', { volume: 0.5, pitch: 1.3 });
         yield* wait(e, 0.07);
@@ -271,7 +271,7 @@ function* seerBrain(e) {
     } else {
       audio.sfx('enemyShoot', { pitch: 0.7 });
       const k = 11, off = (n % 2) * (Math.PI / k) + aP(e);
-      for (let i = 0; i < k; i++) bullet(e.x, e.y - 26, off + (i / k) * TAU, 175, 8 * e.dmg, { color: e.color });
+      for (let i = 0; i < k; i++) bullet(e.x, e.y, off + (i / k) * TAU, 175, 8 * e.dmg, { color: e.color });
     }
     yield* wait(e, 0.3);
   }
@@ -298,8 +298,8 @@ function* priestBrain(e) {
       if (summonCd <= 0) summonCd = 3;
       orbCd = 3.2;
       audio.sfx('enemyShoot', { pitch: 0.6 });
-      bullet(e.x, e.y - 30, aP(e), 150, 10 * e.dmg, { color: e.color, homing: 1.9, homeFor: 3.2, r: 9, life: 5.5 });
-      if (e.elite) bullet(e.x, e.y - 30, aP(e) + 0.7, 150, 10 * e.dmg, { color: e.color, homing: 1.9, homeFor: 3.2, r: 9, life: 5.5 });
+      bullet(e.x, e.y, aP(e), 150, 10 * e.dmg, { color: e.color, homing: 1.9, homeFor: 3.2, r: 9, life: 5.5 });
+      if (e.elite) bullet(e.x, e.y, aP(e) + 0.7, 150, 10 * e.dmg, { color: e.color, homing: 1.9, homeFor: 3.2, r: 9, life: 5.5 });
     }
     yield* wait(e, 0.5);
   }
@@ -316,9 +316,9 @@ function* execBrain(e) {
       // blink to a flank
       const p = G.player;
       const pt = randomFloorPoint(G.room, (x, y) => { const d = dist(x, y, p.x, p.y); return d > 120 && d < 190 && lineClear(G.room, x, y, p.x, p.y, true); });
-      fx.ring(e.x, e.y - 18, 30, 4, e.color, 0.2, 4); smoke(e.x, e.y - 14, 4, '#120818', { size: 14 });
+      fx.ring(...up(e.x, e.y, 18), 30, 4, e.color, 0.2, 4); smoke(...up(e.x, e.y, 14), 4, '#120818', { size: 14 });
       e.x = pt.x; e.y = pt.y; audio.sfx('teleport', { pitch: 1.2 });
-      fx.ring(e.x, e.y - 18, 4, 34, e.color, 0.25, 4);
+      fx.ring(...up(e.x, e.y, 18), 4, 34, e.color, 0.25, 4);
       setState(e, 'windup');
       e.lockAng = aP(e); e.facing = e.lockAng;
       const tg = telegraph({ shape: 'line', x: e.x, y: e.y, angle: e.lockAng, len: 250, width: 40, dur: 0.5, dmg: 0, silent: true, src: e, color: '#ff3a5a' });
@@ -326,7 +326,7 @@ function* execBrain(e) {
       while (w > 0) { const dt = yield; w -= dt; if (w > 0.2) { e.lockAng = aP(e); e.facing = e.lockAng; tg.angle = e.lockAng; } }
       setState(e, 'attack');
       audio.sfx('swing3', { pitch: 1.2 });
-      fx.thrust(e.x, e.y - 14, e.lockAng, 250, '#ff3a5a', 0.25, 24);
+      fx.thrust(...up(e.x, e.y, 14), e.lockAng, 250, '#ff3a5a', 0.25, 24);
       let dt2 = 0.25, hit = false;
       while (dt2 > 0) {
         const dt = yield; dt2 -= dt;
@@ -394,7 +394,7 @@ export function updateEnemies(dt) {
     if (e.dead) continue;
     if (e.spawnT > 0) {
       e.spawnT -= dt;
-      if (e.spawnT <= 0) { fx.ring(e.x, e.y, 6, e.r * 2.6, e.color, 0.3, 5, true); sparks(e.x, e.y - e.r, 8, e.color, 220); smoke(e.x, e.y - e.r, 3, '#150a12', { size: e.r }); }
+      if (e.spawnT <= 0) { fx.ring(e.x, e.y, 6, e.r * 2.6, e.color, 0.3, 5, true); sparks(...up(e.x, e.y, e.r), 8, e.color, 220); smoke(...up(e.x, e.y, e.r), 3, '#150a12', { size: e.r }); }
       continue;
     }
     const slow = updateStatuses(e, dt);

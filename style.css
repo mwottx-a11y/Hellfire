@@ -230,3 +230,15 @@ body.touch .card .key { display: none; }
   background: rgba(20, 8, 6, 0.55); animation: beginPulse 1.6s ease-in-out infinite; touch-action: manipulation; }
 @keyframes beginPulse { 50% { box-shadow: 0 0 30px rgba(255, 140, 50, 0.6); border-color: var(--gold); } }
 #title-note { margin-top: 26px; font-size: 13px; color: rgba(234, 223, 206, 0.5); letter-spacing: 0.06em; }
+#title-note .tn-land { display: none; }
+body.touch.portrait #title-note .tn-land { display: inline; }
+
+/* A nudge, not a wall: the rooms are wider than they are tall, so landscape shows more. Phones held upright only. */
+#rotate-hint { position: absolute; left: 50%; top: calc(94px + var(--sat)); transform: translateX(-50%); z-index: 9; display: none; align-items: center; gap: 10px;
+  padding: 6px 6px 6px 14px; border-radius: 999px; background: rgba(14, 8, 12, 0.84); border: 1px solid rgba(232, 194, 122, 0.35); color: #eadfce;
+  font-size: 13.5px; letter-spacing: 0.02em; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
+body.touch.portrait #rotate-hint:not(.hidden) { display: flex; }
+body.touch.portrait #rotate-hint:not(.hidden) + #toast { top: calc(150px + var(--sat)); }
+#rotate-hint .rh-ico { flex: none; width: 11px; height: 19px; border: 2px solid #e8c27a; border-radius: 3px; animation: rhTurn 2.8s ease-in-out infinite; }
+@keyframes rhTurn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+#rotate-hint button { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.09); color: #eadfce; font-size: 19px; line-height: 1; padding: 0; }

@@ -1,6 +1,6 @@
 # Hellfire
 
-An original action roguelite for phones (and desktop browsers). You are Wick, a small flame.
+An original isometric action roguelite for phones (and desktop browsers). You are Wick, a small flame.
 The Ashen King stole the First Flame and sealed it below three realms. Go and take it back.
 
 No build step and no runtime dependencies: about 9,000 lines of plain JavaScript modules.
@@ -20,6 +20,9 @@ python3 -m http.server 8000
 It can also be hosted as-is on GitHub Pages or any static host. On a phone, use "Add to Home
 Screen" for a full-screen app.
 
+It plays in either orientation, but the rooms are wider than they are tall, so **landscape shows much
+more of them**. Held upright, a phone gets a small "turn sideways" tip at the hearth that can be dismissed.
+
 ### Controls
 
 | | Touch | Keyboard / mouse |
@@ -32,7 +35,8 @@ Screen" for a full-screen app.
 | Interact | the attack button turns into a hand | E, F or Enter |
 | Pause / build | pause button, or tap your boon icons | Esc or P |
 
-Touch play auto-aims at the nearest foe. With a mouse you aim with the cursor.
+Touch play auto-aims at the nearest foe. With a mouse you aim with the cursor. Movement follows the screen:
+pushing the stick up walks Wick up the screen, whichever way that is in the room.
 
 On a touch screen the four action buttons can be moved and resized: **Pause → Controls → Move & resize buttons**, then drag
 each one to where your thumb rests. Portrait and landscape keep separate layouts, and the movement area switches to whichever
@@ -54,14 +58,24 @@ side the attack button is not on, so dragging the buttons to the left gives a le
 Three weapons: Ashbrand (three-hit blade), the Halo (returning chakram), Cinder Gauntlets (fast
 flurry and an uppercut).
 
+## The view
+
+The simulation is a flat grid (x east, y south); only the drawing is isometric. The camera sits in the south-west, turned
+45 degrees and tilted 30 degrees above the floor, the same angle the character sprites were rendered at, so they needed
+no re-rendering: a facing is just offset by 45 degrees. `src/gfx.js` has the projection and four ways to draw: flat on
+the floor (`applyGround`: telegraphs, pools, slashes), upright at a ground point (`applyBillboard`: characters, props),
+on a wall plane (`applyFaceS`: doors), and plain screen space. Effects take world positions; `up(x, y, h)` gives the
+point `h` pixels above one. Each room is baked once into a single canvas. Walls stand only on the two far sides, and
+step down to a kerb wherever floor lies behind them, so a wall never hides somewhere you can stand.
+
 ## Code map
 
 | File | What it holds |
 |---|---|
-| `src/main.js` | boot, frame loop, camera, the frame renderer |
+| `src/main.js` | boot, frame loop, camera, the frame renderer (depth-sorts everything that stands up) |
 | `src/state.js` | the shared game state object |
-| `src/gfx.js` | canvas setup, particles, effects, lighting, post-processing |
-| `src/world.js` | room generation, collision, flow-field pathing, tile art |
+| `src/gfx.js` | canvas setup, the isometric projection, particles, effects, lighting, post-processing |
+| `src/world.js` | room generation, collision, flow-field pathing, room art (floor, far walls, cliffs, pillars, doors) |
 | `src/player.js` | the hero: movement, weapons, dash, cast, drawing |
 | `src/enemies.js`, `src/bosses.js` | enemy and boss behaviours (generator-based), sprite presentation, fallback drawings |
 | `src/combat.js` | damage, status effects, projectiles, telegraphs, pickups |

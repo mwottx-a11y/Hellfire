@@ -1,7 +1,7 @@
 // The three realm bosses. Same generator-brain approach as regular enemies, with multi-attack patterns and a second phase.
 import { G, hooks } from './state.js';
 import { TAU, clamp, lerp, rand, randInt, chance, pick, angDiff, angTo, angApproach, dist, mix } from './util.js';
-import { fx, sparks, embers, smoke, shake, drawGlow, drawFlame, flashLight, flash, slowmo, hitstop } from './gfx.js';
+import { fx, sparks, embers, smoke, shake, drawGlow, drawFlame, flashLight, flash, slowmo, hitstop, up, velAngle } from './gfx.js';
 import { moveEntity, randomFloorPoint, nearestFloor, lineClear, tileAt, FLOOR } from './world.js';
 import { damagePlayer, telegraph, bullet, explosion, spawnZone, later } from './combat.js';
 import { spawnEnemy, wait, setState, chase, face, aP, dP, touching, SPR, SPR_AN, addGlow } from './enemies.js';
@@ -12,7 +12,7 @@ function eyes(c, x, y, gap, r, col) {
   c.fillStyle = col; c.beginPath(); c.arc(x - gap, y, r, 0, TAU); c.arc(x + gap, y, r, 0, TAU); c.fill();
   c.globalCompositeOperation = 'lighter'; drawGlow(c, x, y, r * 5 + gap, col, 0.6); c.globalCompositeOperation = 'source-over';
 }
-const ring = (e, n, speed, dmg, off = 0, o) => { for (let i = 0; i < n; i++) bullet(e.x, e.y - e.r, off + (i / n) * TAU, speed, dmg, Object.assign({ color: e.color }, o)); };
+const ring = (e, n, speed, dmg, off = 0, o) => { for (let i = 0; i < n; i++) bullet(e.x, e.y, off + (i / n) * TAU, speed, dmg, Object.assign({ color: e.color }, o)); };
 
 /** Shared phase-two transition: brief invulnerable roar. */
 function* enrage(e) {
@@ -27,7 +27,7 @@ function* enrage(e) {
   if (d < 260) { const a = angTo(e.x, e.y, p.x, p.y); p.kx += Math.cos(a) * 520; p.ky += Math.sin(a) * 520; }
   if (hooks.onBossPhase) hooks.onBossPhase(e);
   let t = 1.3;
-  while (t > 0) { const dt = yield; t -= dt; if (chance(dt * 30)) embers(e.x + rand(-40, 40), e.y - rand(60), 1, e.color, { up: 120, size: 7 }); }
+  while (t > 0) { const dt = yield; t -= dt; if (chance(dt * 30)) embers(...up(e.x + rand(-30, 30), e.y + rand(-30, 30), rand(60)), 1, e.color, { up: 120, size: 7 }); }
   e.untargetable = false;
 }
 const needsEnrage = (e) => e.phase === 1 && e.hp < e.maxHp * 0.5;
@@ -79,7 +79,7 @@ function* gorvakBrain(e) {
       const waves = e.phase === 2 ? 5 : 3;
       for (let w = 0; w < waves; w++) {
         audio.sfx('swing3', { pitch: 0.7 }); audio.sfx('enemyShoot', { pitch: 0.6 });
-        fx.slash(e.x, e.y - 24, w * 1.3, 150, TAU * 0.98, '#ff7a2a', 0.3, 1, 0.3);
+        fx.slash(...up(e.x, e.y, 24), w * 1.3, 150, TAU * 0.98, '#ff7a2a', 0.3, 1, 0.3);
         ring(e, 12, 190 + w * 18, 10 * e.dmg, w * 0.26 + e.anim);
         yield* wait(e, 0.34);
       }
@@ -104,7 +104,7 @@ function* gorvakBrain(e) {
         if (blocked && dist(ox, oy, e.x, e.y) < 800 * dt * 0.5) { crashed = true; break; }
       }
       if (crashed) {
-        setState(e, 'dazed'); shake(12); audio.sfx('slam'); sparks(e.x, e.y - 30, 16, '#ffd9a0', 380);
+        setState(e, 'dazed'); shake(12); audio.sfx('slam'); sparks(...up(e.x, e.y, 30), 16, '#ffd9a0', 380);
         ring(e, 8, 170, 9 * e.dmg, rand(TAU));
         yield* wait(e, 1.5);
       } else { setState(e, 'recover'); yield* wait(e, 0.7); }
@@ -181,11 +181,11 @@ function drawGorvak(c, e, C, t) {
 function* blink(e, far = 230) {
   const p = G.player;
   const pt = randomFloorPoint(G.room, (x, y) => { const d = dist(x, y, p.x, p.y); return d > far && d < 420; });
-  fx.ring(e.x, e.y - 30, 46, 4, e.color, 0.25, 5); smoke(e.x, e.y - 30, 6, '#062028', { size: 20 });
+  fx.ring(...up(e.x, e.y, 30), 46, 4, e.color, 0.25, 5); smoke(...up(e.x, e.y, 30), 6, '#062028', { size: 20 });
   setState(e, 'gone'); e.untargetable = true; audio.sfx('teleport', { pitch: 0.8 });
   yield* wait(e, 0.3);
   e.x = pt.x; e.y = pt.y; e.untargetable = false;
-  fx.ring(e.x, e.y - 30, 4, 52, e.color, 0.3, 5); flashLight(e.x, e.y, 220, e.color, 0.3);
+  fx.ring(...up(e.x, e.y, 30), 4, 52, e.color, 0.3, 5); flashLight(e.x, e.y, 220, e.color, 0.3);
   setState(e, 'idle');
 }
 function* seraphineBrain(e) {
@@ -211,7 +211,7 @@ function* seraphineBrain(e) {
       let a = rand(TAU);
       const dir = chance(0.5) ? 1 : -1;
       for (let i = 0; i < (e.phase === 2 ? 34 : 26); i++) {
-        for (let j = 0; j < arms; j++) bullet(e.x, e.y - 30, a + (j / arms) * TAU, 185, 9 * e.dmg, { color: e.color });
+        for (let j = 0; j < arms; j++) bullet(e.x, e.y, a + (j / arms) * TAU, 185, 9 * e.dmg, { color: e.color });
         a += 0.21 * dir;
         if (i % 3 === 0) audio.sfx('enemyShoot', { volume: 0.4, pitch: 1.1 + (i % 6) * 0.05 });
         yield* wait(e, 0.085);
@@ -225,7 +225,7 @@ function* seraphineBrain(e) {
         for (let i = 0; i < N; i++) {
           const a = (i / N) * TAU;
           if (Math.abs(angDiff(a, gap)) < 0.42) continue;
-          bullet(e.x, e.y - 30, a, 165, 9 * e.dmg, { color: e.color });
+          bullet(e.x, e.y, a, 165, 9 * e.dmg, { color: e.color });
         }
         yield* wait(e, 0.62);
       }
@@ -248,7 +248,7 @@ function* seraphineBrain(e) {
       const cnt = e.phase === 2 ? 7 : 5;
       for (let i = 0; i < cnt; i++) {
         audio.sfx('enemyShoot', { pitch: 0.5 + i * 0.08 });
-        bullet(e.x, e.y - 34, aP(e) + (i - (cnt - 1) / 2) * 0.5, 130, 10 * e.dmg, { color: '#d0fff6', homing: 2.1, homeFor: 3.4, r: 9, life: 5.5 });
+        bullet(e.x, e.y, aP(e) + (i - (cnt - 1) / 2) * 0.5, 130, 10 * e.dmg, { color: '#d0fff6', homing: 2.1, homeFor: 3.4, r: 9, life: 5.5 });
         yield* wait(e, 0.16);
       }
       yield* wait(e, 0.5);
@@ -303,9 +303,9 @@ function drawSeraphine(c, e, C, t) {
 function* dashSlash(e, tele, len = 300) {
   const p = G.player;
   const pt = randomFloorPoint(G.room, (x, y) => { const d = dist(x, y, p.x, p.y); return d > 150 && d < 240 && lineClear(G.room, x, y, p.x, p.y, true); });
-  fx.ring(e.x, e.y - 26, 40, 4, e.color, 0.2, 5); smoke(e.x, e.y - 20, 5, '#120818', { size: 18 });
+  fx.ring(...up(e.x, e.y, 26), 40, 4, e.color, 0.2, 5); smoke(...up(e.x, e.y, 20), 5, '#120818', { size: 18 });
   e.x = pt.x; e.y = pt.y; audio.sfx('teleport', { pitch: 1.1 });
-  fx.ring(e.x, e.y - 26, 4, 44, e.color, 0.25, 5);
+  fx.ring(...up(e.x, e.y, 26), 4, 44, e.color, 0.25, 5);
   setState(e, 'windup');
   e.lockAng = aP(e); e.facing = e.lockAng;
   const tg = telegraph({ shape: 'line', x: e.x, y: e.y, angle: e.lockAng, len, width: 50, dur: tele, dmg: 0, silent: true, src: e, color: '#c060ff' });
@@ -313,7 +313,7 @@ function* dashSlash(e, tele, len = 300) {
   while (w > 0) { const dt = yield; w -= dt; if (w > 0.16) { e.lockAng = aP(e); e.facing = e.lockAng; tg.angle = e.lockAng; } }
   setState(e, 'slash');
   audio.sfx('swing3', { pitch: 1.1 });
-  fx.thrust(e.x, e.y - 20, e.lockAng, len, '#c060ff', 0.28, 30);
+  fx.thrust(...up(e.x, e.y, 20), e.lockAng, len, '#c060ff', 0.28, 30);
   let t = 0.24, hit = false;
   while (t > 0) {
     const dt = yield; t -= dt;
@@ -322,10 +322,10 @@ function* dashSlash(e, tele, len = 300) {
   }
 }
 function swordWave(e, ang, speed = 400) {
-  bullet(e.x + Math.cos(ang) * 30, e.y - 20 + Math.sin(ang) * 30, ang, speed, 14 * e.dmg, {
+  bullet(e.x + Math.cos(ang) * 30, e.y + Math.sin(ang) * 30, ang, speed, 14 * e.dmg, {
     color: '#c060ff', r: 16, life: 3,
     draw(c, pr) {
-      const a = Math.atan2(pr.vy, pr.vx);
+      const a = velAngle(pr.vx, pr.vy);
       c.globalCompositeOperation = 'lighter';
       drawGlow(c, pr.x, pr.y, 40, '#c060ff', 0.6);
       c.save(); c.translate(pr.x, pr.y); c.rotate(a);
@@ -370,7 +370,7 @@ function* azhkarBrain(e) {
         const lead = Math.atan2(p.y + p.vy * 0.3 - e.y, p.x + p.vx * 0.3 - e.x);
         swordWave(e, lead, 440);
         if (e.phase === 2) { swordWave(e, lead + 0.5, 380); swordWave(e, lead - 0.5, 380); }
-        fx.slash(e.x, e.y - 22, lead, 70, 2.4, '#c060ff', 0.2, i % 2 ? 1 : -1);
+        fx.slash(...up(e.x, e.y, 22), lead, 70, 2.4, '#c060ff', 0.2, i % 2 ? 1 : -1);
         yield* wait(e, 0.24);
       }
       setState(e, 'recover'); yield* wait(e, 1.0);
@@ -381,21 +381,21 @@ function* azhkarBrain(e) {
       for (let i = 0; i < cnt; i++) {
         const p = G.player;
         const pt = i % 3 === 0 ? { x: p.x + p.vx * 0.3, y: p.y + p.vy * 0.3 } : randomFloorPoint(G.room, (x, y) => dist(x, y, p.x, p.y) < 280);
-        telegraph({ x: pt.x, y: pt.y, r: 68, dur: 0.9, dmg: 20 * e.dmg, color: '#c060ff', persist: true, onFire: (tt) => { explosion(tt.x, tt.y, 68, '#c060ff'); fx.beam(tt.x + 60, tt.y - 420, tt.x, tt.y, '#e8c0ff', 0.2, 14); } });
+        telegraph({ x: pt.x, y: pt.y, r: 68, dur: 0.9, dmg: 20 * e.dmg, color: '#c060ff', persist: true, onFire: (tt) => { explosion(tt.x, tt.y, 68, '#c060ff'); fx.beam(tt.x, tt.y, tt.x, tt.y, '#e8c0ff', 0.2, 14, 420); } });
         yield* wait(e, 0.2);
       }
       setState(e, 'recover'); yield* wait(e, 0.9);
     } else {
       // crown of flames: rotating arms while he channels (a big damage window)
       const c0 = nearestFloor(G.room, G.room.cx, G.room.cy);
-      fx.ring(e.x, e.y - 26, 40, 4, e.color, 0.2, 5);
+      fx.ring(...up(e.x, e.y, 26), 40, 4, e.color, 0.2, 5);
       e.x = c0.x; e.y = c0.y; audio.sfx('teleport');
       setState(e, 'channel'); audio.sfx('telegraph', { pitch: 0.6 });
       yield* wait(e, 0.6);
       let a = rand(TAU);
       const arms = e.phase === 2 ? 5 : 4, shots = e.phase === 2 ? 30 : 24;
       for (let i = 0; i < shots; i++) {
-        for (let j = 0; j < arms; j++) bullet(e.x, e.y - 30, a + (j / arms) * TAU, 200, 10 * e.dmg, { color: i % 2 ? '#f0c860' : '#c060ff', turn: 0.35 });
+        for (let j = 0; j < arms; j++) bullet(e.x, e.y, a + (j / arms) * TAU, 200, 10 * e.dmg, { color: i % 2 ? '#f0c860' : '#c060ff', turn: 0.35 });
         a += 0.16;
         if (i % 3 === 0) audio.sfx('enemyShoot', { volume: 0.45, pitch: 0.9 });
         yield* wait(e, 0.1);

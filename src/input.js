@@ -1,10 +1,12 @@
 // Touch (virtual stick + buttons), keyboard and mouse input, unified into one `input` object.
 import { G } from './state.js';
 import { clamp } from './util.js';
+import { groundAngle } from './gfx.js';
 import { layoutEditing } from './layout.js';
 
 export const input = {
-  mx: 0, my: 0,             // movement vector, length 0..1
+  mx: 0, my: 0,             // movement vector on the ground (world space), length 0..1
+  jx: 0, jy: 0,             // the same as pushed on the stick or keys (screen space)
   attack: false,            // held
   buf: { attack: 0, special: 0, dash: 0, cast: 0, interact: 0 },   // buffered presses (seconds remaining)
   pause: false,
@@ -53,17 +55,17 @@ export function initInput() {
       dx = (dx / d) * STICK_R; dy = (dy / d) * STICK_R;
     }
     const m = Math.min(1, d / STICK_R);
-    if (m < 0.14) { input.mx = 0; input.my = 0; } else {
+    if (m < 0.14) { input.jx = 0; input.jy = 0; } else {
       const k = (m - 0.14) / 0.86 / (d || 1);
-      input.mx = dx * k * (d > STICK_R ? d / STICK_R : 1); input.my = dy * k * (d > STICK_R ? d / STICK_R : 1);
-      const l = Math.hypot(input.mx, input.my); if (l > 1) { input.mx /= l; input.my /= l; }
+      input.jx = dx * k * (d > STICK_R ? d / STICK_R : 1); input.jy = dy * k * (d > STICK_R ? d / STICK_R : 1);
+      const l = Math.hypot(input.jx, input.jy); if (l > 1) { input.jx /= l; input.jy /= l; }
     }
     els.knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
     e.preventDefault();
   };
   const end = (e) => {
     if (!stick || e.pointerId !== stick.id) return;
-    stick = null; input.mx = 0; input.my = 0;
+    stick = null; input.jx = 0; input.jy = 0;
     els.base.style.display = 'none';
   };
   zone.addEventListener('pointermove', move);
@@ -139,8 +141,12 @@ export function pollInput(dt) {
     if (keys.has('w') || keys.has('arrowup')) y -= 1;
     if (keys.has('s') || keys.has('arrowdown')) y += 1;
     const l = Math.hypot(x, y);
-    if (l > 0) { input.mx = x / l; input.my = y / l; } else if (!input.touch || keys.size === 0) { input.mx = 0; input.my = 0; }
+    if (l > 0) { input.jx = x / l; input.jy = y / l; } else if (!input.touch || keys.size === 0) { input.jx = 0; input.jy = 0; }
   }
+  // The stick and keys say where to go on screen; the world is seen from a camera turned 45 degrees and tilted,
+  // so undo that to get the direction on the ground (same strength, so a gentle push is still a walk).
+  const m = Math.hypot(input.jx, input.jy);
+  if (m > 0) { const a = groundAngle(input.jx, input.jy); input.mx = Math.cos(a) * m; input.my = Math.sin(a) * m; } else { input.mx = 0; input.my = 0; }
   input.aimActive = !input.touch && G.real - input.lastMouse < 2.5;
   for (const k in input.buf) if (input.buf[k] > 0) input.buf[k] = Math.max(0, input.buf[k] - dt);
 }
@@ -148,5 +154,5 @@ export function clearInput() {
   for (const k in input.buf) input.buf[k] = 0;
   input.pause = false;
 }
-export function resetHeld() { input.attack = false; input.mx = 0; input.my = 0; stick = null; if (els.base) els.base.style.display = 'none'; keys.clear(); }
+export function resetHeld() { input.attack = false; input.mx = 0; input.my = 0; input.jx = 0; input.jy = 0; stick = null; if (els.base) els.base.style.display = 'none'; keys.clear(); }
 export const vibrate = (ms) => { try { if (G.meta && G.meta.settings.haptics && navigator.vibrate) navigator.vibrate(ms); } catch (_) { /* ignore */ } };
