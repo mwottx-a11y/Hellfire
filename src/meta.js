@@ -5,14 +5,14 @@ import { initCloud, cloudSave, cloudActive } from './cloud.js';
 const KEY = 'hellfire_save_v1';
 
 export const UPGRADES = [
-  { id: 'vigor', name: 'Ember Heart', icon: 'hp', desc: '+10 maximum health per rank.', costs: [20, 40, 70, 110, 160] },
-  { id: 'might', name: 'Stoked Fury', icon: 'damage', desc: '+5% damage per rank.', costs: [30, 60, 100, 150, 220] },
-  { id: 'second', name: 'Second Wind', icon: 'secondwind', desc: 'Rise once more when you would fall. One charge per rank.', costs: [60, 180, 400] },
+  { id: 'vigor', name: 'Ember Heart', icon: 'hp', desc: '+10 maximum health per rank.', costs: [12, 30, 60, 100, 150] },
+  { id: 'might', name: 'Stoked Fury', icon: 'damage', desc: '+5% damage per rank.', costs: [20, 50, 90, 140, 210] },
+  { id: 'second', name: 'Second Wind', icon: 'secondwind', desc: 'Rise once more when you would fall. One charge per rank.', costs: [50, 160, 360] },
   { id: 'swift', name: 'Twin Step', icon: 'dash', desc: '+1 Dash charge per rank.', costs: [90, 320] },
   { id: 'reservoir', name: 'Deep Well', icon: 'cast', desc: '+1 Cast charge per rank.', costs: [60, 200] },
   { id: 'fortune', name: 'Favoured', icon: 'luck', desc: '+5% chance of rarer boons per rank.', costs: [40, 90, 160, 250] },
   { id: 'keen', name: 'Whetted', icon: 'crit', desc: '+3% Critical chance per rank.', costs: [45, 110, 210] },
-  { id: 'purse', name: 'Heavy Purse', icon: 'gold', desc: 'Begin each descent with +30 cinders per rank.', costs: [25, 60, 120] },
+  { id: 'purse', name: 'Heavy Purse', icon: 'gold', desc: 'Begin each descent with +30 cinders per rank.', costs: [15, 50, 110] },
   { id: 'respite', name: 'Quiet Embers', icon: 'fountain', desc: 'Restore 3% health per rank on entering a chamber.', costs: [50, 120, 240] },
   { id: 'fated', name: 'Fated Choice', icon: 'reroll', desc: '+1 boon reroll per descent per rank.', costs: [60, 140, 260] },
   { id: 'tithe', name: 'Soul Tithe', icon: 'soulglass', desc: '+12% soulglass found per rank.', costs: [40, 100, 200] },

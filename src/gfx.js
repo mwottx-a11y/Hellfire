@@ -27,7 +27,7 @@ export function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   G.view.w = w; G.view.h = h; G.view.dpr = dpr;
   // Show roughly the same amount of world on the short axis regardless of device.
-  G.view.zoom = clamp(Math.min(w, h) / 440, 0.72, 1.7);
+  G.view.zoom = clamp(Math.min(w, h) / 440, 0.72, 1.45);
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
   canvas.style.width = w + 'px';

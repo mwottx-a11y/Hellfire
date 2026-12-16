@@ -8,7 +8,7 @@ import { clearCombat, healPlayer, explosion, later, spawnPickup } from './combat
 import { spawnEnemy, ENEMIES } from './enemies.js';
 import { spawnBoss, BOSSES } from './bosses.js';
 import { PATRONS, BOONS, RUNES, pickPatron, rollBoonChoices, rollKindlingChoices, rollRuneChoices, grantBoon, randomQuote } from './boons.js';
-import { rank, saveMeta, penanceMods, WEAPONS } from './meta.js';
+import { rank, saveMeta, penanceMods, WEAPONS, UPGRADES, nextCost } from './meta.js';
 import { drawRewardOrb, drawPedestal, drawFountain, drawPyre, drawReliquary, drawArmory, drawKeeper, drawPeddler } from './props.js';
 import { audio } from './audio.js';
 import { ui } from './ui.js';
@@ -111,6 +111,11 @@ export function enterHub(reason) {
   ui.showHud(true);
   ui.updateHud();
   if (reason === 'boot' && !G.meta.seen.intro) later(0.6, () => { ui.toast('Speak with Mother Soot', 'She tends the pyre'); });
+  else if (reason === 'abandon') {
+    // nudge toward the meta loop when something is affordable
+    const can = UPGRADES.some((u) => { const c = nextCost(u.id); return c !== null && G.meta.glass >= c; });
+    if (can) later(1.0, () => ui.toast('You have soulglass to spend', 'The Reliquary waits by the north wall', 3600));
+  }
 }
 
 function updateHub(dt) {
@@ -357,7 +362,7 @@ function roomCleared() {
   if (heal) later(0.5, () => healPlayer(heal));
   // every cleared chamber pays a little soulglass, so even a short descent buys progress
   const b = G.run.biome;
-  later(0.7, () => addGlass([3, 4, 6][b] * (G.run.spec.kind === 'elite' ? 2 : 1)));
+  later(0.7, () => addGlass([4, 5, 7][b] * (G.run.spec.kind === 'elite' ? 2 : 1)));
   if (G.run.roomDmgTaken === 0 && G.run.spec.kind !== 'shop') later(0.4, () => { floatText(p.x, p.y - 70, 'FLAWLESS', '#ffd166', 16, { dur: 1.2 }); for (let i = 0; i < 6; i++) spawnPickup('cinder', p.x, p.y - 20, 1); });
 }
 
@@ -590,4 +595,4 @@ function setupShop(room) {
 
 hooks.startRun = startRun;
 hooks.enterHub = enterHub;
-hooks.abandonRun = () => { if (G.run) { G.meta.lastResult = 'death'; saveMeta(); } transition(() => enterHub('abandon')); };
+hooks.abandonRun = () => { if (G.run && !G.run.won) { G.meta.lastResult = 'death'; saveMeta(); } transition(() => enterHub('abandon')); };
