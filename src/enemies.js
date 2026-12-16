@@ -343,17 +343,17 @@ function* execBrain(e) {
 // Definitions
 // ---------------------------------------------------------------------------------------------
 export const ENEMIES = {
-  imp: { name: 'Cinderling', hp: 30, r: 12, speed: 150, mass: 0.8, cost: 1, color: '#ff7a2a', body: '#4a1e1c', cinders: [0, 2], brain: impBrain, draw: drawImp, interruptible: true },
-  wisp: { name: 'Ash Wisp', hp: 24, r: 12, speed: 100, mass: 0.7, cost: 1.5, color: '#ffb347', body: '#d9d0c0', cinders: [1, 2], flying: true, brain: wispBrain, draw: drawWisp, interruptible: true },
-  hound: { name: 'Slag Hound', hp: 52, r: 15, speed: 135, mass: 1.2, cost: 2.5, color: '#ff5a1a', body: '#2c2228', cinders: [1, 3], brain: houndBrain, draw: drawHound },
-  brute: { name: 'Vault Brute', hp: 165, r: 24, speed: 72, mass: 3.5, cost: 5, color: '#ffc04a', body: '#4a3038', cinders: [3, 6], brain: bruteBrain, draw: drawBrute },
-  bloat: { name: 'Blightbomb', hp: 26, r: 14, speed: 172, mass: 0.9, cost: 1.5, color: '#c8ff4a', body: '#3a4a1e', cinders: [0, 1], brain: bloatBrain, draw: drawBloat },
-  knight: { name: 'Choir Knight', hp: 85, r: 16, speed: 88, mass: 2, cost: 3.5, color: '#5ce8e0', body: '#42585e', cinders: [2, 4], shield: true, brain: knightBrain, draw: drawKnight },
-  cantor: { name: 'Drowned Cantor', hp: 55, r: 14, speed: 95, mass: 1, cost: 3, color: '#7ff0e8', body: '#1f4a5a', cinders: [2, 3], flying: true, brain: cantorBrain, draw: drawCantor, interruptible: true },
-  lurker: { name: 'Lurker', hp: 60, r: 15, speed: 175, mass: 2, cost: 3, color: '#a8ff7a', body: '#1e4a3c', cinders: [2, 3], brain: lurkerBrain, draw: drawLurker },
-  seer: { name: 'Brimstone Eye', hp: 95, r: 17, speed: 0, mass: 99, cost: 4, color: '#f06bff', body: '#2a1838', cinders: [2, 4], flying: true, brain: seerBrain, draw: drawSeer },
-  priest: { name: 'Bone Priest', hp: 75, r: 15, speed: 90, mass: 1.2, cost: 4, color: '#d890ff', body: '#2a1c3a', cinders: [2, 4], brain: priestBrain, draw: drawPriest, interruptible: true },
-  exec: { name: 'Executioner', hp: 120, r: 16, speed: 150, mass: 1.6, cost: 5, color: '#ff3a5a', body: '#1a1220', cinders: [3, 5], brain: execBrain, draw: drawExec },
+  imp: { name: 'Cinderling', hp: 46, r: 12, speed: 150, mass: 0.8, cost: 1, color: '#ff7a2a', body: '#4a1e1c', cinders: [0, 2], brain: impBrain, draw: drawImp, interruptible: true },
+  wisp: { name: 'Ash Wisp', hp: 36, r: 12, speed: 100, mass: 0.7, cost: 1.5, color: '#ffb347', body: '#d9d0c0', cinders: [1, 2], flying: true, brain: wispBrain, draw: drawWisp, interruptible: true },
+  hound: { name: 'Slag Hound', hp: 82, r: 15, speed: 135, mass: 1.2, cost: 2.5, color: '#ff5a1a', body: '#2c2228', cinders: [1, 3], brain: houndBrain, draw: drawHound },
+  brute: { name: 'Vault Brute', hp: 260, r: 24, speed: 72, mass: 3.5, cost: 5, color: '#ffc04a', body: '#4a3038', cinders: [3, 6], brain: bruteBrain, draw: drawBrute },
+  bloat: { name: 'Blightbomb', hp: 34, r: 14, speed: 172, mass: 0.9, cost: 1.5, color: '#c8ff4a', body: '#3a4a1e', cinders: [0, 1], brain: bloatBrain, draw: drawBloat },
+  knight: { name: 'Choir Knight', hp: 130, r: 16, speed: 88, mass: 2, cost: 3.5, color: '#5ce8e0', body: '#42585e', cinders: [2, 4], shield: true, brain: knightBrain, draw: drawKnight },
+  cantor: { name: 'Drowned Cantor', hp: 84, r: 14, speed: 95, mass: 1, cost: 3, color: '#7ff0e8', body: '#1f4a5a', cinders: [2, 3], flying: true, brain: cantorBrain, draw: drawCantor, interruptible: true },
+  lurker: { name: 'Lurker', hp: 95, r: 15, speed: 175, mass: 2, cost: 3, color: '#a8ff7a', body: '#1e4a3c', cinders: [2, 3], brain: lurkerBrain, draw: drawLurker },
+  seer: { name: 'Brimstone Eye', hp: 150, r: 17, speed: 0, mass: 99, cost: 4, color: '#f06bff', body: '#2a1838', cinders: [2, 4], flying: true, brain: seerBrain, draw: drawSeer },
+  priest: { name: 'Bone Priest', hp: 118, r: 15, speed: 90, mass: 1.2, cost: 4, color: '#d890ff', body: '#2a1c3a', cinders: [2, 4], brain: priestBrain, draw: drawPriest, interruptible: true },
+  exec: { name: 'Executioner', hp: 185, r: 16, speed: 150, mass: 1.6, cost: 5, color: '#ff3a5a', body: '#1a1220', cinders: [3, 5], brain: execBrain, draw: drawExec },
 };
 for (const k in ENEMIES) ENEMIES[k].id = k;
 
@@ -362,10 +362,10 @@ export function spawnEnemy(type, x, y, o = {}) {
   const run = G.run;
   const hs = (run ? run.hpScale : 1), ds = (run ? run.dmgScale : 1);
   const elite = !!o.elite;
-  const hp = Math.round(def.hp * hs * (elite ? 2.3 : 1) * (o.hpMul || 1));
+  const hp = Math.round(def.hp * hs * (elite ? 1.9 : 1) * (o.hpMul || 1));
   const e = {
     def, type: def.id, name: def.name, x, y, vx: 0, vy: 0, kx: 0, ky: 0,
-    r: def.r * (elite ? 1.22 : 1), hp, maxHp: hp, armor: elite ? Math.round(hp * 0.5) : (def.armor ? Math.round(def.armor * hs) : 0), maxArmor: 0,
+    r: def.r * (elite ? 1.22 : 1), hp, maxHp: hp, armor: elite ? Math.round(hp * 0.4) : (def.armor ? Math.round(def.armor * hs) : 0), maxArmor: 0,
     speed: def.speed * (run ? run.speedScale : 1) * (elite ? 1.08 : 1), mass: def.mass * (elite ? 1.6 : 1), dmg: ds * (elite ? 1.2 : 1),
     color: def.color, bodyColor: def.body, cinders: o.minion ? [0, 1] : def.cinders, flying: !!def.flying, shield: !!def.shield, boss: !!def.boss,
     interruptible: !!def.interruptible, elite, facing: Math.PI / 2, state: 'idle', stateT: 0, anim: rand(10), flash: 0,

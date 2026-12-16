@@ -140,6 +140,14 @@ export function startRun() {
     recalcStats(true);
     ui.banner(BIOMES.vaults.name, BIOMES.vaults.sub);
     ui.updateHud();
+    if (!m.seen.tut) {
+      // first descent: three short lessons, spaced so they never stack
+      const touch = document.body.classList.contains('touch');
+      later(2.6, () => ui.toast(touch ? 'Drag on the left to move' : 'WASD to move', touch ? 'Hold the blade button to keep striking' : 'J or click to strike · K special · L cast', 4200));
+      later(8, () => ui.toast(touch ? 'Tap » to dash' : 'SPACE to dash', 'Nothing can hurt you mid-dash', 4200));
+      later(14, () => ui.toast('Red marks on the floor are warnings', 'Step out before they flash', 4200));
+      m.seen.tut = true; saveMeta();
+    }
   });
 }
 
@@ -246,12 +254,12 @@ function loadRoom(spec) {
 
 function buildEncounter(spec) {
   const run = G.run, i = run.room, b = run.biome;
-  const budget = 4.2 + i * 1.05 + b * 3.0 + (spec.kind === 'elite' ? 2 : 0) + run.penance * 0.7;
-  const nw = b === 0 && i === 0 ? 2 : (i >= 3 || chance(0.45)) ? 3 : 2;
+  const budget = 6.4 + i * 1.5 + b * 3.8 + (spec.kind === 'elite' ? 2 : 0) + run.penance * 0.8;
+  const nw = b === 0 && i === 0 ? 2 : (i >= 3 && chance(0.35)) ? 4 : 3;
   const roster = ROSTER[BIOME_ORDER[b]].filter((r) => i >= r[2]);
   const waves = [];
   for (let w = 0; w < nw; w++) {
-    let left = budget * (0.52 + 0.16 * w);
+    let left = budget * (0.5 + 0.14 * w);
     const list = [], counts = {};
     let guard = 0;
     while (left >= 1 && guard++ < 40) {
@@ -320,7 +328,7 @@ export function updateRun(dt) {
       }
       const alive = G.enemies.reduce((n, e) => n + (e.minion ? 0 : 1), 0);
       if (enc.idx < enc.waves.length) {
-        if (enc.idx === 0 || (alive <= 1 && enc.t > 1.2) || enc.t > 18) { spawnWave(enc.waves[enc.idx]); enc.idx++; enc.t = 0; }
+        if (enc.idx === 0 || (alive <= 2 && enc.t > 1.2) || enc.t > 16) { spawnWave(enc.waves[enc.idx]); enc.idx++; enc.t = 0; }
       } else if (G.enemies.length === 0 && enc.t > 0.4) { run.phase = 'cleared'; run.phaseT = 0; roomCleared(); }
       break;
     }

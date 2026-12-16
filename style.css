@@ -37,7 +37,8 @@ h1, h2, h3 { font-family: 'Cinzel', Georgia, serif; margin: 0; }
 
 #hud-top { position: absolute; left: 50%; transform: translateX(-50%); top: calc(10px + var(--sat)); text-align: center; width: min(46vw, 420px); }
 #room-label { font: 700 11px 'Cinzel', serif; letter-spacing: 0.2em; color: var(--gold); text-shadow: 0 1px 3px #000, 0 0 8px #000; opacity: 0.9; white-space: nowrap; }
-body.portrait #hud-top { top: calc(64px + var(--sat)); width: 80vw; }
+body.portrait #hud-top { top: calc(58px + var(--sat)); width: 80vw; }
+body.portrait #chips { margin-top: 30px; max-width: 70vw; }
 #boss-name { font: 900 15px 'Cinzel', serif; letter-spacing: 0.16em; color: #ffd9c8; text-shadow: 0 1px 3px #000, 0 0 10px #ff3a2a; margin-bottom: 3px; }
 #boss-bar { position: relative; height: 11px; background: rgba(8, 4, 10, 0.8); border: 1.5px solid var(--gold-dim); border-radius: 3px; overflow: hidden; }
 #boss-fill, #boss-ghost { position: absolute; inset: 0; transform-origin: left center; }
@@ -178,8 +179,8 @@ body.touch .card .key { display: none; }
 .sec { font: 700 11px 'Cinzel', serif; letter-spacing: 0.3em; color: var(--gold); text-transform: uppercase; margin: 12px 2px 6px; }
 .sec:first-child { margin-top: 0; }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 4px 0; }
-.stats div { display: flex; justify-content: space-between; border-bottom: 1px dotted rgba(232, 194, 122, 0.2); padding: 3px 0; font-size: 14.5px; }
-.stats div b { font-family: 'Cinzel', serif; color: #fff3de; }
+.stats div { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; border-bottom: 1px dotted rgba(232, 194, 122, 0.2); padding: 3px 0; font-size: 14.5px; }
+.stats div b { font-family: 'Cinzel', serif; color: #fff3de; text-align: right; }
 .big { font: 900 clamp(26px, 8vmin, 46px) 'Cinzel', serif; letter-spacing: 0.1em; text-align: center; margin: 4px 0 2px; }
 .big.dead { color: #ff6a6a; text-shadow: 0 0 26px rgba(255, 40, 40, 0.7); }
 .big.win { color: #ffe9b0; text-shadow: 0 0 30px rgba(255, 190, 90, 0.9); }

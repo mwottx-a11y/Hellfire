@@ -13,6 +13,8 @@ let el = {};
 let panelKeys = null;       // keyboard handler for the open panel
 let last = {};              // HUD cache so we only touch the DOM when something changes
 const SLOT_ICON = { attack: 'attack', special: 'special', dash: 'dash', cast: 'cast', passive: 'passive', duo: 'duo' };
+/** Icon for a boon: its slot glyph, or the patron's sigil for passive blessings. */
+const boonIcon = (b) => (b.slot === 'passive' ? b.patron : SLOT_ICON[b.slot]);
 const esc = (s) => String(s).replace(/[&<>]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
 
 function open(html, opts = {}) {
@@ -97,7 +99,7 @@ export const ui = {
         const ids = Object.keys(run.boons).sort((a, b) => SLOTS.indexOf(BOONS[a].slot) - SLOTS.indexOf(BOONS[b].slot)).slice(0, 14);
         for (const id of ids) {
           const b = BOONS[id], P = PATRONS[b.patron];
-          h += `<div class="chip" style="--c:${P.color}"><img alt="" src="${iconURL(SLOT_ICON[b.slot], 17, { color: P.color, glow: false })}">${run.boons[id].lvl > 1 ? `<b>${run.boons[id].lvl}</b>` : ''}</div>`;
+          h += `<div class="chip" style="--c:${P.color}"><img alt="" src="${iconURL(boonIcon(b), 17, { color: P.color, glow: false })}">${run.boons[id].lvl > 1 ? `<b>${run.boons[id].lvl}</b>` : ''}</div>`;
         }
         for (const id of run.runes) h += `<div class="chip" style="--c:#cfd6e6"><img alt="" src="${iconURL('anvil', 17, { glow: false })}"></div>`;
       }
@@ -170,11 +172,12 @@ export const ui = {
     }
   },
 
-  toast(title, sub = '') {
+  toast(title, sub = '', ms = 2600) {
     el.toast.querySelector('b').textContent = title;
     el.toast.querySelector('span').textContent = sub;
+    el.toast.style.animationDuration = ms + 'ms';
     restart(el.toast);
-    clearTimeout(ui._tt); ui._tt = setTimeout(() => el.toast.classList.add('hidden'), 2600);
+    clearTimeout(ui._tt); ui._tt = setTimeout(() => el.toast.classList.add('hidden'), ms);
   },
   banner(title, sub = '') {
     el.banner.querySelector('.b-title').textContent = title;
@@ -202,7 +205,7 @@ export const ui = {
       else if (ch.kind === 'rarity') tag += `<span class="up">${RARITY[cur.rarity]} → ${RARITY[ch.rarity]}</span>`;
       else if (b.slot === 'duo') tag += `<span class="up">${PATRONS[b.patron].name} + ${PATRONS[b.patron2].name}</span>`;
       return `<button class="card" data-i="${i}" style="--c:${col};--rc:${rc}">
-        <div class="ic"><img alt="" src="${iconURL(SLOT_ICON[b.slot], 36, { color: col, glow: false })}"></div>
+        <div class="ic"><img alt="" src="${iconURL(boonIcon(b), 36, { color: col, glow: false })}"></div>
         <div class="tx"><div class="nm">${esc(b.name)}</div><div class="tags">${tag}</div><div class="ds">${fmt(ch.id, ch.rarity, ch.lvl)}</div></div>
         <span class="key">${i + 1}</span></button>`;
     }).join('');
@@ -342,7 +345,7 @@ export const ui = {
       const ids = Object.keys(run.boons).sort((a, b) => SLOTS.indexOf(BOONS[a].slot) - SLOTS.indexOf(BOONS[b].slot));
       const rows = ids.map((id) => {
         const b = BOONS[id], cur = run.boons[id], P = PATRONS[b.patron];
-        return `<div class="row"><img class="ic" alt="" src="${iconURL(SLOT_ICON[b.slot], 40, { color: P.color })}"><div class="tx"><div class="nm" style="color:${RARITY_COLOR[cur.rarity]}">${esc(b.name)}${cur.lvl > 1 ? ' · Lv ' + cur.lvl : ''}</div><div class="ds">${fmt(id, cur.rarity, cur.lvl)}</div></div></div>`;
+        return `<div class="row"><img class="ic" alt="" src="${iconURL(boonIcon(b), 40, { color: P.color })}"><div class="tx"><div class="nm" style="color:${RARITY_COLOR[cur.rarity]}">${esc(b.name)}${cur.lvl > 1 ? ' · Lv ' + cur.lvl : ''}</div><div class="ds">${fmt(id, cur.rarity, cur.lvl)}</div></div></div>`;
       }).join('') + run.runes.map((id) => `<div class="row"><img class="ic" alt="" src="${iconURL('anvil', 40)}"><div class="tx"><div class="nm">${esc(RUNES[id].name)}</div><div class="ds">${esc(RUNES[id].desc)}</div></div></div>`).join('');
       build = `<div class="sec">Your build · ${esc(WEAPONS[run.weapon].name)}</div><div class="rows">${rows || '<p class="note">No boons yet. The Exiled Flames are waiting below.</p>'}</div>
         <div class="stats" style="margin-top:10px"><div>Time <b>${fmtTime(run.time)}</b></div><div>Slain <b>${run.kills}</b></div><div>Rerolls <b>${run.rerolls}</b></div><div>Second Wind <b>${run.secondWind}</b></div></div>`;

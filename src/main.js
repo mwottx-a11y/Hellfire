@@ -20,6 +20,10 @@ import { enterHub, updateRun, updateTransition } from './run.js';
 import { drawPromptRing } from './props.js';
 import { ui } from './ui.js';
 import { audio } from './audio.js';
+import * as boonsMod from './boons.js';
+import * as combatMod from './combat.js';
+import * as enemiesMod from './enemies.js';
+import * as bossesMod from './bosses.js';
 
 let started = false;
 let lastT = 0;
@@ -59,7 +63,7 @@ function boot() {
   });
   window.addEventListener('blur', () => { if (started && G.run && !G.uiOpen && G.player && !G.player.dead && input.touch) ui.pause(); });
 
-  window.__game = { G, ui, audio, hooks, input };
+  window.__game = { G, ui, audio, hooks, input, boons: boonsMod, combat: combatMod, enemies: enemiesMod, bosses: bossesMod };
   requestAnimationFrame(frame);
 }
 
@@ -89,16 +93,28 @@ function frame(now) {
 
   if (input.pause) { input.pause = false; if (started && !G.uiOpen && !G.trans) ui.pause(); }
 
-  // time scaling
+  const steps = G.debug.speed || 1;
+  let dt = 0;
+  for (let i = 0; i < steps; i++) dt = step(realDt);
+  updateCamera(realDt, dt);
+  G.flash = Math.max(0, G.flash - realDt * 2.6);
+  const fade = updateTransition(realDt);
+
+  if (G.room && G.player) render(fade);
+  ui.frame();
+}
+
+/** Advance the simulation by one tick. Returns the scaled dt that was applied. */
+function step(realDt) {
   let dt = realDt;
   if (G.paused) dt = 0;
   else if (G.hitstop > 0) { G.hitstop -= realDt; dt = 0; }
   else if (G.slowmo > 0) { G.slowmo -= realDt; dt *= G.slowScale || 0.25; }
   G.dt = dt;
-
   if (dt > 0 && G.room && G.player) {
     G.time += dt;
     pollInput(realDt);
+    if (hooks.bot) hooks.bot(dt);
     updatePlayer(dt);
     updateEnemies(dt);
     updateProjectiles(dt);
@@ -116,12 +132,7 @@ function frame(now) {
   } else if (!G.paused && G.hitstop > 0) {
     pollInput(realDt);       // keep buffering presses during hit-stop
   }
-  updateCamera(realDt, dt);
-  G.flash = Math.max(0, G.flash - realDt * 2.6);
-  const fade = updateTransition(realDt);
-
-  if (G.room && G.player) render(fade);
-  ui.frame();
+  return dt;
 }
 
 function updateCamera(realDt, dt) {
@@ -221,7 +232,7 @@ function render(fade) {
 
   // lighting
   addRoomLights(room, t);
-  if (!p.dead) light(p.x, p.y - 16, 250, '#ffb070', 0.95);
+  if (!p.dead) light(p.x, p.y - 16, 310, '#ffb070', 1);
   else light(p.x, p.y - 16, 250 * Math.max(0.25, 1 - p.deadT * 0.5), '#ff7040', 0.8);
   for (const e of G.enemies) if (!e.dead && !(e.spawnT > 0)) light(e.x, e.y - e.r, e.boss ? 240 : e.r * 4.2 + 30, e.boss || e.elite ? e.color : null, e.boss ? 0.9 : 0.55);
   for (const pr of G.projectiles) light(pr.x, pr.y - 10, 70, pr.color || null, 0.6);

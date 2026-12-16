@@ -29,6 +29,7 @@ const LOOKAHEAD = 0.15;   // seconds scheduled ahead of ctx.currentTime
 const TICK_MS = 25;       // scheduler interval
 const SFX_MIN_GAP = 35;   // ms between two starts of the same sfx
 const SFX_MAX_VOICES = 24;
+const LIMITER_MAKEUP = 1.27;
 
 // ───────────────────── 2. pre-rendered buffers (manual DSP) ────────────────
 function biquad(d, type, fc, q, sr) {            // in-place RBJ biquad
@@ -106,7 +107,7 @@ function makeKit(ctx) {
 }
 // lane char → [buffer, playbackRate, volume]
 const LANES = {
-  k: ['kick', 1, 1], s: ['snare', 1, 0.8], h: ['hat', 1, 0.3], o: ['ohat', 1, 0.3], c: ['crash', 1, 0.5], r: ['ride', 1, 0.3],
+  k: ['kick', 1, 1], s: ['snare', 1, 0.8], h: ['hat', 1, 0.42], o: ['ohat', 1, 0.36], c: ['crash', 1, 0.55], r: ['ride', 1, 0.38],
   t: ['tom', 1.5, 0.8], m: ['tom', 1.15, 0.85], l: ['tom', 0.85, 0.9], p: ['clap', 1, 0.6], i: ['rim', 1, 0.5],
   d: ['dum', 1, 0.9], e: ['tek', 1, 0.5], a: ['shaker', 1, 0.3], b: ['boom', 1, 1],
 };
@@ -146,13 +147,15 @@ function buildGraph(ctx, musicVol, sfxVol, raw) {
   const G = { ctx, sr: ctx.sampleRate, live: 0, intensity: 0, plucks: new Map(), sfxEnds: [] };
   const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
   G.gain = gain;
-  // output: compressor as limiter, then a soft clipper that can never exceed 0.95
+  // output: compressor as limiter, then a soft clipper that can never exceed 0.95.
+  // The clipper is linear below 0.8; its input is pre-scaled by 0.5 so the curve covers ±2.
+  // LIMITER_MAKEUP undoes the compressor's built-in makeup gain (spec-defined, ≈ +2.1 dB for these settings).
   const clip = ctx.createWaveShaper();
-  clip.curve = shaperCurve((u) => { const x = u * 2, a = Math.abs(x); return a <= 0.7 ? x : Math.sign(x) * (0.7 + 0.25 * Math.tanh((a - 0.7) / 0.25)); }, 4097);
+  clip.curve = shaperCurve((u) => { const x = u * 2, a = Math.abs(x); return a <= 0.8 ? x : Math.sign(x) * (0.8 + 0.15 * Math.tanh((a - 0.8) / 0.15)); }, 4097);
   clip.connect(ctx.destination);
-  const pre = gain(0.5, clip);
+  const pre = gain(0.5 / LIMITER_MAKEUP, clip);
   const lim = ctx.createDynamicsCompressor();
-  lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 14; lim.attack.value = 0.003; lim.release.value = 0.14;
+  lim.threshold.value = -5; lim.knee.value = 4; lim.ratio.value = 16; lim.attack.value = 0.003; lim.release.value = 0.14;
   lim.connect(pre);
   G.master = gain(0.8, raw ? ctx.destination : lim);
   G.duck = gain(1, G.master);
@@ -308,10 +311,10 @@ TRACKS.title = (() => {
   return {
     bpm: 70, bar: 16, beat: 4, gain: 1, scale: 'd eb f g a bb c',
     ch: {
-      drone: { inst: 'pad', vol: 0.55, cut: 420, att: 2.5, rel: 3, rev: 0.3 },
-      pad: { inst: 'pad', vol: 0.5, choir: 1, att: 1.6, rel: 2.5, rev: 0.7, vib: 5 },
-      pluck: { inst: 'pluck', vol: 0.7, bright: 0.45, rev: 0.6, del: 0.45 },
-      bell: { inst: 'bell', vol: 0.3, rev: 0.8, del: 0.3 },
+      drone: { inst: 'pad', vol: 0.7, cut: 420, att: 2.5, rel: 3, rev: 0.3 },
+      pad: { inst: 'pad', vol: 1.25, choir: 1, att: 1.6, rel: 2.5, rev: 0.7, vib: 5 },
+      pluck: { inst: 'pluck', vol: 1.1, bright: 0.45, rev: 0.6, del: 0.45 },
+      bell: { inst: 'bell', vol: 0.5, rev: 0.8, del: 0.3 },
       perc: { inst: 'drums', vol: 0.5, rev: 0.5 },
     },
     sec: { A, B, A2: { ...A, bell: 'd5:16 | -:48 | a4:16 | -:32 | d6:16' } },
@@ -339,13 +342,13 @@ TRACKS.hub = (() => {
     bell: '-:16 | -:8 d6:8 | -:16 | -:8 b5:8 | -:16 | -:8 d6:8 | -:16 | a5:16',
   };
   return {
-    bpm: 84, bar: 16, beat: 4, gain: 1, scale: 'e f# g a b c d',
+    bpm: 84, bar: 16, beat: 4, gain: 0.75, scale: 'e f# g a b c d',
     ch: {
-      pad: { inst: 'pad', vol: 0.42, cut: 1100, att: 0.9, rel: 1.6, rev: 0.5 },
-      bass: { inst: 'bass', vol: 0.5, cut: 260, wave: 'triangle' },
-      pluck: { inst: 'pluck', vol: 0.62, bright: 0.4, rev: 0.4, del: 0.25 },
-      lead: { inst: 'lead', vol: 0.34, drive: 0.6, cut: 1900, wave2: 'triangle', att: 0.03, vib: 7, rev: 0.5, del: 0.35 },
-      bell: { inst: 'bell', vol: 0.16, rev: 0.7, del: 0.3 },
+      pad: { inst: 'pad', vol: 0.66, cut: 1100, att: 0.9, rel: 1.6, rev: 0.5 },
+      bass: { inst: 'bass', vol: 0.28, cut: 260, wave: 'triangle' },
+      pluck: { inst: 'pluck', vol: 1.05, bright: 0.4, rev: 0.4, del: 0.25 },
+      lead: { inst: 'lead', vol: 0.54, drive: 0.6, cut: 1900, wave2: 'triangle', att: 0.03, vib: 7, rev: 0.5, del: 0.35 },
+      bell: { inst: 'bell', vol: 0.3, rev: 0.7, del: 0.3 },
       perc: { inst: 'drums', vol: 0.38, rev: 0.25 },
     },
     sec: { I: { bars: 8, pluck: A.pluck, pad: A.pad, bass: A.bass }, A, B },
@@ -392,14 +395,14 @@ TRACKS.vaults = (() => {
     drums: { k: 'xx.x.xx.........', s: '........X.......', h: 'x...x...x...x...', c: once(4), fill: { k: 'xx.x.xx.........', s: '........X.x.xxxx', l: '................' } },
   };
   return {
-    bpm: 124, bar: 16, beat: 4, gain: 1, scale: 'e f g# a b c d',
+    bpm: 124, bar: 16, beat: 4, gain: 0.8, scale: 'e f g# a b c d',
     ch: {
-      pad: { inst: 'pad', vol: 0.42, choir: 1, att: 0.6, rel: 1.2, rev: 0.5, lo: 1, hi: 0.7 },
-      bass: { inst: 'bass', vol: 0.6, cut: 400 },
-      pluck: { inst: 'pluck', vol: 0.55, bright: 0.6, rev: 0.35, del: 0.35, lo: 1, hi: 0.4 },
+      pad: { inst: 'pad', vol: 1.2, choir: 1, att: 0.6, rel: 1.2, rev: 0.5, lo: 1, hi: 0.6 },
+      bass: { inst: 'bass', vol: 0.36, cut: 400 },
+      pluck: { inst: 'pluck', vol: 1.1, bright: 0.6, rev: 0.35, del: 0.35, lo: 1, hi: 0.4 },
       perc: { inst: 'drums', vol: 0.45, rev: 0.2, lo: 1, hi: 0.5 },
-      drums: { inst: 'drums', vol: 0.8, rev: 0.07, lo: 0, hi: 1 },
-      lead: { inst: 'lead', vol: 0.3, drive: 6, cut: 3400, power: 1, rev: 0.12, lo: 0, hi: 1 },
+      drums: { inst: 'drums', vol: 0.65, rev: 0.07, lo: 0, hi: 1 },
+      lead: { inst: 'lead', vol: 0.21, drive: 6, cut: 4200, power: 1, rev: 0.12, lo: 0, hi: 1 },
     },
     sec: { A, A2, B, C },
     order: 'A A2 B A2 C B', loop: 0,
@@ -446,15 +449,15 @@ TRACKS.choir = (() => {
     drums: { k: 'x........x.x', s: '......X.....', r: 'x..x..x..x..', c: once(4, 12), fill: { k: 'x.....x.....', s: '......x..xxx', t: '...xx.......', l: '.....x......' } },
   };
   return {
-    bpm: 108, bar: 12, beat: 3, gain: 1, scale: 'c d eb f g ab b',
+    bpm: 108, bar: 12, beat: 3, gain: 0.78, scale: 'c d eb f g ab b',
     ch: {
-      pad: { inst: 'pad', vol: 0.55, choir: 2, att: 0.8, rel: 1.8, rev: 0.75, vib: 6, lo: 1, hi: 0.8 },
-      bass: { inst: 'bass', vol: 0.58, cut: 380 },
-      bell: { inst: 'bell', vol: 0.3, rev: 0.7, del: 0.35, dec: 1.8, lo: 1, hi: 0.7 },
-      pluck: { inst: 'pluck', vol: 0.5, bright: 0.35, rev: 0.45, del: 0.2, lo: 1, hi: 0.45 },
-      perc: { inst: 'drums', vol: 0.42, rev: 0.3, lo: 1, hi: 0.5 },
-      drums: { inst: 'drums', vol: 0.8, rev: 0.1, lo: 0, hi: 1 },
-      lead: { inst: 'lead', vol: 0.28, drive: 5, cut: 3200, power: 1, rev: 0.18, lo: 0, hi: 1 },
+      pad: { inst: 'pad', vol: 1.3, choir: 2, att: 0.8, rel: 1.8, rev: 0.75, vib: 6, lo: 1, hi: 0.7 },
+      bass: { inst: 'bass', vol: 0.36, cut: 380 },
+      bell: { inst: 'bell', vol: 0.6, rev: 0.7, del: 0.35, dec: 1.8, lo: 1, hi: 0.7 },
+      pluck: { inst: 'pluck', vol: 1.0, bright: 0.35, rev: 0.45, del: 0.2, lo: 1, hi: 0.45 },
+      perc: { inst: 'drums', vol: 0.5, rev: 0.3, lo: 1, hi: 0.5 },
+      drums: { inst: 'drums', vol: 0.7, rev: 0.1, lo: 0, hi: 1 },
+      lead: { inst: 'lead', vol: 0.21, drive: 5, cut: 4000, power: 1, rev: 0.18, lo: 0, hi: 1 },
     },
     sec: { A, B, C },
     order: 'A A B A C B', loop: 0,
@@ -502,14 +505,14 @@ TRACKS.court = (() => {
     drums: { k: 'x.x.x.x.x.x.x.x.', s: '....X.......X...', r: 'x...x...x...x...', h: '..x...x...x...x.', c: once(4), fill: { k: 'x.x.x.x.x.x.x.x.', s: 'x.x.x.x.xxxxxxxx' } },
   };
   return {
-    bpm: 138, bar: 16, beat: 4, gain: 1, scale: 'f# g# a b c# d f',
+    bpm: 138, bar: 16, beat: 4, gain: 0.78, scale: 'f# g# a b c# d f',
     ch: {
-      pad: { inst: 'pad', vol: 0.42, choir: 1, att: 0.4, rel: 1, rev: 0.5, lo: 1, hi: 0.7 },
-      bass: { inst: 'bass', vol: 0.58, cut: 420 },
-      pluck: { inst: 'pluck', vol: 0.5, bright: 0.9, rev: 0.3, del: 0.2, lo: 1, hi: 0.4 },
-      perc: { inst: 'drums', vol: 0.42, rev: 0.2, lo: 1, hi: 0.4 },
-      drums: { inst: 'drums', vol: 0.8, rev: 0.07, lo: 0, hi: 1 },
-      lead: { inst: 'lead', vol: 0.3, drive: 6, cut: 3600, power: 1, rev: 0.14, lo: 0, hi: 1 },
+      pad: { inst: 'pad', vol: 1.25, choir: 1, att: 0.4, rel: 1, rev: 0.5, lo: 1, hi: 0.6 },
+      bass: { inst: 'bass', vol: 0.35, cut: 420 },
+      pluck: { inst: 'pluck', vol: 0.9, bright: 0.9, rev: 0.3, del: 0.2, lo: 1, hi: 0.4 },
+      perc: { inst: 'drums', vol: 0.45, rev: 0.2, lo: 1, hi: 0.4 },
+      drums: { inst: 'drums', vol: 0.66, rev: 0.07, lo: 0, hi: 1 },
+      lead: { inst: 'lead', vol: 0.21, drive: 6, cut: 4400, power: 1, rev: 0.14, lo: 0, hi: 1 },
     },
     sec: { A, B, C },
     order: 'A A B A C B', loop: 0,
@@ -553,14 +556,14 @@ const BOSS = (() => {
 })();
 
 TRACKS.boss = {
-  bpm: 150, bar: 16, beat: 4, gain: 1, scale: 'a bb c# d e f g',
+  bpm: 150, bar: 16, beat: 4, gain: 0.8, scale: 'a bb c# d e f g',
   ch: {
-    pad: { inst: 'pad', vol: 0.4, choir: 1, att: 0.3, rel: 0.9, rev: 0.5, lo: 1, hi: 0.7 },
-    bass: { inst: 'bass', vol: 0.58, cut: 430 },
-    bell: { inst: 'bell', vol: 0.3, ratio: 1.41, index: 3, rev: 0.6, del: 0.3 },
-    perc: { inst: 'drums', vol: 0.5, rev: 0.3, lo: 1, hi: 0.45 },
-    drums: { inst: 'drums', vol: 0.82, rev: 0.07, lo: 0, hi: 1 },
-    lead: { inst: 'lead', vol: 0.31, drive: 7, cut: 3500, power: 1, rev: 0.12, lo: 0, hi: 1 },
+    pad: { inst: 'pad', vol: 1.25, choir: 1, att: 0.3, rel: 0.9, rev: 0.5, lo: 1, hi: 0.6 },
+    bass: { inst: 'bass', vol: 0.36, cut: 430 },
+    bell: { inst: 'bell', vol: 0.55, ratio: 1.41, index: 3, rev: 0.6, del: 0.3 },
+    perc: { inst: 'drums', vol: 0.32, rev: 0.3, lo: 1, hi: 0.5 },
+    drums: { inst: 'drums', vol: 0.66, rev: 0.07, lo: 0, hi: 1 },
+    lead: { inst: 'lead', vol: 0.21, drive: 7, cut: 4300, power: 1, rev: 0.12, lo: 0, hi: 1 },
   },
   sec: { A: BOSS.A, B: BOSS.B, C: BOSS.C },
   order: 'A A B A C B', loop: 0,
@@ -593,15 +596,15 @@ TRACKS.finalboss = (() => {
   const R = { ...BOSS.A, bell: 'a4:16 | -:48', drums: { ...BOSS.A.drums, k: 'x.xx.xx.x.xx.xx.' } };
   const R2 = { ...R, hero: oct(BOSS.A.lead, 1), drums: { ...R.drums, k: 'xxxxxxxxxxxxxxxx' } };
   return {
-    bpm: 152, bar: 16, beat: 4, gain: 1, scale: 'a bb c# d e f g',
+    bpm: 152, bar: 16, beat: 4, gain: 0.8, scale: 'a bb c# d e f g',
     ch: {
-      pad: { inst: 'pad', vol: 0.5, choir: 2, att: 0.3, rel: 1, rev: 0.6, vib: 5, lo: 1, hi: 0.8 },
-      bass: { inst: 'bass', vol: 0.56, cut: 430 },
-      bell: { inst: 'bell', vol: 0.3, ratio: 1.41, index: 3, rev: 0.6, del: 0.3 },
-      perc: { inst: 'drums', vol: 0.5, rev: 0.3, lo: 1, hi: 0.45 },
-      drums: { inst: 'drums', vol: 0.82, rev: 0.08, lo: 0, hi: 1 },
-      lead: { inst: 'lead', vol: 0.27, drive: 7, cut: 3500, power: 1, rev: 0.12, lo: 0, hi: 1 },
-      hero: { inst: 'lead', vol: 0.3, drive: 2.5, cut: 4200, wave2: 'square', att: 0.015, vib: 10, rev: 0.3, del: 0.3, lo: 0.25, hi: 1 },
+      pad: { inst: 'pad', vol: 1.3, choir: 2, att: 0.3, rel: 1, rev: 0.6, vib: 5, lo: 1, hi: 0.7 },
+      bass: { inst: 'bass', vol: 0.35, cut: 430 },
+      bell: { inst: 'bell', vol: 0.55, ratio: 1.41, index: 3, rev: 0.6, del: 0.3 },
+      perc: { inst: 'drums', vol: 0.32, rev: 0.3, lo: 1, hi: 0.5 },
+      drums: { inst: 'drums', vol: 0.66, rev: 0.08, lo: 0, hi: 1 },
+      lead: { inst: 'lead', vol: 0.19, drive: 7, cut: 4300, power: 1, rev: 0.12, lo: 0, hi: 1 },
+      hero: { inst: 'lead', vol: 0.24, drive: 2.5, cut: 4200, wave2: 'square', att: 0.015, vib: 10, rev: 0.3, del: 0.3, lo: 0.25, hi: 1 },
     },
     sec: { I, R, R2, H, C: BOSS.C, H2: { ...H, tr: 2 } },
     order: 'I R R H R2 C H2', loop: 1,
@@ -627,14 +630,14 @@ TRACKS.victory = (() => {
     bell: 'f#5:8 a5:8 | g#5:8 e5:8 | f#5:8 d5:8 | e5:12 -:4 | d5:8 f#5:8 | e5:8 g#5:8 | a5:16 | -:16',
   };
   return {
-    bpm: 100, bar: 16, beat: 4, gain: 1, scale: 'd e f# g# a b c#',
+    bpm: 100, bar: 16, beat: 4, gain: 0.85, scale: 'd e f# g# a b c#',
     ch: {
       pad: { inst: 'pad', vol: 0.45, cut: 1500, att: 0.25, rel: 1.6, rev: 0.6 },
-      bass: { inst: 'bass', vol: 0.5, cut: 320 },
-      lead: { inst: 'lead', vol: 0.32, drive: 2, cut: 4000, wave2: 'square', att: 0.012, vib: 8, rev: 0.4, del: 0.3 },
-      pluck: { inst: 'pluck', vol: 0.6, bright: 0.5, rev: 0.45, del: 0.3 },
-      bell: { inst: 'bell', vol: 0.24, rev: 0.7, del: 0.35 },
-      perc: { inst: 'drums', vol: 0.6, rev: 0.3 },
+      bass: { inst: 'bass', vol: 0.32, cut: 320 },
+      lead: { inst: 'lead', vol: 0.3, drive: 2, cut: 4000, wave2: 'square', att: 0.012, vib: 8, rev: 0.4, del: 0.3 },
+      pluck: { inst: 'pluck', vol: 1.0, bright: 0.5, rev: 0.45, del: 0.3 },
+      bell: { inst: 'bell', vol: 0.5, rev: 0.7, del: 0.35 },
+      perc: { inst: 'drums', vol: 0.5, rev: 0.3 },
     },
     sec: { F, G: Gs },
     order: 'F G', loop: 1,
@@ -645,11 +648,11 @@ TRACKS.victory = (() => {
 TRACKS.death = {
   bpm: 80, bar: 16, beat: 4, gain: 1, scale: 'd e f g a bb c',
   ch: {
-    drone: { inst: 'pad', vol: 0.4, cut: 380, att: 3, rel: 4, rev: 0.4 },
-    pad: { inst: 'pad', vol: 0.5, choir: 1, att: 0.5, rel: 2.5, rev: 0.7 },
-    bass: { inst: 'bass', vol: 0.5, cut: 300 },
-    bell: { inst: 'bell', vol: 0.36, ratio: 1.41, index: 2.5, dec: 3, rev: 0.8, del: 0.3 },
-    pluck: { inst: 'pluck', vol: 0.7, bright: 0.35, rev: 0.6, del: 0.4 },
+    drone: { inst: 'pad', vol: 0.55, cut: 380, att: 3, rel: 4, rev: 0.4 },
+    pad: { inst: 'pad', vol: 1.2, choir: 1, att: 0.5, rel: 2.5, rev: 0.7 },
+    bass: { inst: 'bass', vol: 0.42, cut: 300 },
+    bell: { inst: 'bell', vol: 0.7, ratio: 1.41, index: 2.5, dec: 3, rev: 0.8, del: 0.3 },
+    pluck: { inst: 'pluck', vol: 1.1, bright: 0.35, rev: 0.6, del: 0.4 },
     perc: { inst: 'drums', vol: 0.6, rev: 0.5 },
   },
   sec: {
@@ -793,9 +796,9 @@ class Player {
       const sh = ctx.createWaveShaper();
       inp.gain.value = 1.6; sh.curve = G.warmCurve; inp.connect(sh); tail = sh;
     } else if (c.inst === 'pad' && c.choir) {    // parallel vowel formants ("ah" / darker "oh")
-      const sum = ctx.createGain(), F = c.choir === 2 ? [[450, 5, 1.3], [800, 7, 0.8], [2600, 8, 0.25]] : [[650, 4, 1.2], [1080, 6, 0.7], [2500, 8, 0.25]];
+      const sum = ctx.createGain(), F = c.choir === 2 ? [[430, 2.2, 1], [850, 3, 0.5], [2500, 4, 0.15]] : [[700, 2.2, 1], [1150, 3, 0.55], [2700, 4, 0.2]];
       for (const [f, q, g] of F) { const b = filter('bandpass', f, q), bg = G.gain(g, sum); inp.connect(b); b.connect(bg); }
-      const body = filter('lowpass', 500, 0.5); inp.connect(body); body.connect(G.gain(0.5, sum));
+      const body = filter('lowpass', c.choir === 2 ? 450 : 600, 0.5); inp.connect(body); body.connect(G.gain(0.6, sum));
       tail = sum;
     } else if (c.cut) { const lp = filter('lowpass', c.cut, 0.7); inp.connect(lp); tail = lp; }
     tail.connect(lvl);

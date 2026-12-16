@@ -17,7 +17,7 @@ export const BIOMES = {
     wallFace: '#3a2a2a', wallLow: '#5a4038', wallTop: '#7a5a48', wallDark: '#150d10',
     abyss0: '#0c0608', abyss1: '#2a120c', vein: '#ff7a2a', veinHot: '#ffd08a',
     hazard: '#ff6a1a', hazardHot: '#ffe08a', fire: ['#ff5a1a', '#ffb347', '#fff3c4'], fireLight: '#ff8a3a',
-    ambient: '#0a0510', ambientA: 0.5, banner: '#8a2a22', banner2: '#e8c27a', mote: '#ffb060', fog: '#3a1a10',
+    ambient: '#0a0510', ambientA: 0.42, banner: '#8a2a22', banner2: '#e8c27a', mote: '#ffb060', fog: '#3a1a10',
   },
   vaults: {
     id: 'vaults', name: 'The Cinder Vaults', sub: 'Realm I',
@@ -25,7 +25,7 @@ export const BIOMES = {
     wallFace: '#2f1f27', wallLow: '#4d3438', wallTop: '#6d4a44', wallDark: '#120a0e',
     abyss0: '#100306', abyss1: '#3a0d05', vein: '#ff4a12', veinHot: '#ffc04a',
     hazard: '#ff5a10', hazardHot: '#ffe27a', fire: ['#ff5a1a', '#ffb347', '#fff3c4'], fireLight: '#ff7a2a',
-    ambient: '#0b0410', ambientA: 0.6, banner: '#7a1f1a', banner2: '#ffb347', mote: '#ff9040', fog: '#3a1206',
+    ambient: '#0b0410', ambientA: 0.47, banner: '#7a1f1a', banner2: '#ffb347', mote: '#ff9040', fog: '#3a1206',
   },
   choir: {
     id: 'choir', name: 'The Drowned Choir', sub: 'Realm II',
@@ -33,7 +33,7 @@ export const BIOMES = {
     wallFace: '#1c3038', wallLow: '#2f4c54', wallTop: '#4f7a7e', wallDark: '#061014',
     abyss0: '#020b10', abyss1: '#06303a', vein: '#1fb8a8', veinHot: '#a8fff0',
     hazard: '#19c9b0', hazardHot: '#d0fff6', fire: ['#19b8c9', '#7ff0e8', '#eaffff'], fireLight: '#5ce8e0',
-    ambient: '#020a12', ambientA: 0.64, banner: '#1a3a6a', banner2: '#9ff0e8', mote: '#8ff0e8', fog: '#06303a',
+    ambient: '#020a12', ambientA: 0.47, banner: '#1a3a6a', banner2: '#9ff0e8', mote: '#8ff0e8', fog: '#06303a',
   },
   court: {
     id: 'court', name: 'The Ashen Court', sub: 'Realm III',
@@ -41,7 +41,7 @@ export const BIOMES = {
     wallFace: '#1d1628', wallLow: '#32263f', wallTop: '#5a4668', wallDark: '#08050d',
     abyss0: '#05030c', abyss1: '#1d0f38', vein: '#8a3cf0', veinHot: '#f0c8ff',
     hazard: '#a040ff', hazardHot: '#f4d8ff', fire: ['#8a3cf0', '#d890ff', '#ffffff'], fireLight: '#b070ff',
-    ambient: '#06030e', ambientA: 0.62, banner: '#3a1860', banner2: '#f0c860', mote: '#d0a8ff', fog: '#1d0f38',
+    ambient: '#06030e', ambientA: 0.47, banner: '#3a1860', banner2: '#f0c860', mote: '#d0a8ff', fog: '#1d0f38',
   },
 };
 

@@ -457,9 +457,9 @@ function drawAzhkar(c, e, C, t) {
 
 // ---------------------------------------------------------------------------------------------
 export const BOSSES = {
-  gorvak: { id: 'gorvak', name: 'Gorvak', title: 'Warden of the Vaults', boss: true, hp: 1050, r: 34, speed: 105, mass: 99, color: '#ff7a2a', body: '#4a4048', cinders: [28, 34], brain: gorvakBrain, draw: drawGorvak, quote: 'No flame leaves my keeping.' },
-  seraphine: { id: 'seraphine', name: 'Seraphine', title: 'the Hollow Cantor', boss: true, hp: 1250, r: 28, speed: 0, mass: 99, flying: true, color: '#5cf0d8', body: '#14424e', cinders: [34, 42], brain: seraphineBrain, draw: drawSeraphine, quote: 'Sing with us. Sink with us.' },
-  azhkar: { id: 'azhkar', name: 'Azhkar', title: 'the Ashen King', boss: true, hp: 1700, r: 26, speed: 150, mass: 99, color: '#c060ff', body: '#1c1428', cinders: [50, 60], brain: azhkarBrain, draw: drawAzhkar, quote: 'Kneel, little candle. Every light is mine.' },
+  gorvak: { id: 'gorvak', name: 'Gorvak', title: 'Warden of the Vaults', boss: true, hp: 2300, r: 34, speed: 105, mass: 99, color: '#ff7a2a', body: '#4a4048', cinders: [28, 34], brain: gorvakBrain, draw: drawGorvak, quote: 'No flame leaves my keeping.' },
+  seraphine: { id: 'seraphine', name: 'Seraphine', title: 'the Hollow Cantor', boss: true, hp: 2250, r: 28, speed: 0, mass: 99, flying: true, color: '#5cf0d8', body: '#14424e', cinders: [34, 42], brain: seraphineBrain, draw: drawSeraphine, quote: 'Sing with us. Sink with us.' },
+  azhkar: { id: 'azhkar', name: 'Azhkar', title: 'the Ashen King', boss: true, hp: 2900, r: 26, speed: 150, mass: 99, color: '#c060ff', body: '#1c1428', cinders: [50, 60], brain: azhkarBrain, draw: drawAzhkar, quote: 'Kneel, little candle. Every light is mine.' },
 };
 
 export function spawnBoss(id, x, y) {
