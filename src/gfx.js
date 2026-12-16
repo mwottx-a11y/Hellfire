@@ -1,0 +1,555 @@
+// Rendering core: canvas setup, glow sprites, particles, transient effects, lighting and floating text.
+import { G } from './state.js';
+import { TAU, clamp, lerp, rand, easeOut, easeOut3, rgba, hexRgb } from './util.js';
+
+export let canvas = null;
+export let ctx = null;
+let lightCanvas = null, lctx = null;
+const LIGHT_SCALE = 0.25;      // darkness buffer resolution relative to the main canvas
+let maxDpr = 2;
+let vignette = null;
+
+export function initGfx(el) {
+  canvas = el;
+  ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+  lightCanvas = document.createElement('canvas');
+  lctx = lightCanvas.getContext('2d');
+  resize();
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 150));
+}
+
+export function setMaxDpr(v) { maxDpr = v; resize(); }
+export function getMaxDpr() { return maxDpr; }
+
+export function resize() {
+  const w = Math.max(200, window.innerWidth), h = Math.max(200, window.innerHeight);
+  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+  G.view.w = w; G.view.h = h; G.view.dpr = dpr;
+  // Show roughly the same amount of world on the short axis regardless of device.
+  G.view.zoom = clamp(Math.min(w, h) / 440, 0.72, 1.7);
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  lightCanvas.width = Math.max(2, Math.round(canvas.width * LIGHT_SCALE));
+  lightCanvas.height = Math.max(2, Math.round(canvas.height * LIGHT_SCALE));
+  vignette = null;
+}
+
+/** World units -> device pixels scale. */
+export const worldScale = () => G.view.zoom * G.cam.zoomMul * G.view.dpr;
+
+export function applyCamera(c = ctx) {
+  const s = worldScale();
+  c.setTransform(s, 0, 0, s,
+    Math.round(canvas.width / 2 - (G.cam.x + G.cam.sx) * s),
+    Math.round(canvas.height / 2 - (G.cam.y + G.cam.sy) * s));
+}
+export function resetTransform(c = ctx) { c.setTransform(1, 0, 0, 1, 0, 0); }
+
+export function worldToScreen(x, y) {
+  const s = worldScale();
+  return [canvas.width / 2 + (x - G.cam.x - G.cam.sx) * s, canvas.height / 2 + (y - G.cam.y - G.cam.sy) * s];
+}
+/** Visible world rect (with margin). */
+export function viewBounds(margin = 0) {
+  const s = worldScale();
+  const hw = canvas.width / 2 / s + margin, hh = canvas.height / 2 / s + margin;
+  return { x0: G.cam.x - hw, y0: G.cam.y - hh, x1: G.cam.x + hw, y1: G.cam.y + hh };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Glow sprites (pre-rendered radial gradients; far cheaper than shadowBlur on mobile GPUs)
+// ---------------------------------------------------------------------------------------------
+const glowCache = new Map();
+export function glowSprite(color) {
+  let s = glowCache.get(color);
+  if (s) return s;
+  s = document.createElement('canvas');
+  s.width = s.height = 64;
+  const g = s.getContext('2d');
+  const [r, gg, b] = hexRgb(color);
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, `rgba(${r},${gg},${b},1)`);
+  grad.addColorStop(0.25, `rgba(${r},${gg},${b},0.55)`);
+  grad.addColorStop(0.6, `rgba(${r},${gg},${b},0.14)`);
+  grad.addColorStop(1, `rgba(${r},${gg},${b},0)`);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  glowCache.set(color, s);
+  return s;
+}
+/** Soft glow blob. Caller chooses the composite mode (usually 'lighter'). */
+export function drawGlow(c, x, y, r, color, alpha = 1) {
+  if (alpha <= 0.003 || r <= 0) return;
+  c.globalAlpha = alpha > 1 ? 1 : alpha;
+  c.drawImage(glowSprite(color), x - r, y - r, r * 2, r * 2);
+  c.globalAlpha = 1;
+}
+let lightMask = null;
+function getLightMask() {
+  if (lightMask) return lightMask;
+  lightMask = document.createElement('canvas');
+  lightMask.width = lightMask.height = 128;
+  const g = lightMask.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.78)');
+  grad.addColorStop(0.7, 'rgba(255,255,255,0.28)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  return lightMask;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Camera shake / flash / time effects
+// ---------------------------------------------------------------------------------------------
+export function shake(amount) { G.cam.shake = Math.min(26, Math.max(G.cam.shake, amount)); }
+export function flash(color = '#ffffff', amount = 0.5) { G.flash = Math.max(G.flash, amount); G.flashColor = color; }
+export function hitstop(sec) { G.hitstop = Math.max(G.hitstop, sec); }
+export function slowmo(sec, scale = 0.25) { G.slowmo = Math.max(G.slowmo, sec); G.slowScale = scale; }
+
+// ---------------------------------------------------------------------------------------------
+// Particles
+// ---------------------------------------------------------------------------------------------
+const MAX_PARTICLES = 700;
+const parts = [];
+const pool = [];
+// kinds: 0 glow (additive blob), 1 spark (additive streak), 2 smoke (alpha blob), 3 shard (solid debris with fake height)
+export const P_GLOW = 0, P_SPARK = 1, P_SMOKE = 2, P_SHARD = 3;
+
+export function particle(kind, x, y, vx, vy, life, size, color, o) {
+  if (parts.length >= MAX_PARTICLES) { if (kind !== P_SPARK && Math.random() < 0.7) return null; pool.push(parts.shift()); }
+  const p = pool.pop() || {};
+  p.k = kind; p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.life = life; p.max = life;
+  p.size = size; p.end = o && o.end !== undefined ? o.end : (kind === P_SMOKE ? size * 2.2 : 0);
+  p.color = color; p.drag = o && o.drag !== undefined ? o.drag : 2.5; p.g = (o && o.g) || 0;
+  p.z = (o && o.z) || 0; p.vz = (o && o.vz) || 0; p.rot = rand(TAU); p.vr = rand(-8, 8);
+  p.a = (o && o.a) || 1;
+  parts.push(p);
+  return p;
+}
+export function clearParticles() { while (parts.length) pool.push(parts.pop()); effects.length = 0; texts.length = 0; }
+
+/** Radial burst of sparks. */
+export function sparks(x, y, n, color, speed = 260, o) {
+  const dir = o && o.dir !== undefined ? o.dir : null, spread = (o && o.spread) || TAU;
+  for (let i = 0; i < n; i++) {
+    const a = dir === null ? rand(TAU) : dir + rand(-spread / 2, spread / 2);
+    const sp = speed * rand(0.35, 1);
+    particle(P_SPARK, x, y, Math.cos(a) * sp, Math.sin(a) * sp, rand(0.18, 0.42), rand(1.5, 3), color, { drag: 4 });
+  }
+}
+export function embers(x, y, n, color, o) {
+  const sp = (o && o.speed) || 60, up = (o && o.up) || 40, size = (o && o.size) || 5;
+  for (let i = 0; i < n; i++) {
+    const a = rand(TAU), s = rand(sp);
+    particle(P_GLOW, x + rand(-4, 4), y + rand(-4, 4), Math.cos(a) * s, Math.sin(a) * s - up, rand(0.4, 0.95), rand(size * 0.5, size), color, { drag: 1.5, g: -60 });
+  }
+}
+export function smoke(x, y, n, color = '#1b1218', o) {
+  const sp = (o && o.speed) || 40, size = (o && o.size) || 10;
+  for (let i = 0; i < n; i++) {
+    const a = rand(TAU), s = rand(sp);
+    particle(P_SMOKE, x + rand(-5, 5), y + rand(-5, 5), Math.cos(a) * s, Math.sin(a) * s - 18, rand(0.5, 1.1), rand(size * 0.6, size), color, { drag: 2, a: (o && o.a) || 0.5 });
+  }
+}
+export function debris(x, y, n, color, speed = 200) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(TAU), s = rand(speed * 0.3, speed);
+    particle(P_SHARD, x, y, Math.cos(a) * s, Math.sin(a) * s * 0.7, rand(0.5, 0.9), rand(2.5, 5), color, { drag: 2.2, z: rand(4, 14), vz: rand(120, 260) });
+  }
+}
+
+export function updateParticles(dt) {
+  let w = 0;
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    p.life -= dt;
+    if (p.life <= 0) { pool.push(p); continue; }
+    const d = Math.max(0, 1 - p.drag * dt);
+    p.vx *= d; p.vy *= d;
+    p.vy += p.g * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.k === P_SHARD) {
+      p.vz -= 700 * dt; p.z += p.vz * dt; p.rot += p.vr * dt;
+      if (p.z < 0) { p.z = 0; p.vz *= -0.45; p.vx *= 0.6; p.vy *= 0.6; p.vr *= 0.5; }
+    }
+    parts[w++] = p;
+  }
+  parts.length = w;
+}
+
+export function drawParticles(c) {
+  // alpha-blended first
+  c.globalCompositeOperation = 'source-over';
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    const t = p.life / p.max;
+    if (p.k === P_SMOKE) {
+      const s = lerp(p.end, p.size, t);
+      c.globalAlpha = p.a * t * 0.9;
+      c.drawImage(glowSprite(p.color), p.x - s, p.y - s, s * 2, s * 2);
+    } else if (p.k === P_SHARD) {
+      c.globalAlpha = Math.min(1, t * 3);
+      c.fillStyle = p.color;
+      const s = p.size;
+      const cs = Math.cos(p.rot) * s, sn = Math.sin(p.rot) * s;
+      const py = p.y - p.z;
+      c.beginPath();
+      c.moveTo(p.x + cs, py + sn); c.lineTo(p.x - sn * 0.7, py + cs * 0.7); c.lineTo(p.x - cs, py - sn);
+      c.closePath(); c.fill();
+    }
+  }
+  c.globalAlpha = 1;
+  c.globalCompositeOperation = 'lighter';
+  c.lineCap = 'round';
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    const t = p.life / p.max;
+    if (p.k === P_GLOW) {
+      const s = lerp(p.end, p.size, t) * 2.2;
+      c.globalAlpha = Math.min(1, t * 1.6) * p.a;
+      c.drawImage(glowSprite(p.color), p.x - s, p.y - s, s * 2, s * 2);
+    } else if (p.k === P_SPARK) {
+      c.globalAlpha = Math.min(1, t * 2);
+      c.strokeStyle = p.color;
+      c.lineWidth = p.size * (0.4 + t * 0.6);
+      c.beginPath();
+      c.moveTo(p.x, p.y);
+      c.lineTo(p.x - p.vx * 0.045, p.y - p.vy * 0.045);
+      c.stroke();
+    }
+  }
+  c.globalAlpha = 1;
+  c.globalCompositeOperation = 'source-over';
+}
+
+// ---------------------------------------------------------------------------------------------
+// Transient effects: slashes, rings, bolts, beams, ghosts
+// ---------------------------------------------------------------------------------------------
+const effects = [];
+export const fx = {
+  /** Crescent weapon trail. dir = +1 / -1 sweep direction. */
+  slash(x, y, angle, radius, arc, color, dur = 0.2, dir = 1, thick = 0.42) {
+    effects.push({ k: 'slash', x, y, angle, radius, arc, color, dur, t: 0, dir, thick });
+  },
+  /** Straight piercing thrust streak. */
+  thrust(x, y, angle, len, color, dur = 0.2, width = 16) {
+    effects.push({ k: 'thrust', x, y, angle, len, color, dur, t: 0, width });
+  },
+  ring(x, y, r0, r1, color, dur = 0.35, width = 6, ground = false) {
+    effects.push({ k: 'ring', x, y, r0, r1, color, dur, t: 0, width, ground });
+  },
+  /** Filled flash disc that fades fast (explosion core). */
+  blast(x, y, r, color, dur = 0.28) {
+    effects.push({ k: 'blast', x, y, r, color, dur, t: 0 });
+  },
+  bolt(x1, y1, x2, y2, color = '#bfefff', dur = 0.18, width = 3, jag = 14) {
+    const pts = [];
+    const d = Math.hypot(x2 - x1, y2 - y1);
+    const n = Math.max(2, Math.round(d / 22));
+    const nx = -(y2 - y1) / (d || 1), ny = (x2 - x1) / (d || 1);
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const off = i === 0 || i === n ? 0 : rand(-jag, jag);
+      pts.push(lerp(x1, x2, t) + nx * off, lerp(y1, y2, t) + ny * off);
+    }
+    effects.push({ k: 'bolt', pts, color, dur, t: 0, width });
+  },
+  /** Lightning from the sky onto a point. */
+  strike(x, y, color = '#bfefff') {
+    fx.bolt(x + rand(-40, 40), y - 420, x, y, color, 0.22, 4, 20);
+    fx.ring(x, y, 6, 60, color, 0.25, 4, true);
+    fx.blast(x, y, 46, color, 0.2);
+    sparks(x, y, 8, color, 300);
+  },
+  beam(x1, y1, x2, y2, color, dur = 0.2, width = 10) {
+    effects.push({ k: 'beam', x1, y1, x2, y2, color, dur, t: 0, width });
+  },
+  /** Afterimage: fn(ctx) draws the silhouette. */
+  ghost(fn, dur = 0.25, color = null) {
+    effects.push({ k: 'ghost', fn, dur, t: 0, color });
+  },
+};
+
+export function updateEffects(dt) {
+  let w = 0;
+  for (let i = 0; i < effects.length; i++) {
+    const e = effects[i];
+    e.t += dt;
+    if (e.t < e.dur) effects[w++] = e;
+  }
+  effects.length = w;
+}
+
+function drawSlash(c, e) {
+  const p = e.t / e.dur;
+  const sweep = easeOut3(Math.min(1, p * 1.9));
+  const alpha = p < 0.35 ? 1 : 1 - (p - 0.35) / 0.65;
+  const R = e.radius;
+  const a0 = -e.arc / 2 * e.dir;
+  const a1 = a0 + e.arc * sweep * e.dir;
+  const tail = a1 - e.arc * 0.95 * e.dir * Math.min(1, 0.35 + sweep);
+  const N = 14;
+  c.save();
+  c.translate(e.x, e.y);
+  c.rotate(e.angle);
+  c.scale(1, 0.82);
+  // outer coloured crescent
+  for (let pass = 0; pass < 2; pass++) {
+    const thick = e.thick * R * (pass === 0 ? 1 : 0.42);
+    c.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const a = lerp(tail, a1, t);
+      c.lineTo(Math.cos(a) * R, Math.sin(a) * R);
+    }
+    for (let i = N; i >= 0; i--) {
+      const t = i / N;
+      const a = lerp(tail, a1, t);
+      const rr = R - thick * Math.pow(t, 1.6);
+      c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    c.closePath();
+    c.globalAlpha = alpha * (pass === 0 ? 0.6 : 0.95);
+    c.fillStyle = pass === 0 ? e.color : '#ffffff';
+    c.fill();
+  }
+  c.restore();
+  c.globalAlpha = 1;
+}
+
+export function drawEffects(c, ground) {
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  for (let i = 0; i < effects.length; i++) {
+    const e = effects[i];
+    if (!!e.ground !== ground) continue;
+    const p = e.t / e.dur;
+    switch (e.k) {
+      case 'slash': c.globalCompositeOperation = 'lighter'; drawSlash(c, e); break;
+      case 'thrust': {
+        c.globalCompositeOperation = 'lighter';
+        const len = e.len * easeOut3(Math.min(1, p * 2.2));
+        const a = 1 - p;
+        c.save(); c.translate(e.x, e.y); c.rotate(e.angle);
+        c.globalAlpha = a * 0.6; c.fillStyle = e.color;
+        c.beginPath(); c.moveTo(len * 0.1, -e.width); c.lineTo(len, 0); c.lineTo(len * 0.1, e.width); c.lineTo(0, 0); c.closePath(); c.fill();
+        c.globalAlpha = a; c.fillStyle = '#fff';
+        c.beginPath(); c.moveTo(len * 0.25, -e.width * 0.35); c.lineTo(len, 0); c.lineTo(len * 0.25, e.width * 0.35); c.closePath(); c.fill();
+        c.restore();
+        break;
+      }
+      case 'ring': {
+        c.globalCompositeOperation = 'lighter';
+        const r = lerp(e.r0, e.r1, easeOut3(p));
+        c.globalAlpha = (1 - p) * 0.9;
+        c.strokeStyle = e.color; c.lineWidth = e.width * (1 - p * 0.7);
+        c.beginPath();
+        if (e.ground) c.ellipse(e.x, e.y, r, r * 0.8, 0, 0, TAU); else c.arc(e.x, e.y, r, 0, TAU);
+        c.stroke();
+        break;
+      }
+      case 'blast': {
+        c.globalCompositeOperation = 'lighter';
+        const r = e.r * (0.5 + 0.7 * easeOut3(p));
+        drawGlow(c, e.x, e.y, r * 1.7, e.color, (1 - p) * 0.95);
+        drawGlow(c, e.x, e.y, r * 0.9, '#ffffff', (1 - p) * (1 - p));
+        break;
+      }
+      case 'bolt': {
+        c.globalCompositeOperation = 'lighter';
+        const a = 1 - p * p;
+        for (let pass = 0; pass < 2; pass++) {
+          c.globalAlpha = a * (pass ? 1 : 0.45);
+          c.strokeStyle = pass ? '#ffffff' : e.color;
+          c.lineWidth = pass ? e.width * 0.45 : e.width * 2.2;
+          c.beginPath();
+          c.moveTo(e.pts[0], e.pts[1]);
+          for (let j = 2; j < e.pts.length; j += 2) c.lineTo(e.pts[j], e.pts[j + 1]);
+          c.stroke();
+        }
+        break;
+      }
+      case 'beam': {
+        c.globalCompositeOperation = 'lighter';
+        const a = 1 - p;
+        c.globalAlpha = a * 0.5; c.strokeStyle = e.color; c.lineWidth = e.width * (1.6 - p);
+        c.beginPath(); c.moveTo(e.x1, e.y1); c.lineTo(e.x2, e.y2); c.stroke();
+        c.globalAlpha = a; c.strokeStyle = '#fff'; c.lineWidth = e.width * 0.35 * (1 - p * 0.5);
+        c.beginPath(); c.moveTo(e.x1, e.y1); c.lineTo(e.x2, e.y2); c.stroke();
+        break;
+      }
+      case 'ghost': {
+        c.globalCompositeOperation = 'lighter';
+        c.globalAlpha = (1 - p) * 0.5;
+        e.fn(c);
+        break;
+      }
+    }
+  }
+  c.globalAlpha = 1;
+  c.globalCompositeOperation = 'source-over';
+}
+
+// ---------------------------------------------------------------------------------------------
+// Floating combat text
+// ---------------------------------------------------------------------------------------------
+const texts = [];
+export function floatText(x, y, text, color = '#fff', size = 16, o) {
+  if (texts.length > 40) texts.shift();
+  texts.push({ x: x + rand(-8, 8), y, vy: (o && o.vy) || -70, vx: rand(-25, 25), text: String(text), color, size, t: 0, dur: (o && o.dur) || 0.75, bold: !o || o.bold !== false });
+}
+export function updateTexts(dt) {
+  let w = 0;
+  for (let i = 0; i < texts.length; i++) {
+    const t = texts[i];
+    t.t += dt;
+    t.y += t.vy * dt; t.x += t.vx * dt;
+    t.vy += 110 * dt; t.vx *= 1 - 3 * dt;
+    if (t.t < t.dur) texts[w++] = t;
+  }
+  texts.length = w;
+}
+export function drawTexts(c) {
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.lineJoin = 'round';
+  for (let i = 0; i < texts.length; i++) {
+    const t = texts[i];
+    const p = t.t / t.dur;
+    const pop = p < 0.12 ? 0.6 + (p / 0.12) * 0.7 : 1.3 - Math.min(1, (p - 0.12) / 0.15) * 0.3;
+    const size = t.size * pop;
+    c.globalAlpha = p > 0.7 ? 1 - (p - 0.7) / 0.3 : 1;
+    c.font = `${t.bold ? 900 : 700} ${size}px Cinzel, Georgia, serif`;
+    c.lineWidth = Math.max(2.5, size * 0.22);
+    c.strokeStyle = 'rgba(10,4,8,0.9)';
+    c.strokeText(t.text, t.x, t.y);
+    c.fillStyle = t.color;
+    c.fillText(t.text, t.x, t.y);
+  }
+  c.globalAlpha = 1;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lighting
+// ---------------------------------------------------------------------------------------------
+const lights = [];
+let lightCount = 0;
+/** Queue a light for this frame (world coordinates). */
+export function light(x, y, r, color = null, intensity = 1) {
+  let l = lights[lightCount];
+  if (!l) l = lights[lightCount] = {};
+  l.x = x; l.y = y; l.r = r; l.color = color; l.i = intensity;
+  lightCount++;
+}
+export function beginLights() { lightCount = 0; }
+
+/** Composite darkness (with light holes punched in) and coloured light bloom over the scene. */
+export function renderLighting(ambient, ambientAlpha) {
+  const s = worldScale();
+  const W = canvas.width, H = canvas.height;
+  const ls = LIGHT_SCALE;
+  const mask = getLightMask();
+  lctx.setTransform(1, 0, 0, 1, 0, 0);
+  lctx.globalCompositeOperation = 'source-over';
+  lctx.globalAlpha = 1;
+  lctx.clearRect(0, 0, lightCanvas.width, lightCanvas.height);
+  lctx.globalAlpha = ambientAlpha;
+  lctx.fillStyle = ambient;
+  lctx.fillRect(0, 0, lightCanvas.width, lightCanvas.height);
+  lctx.globalCompositeOperation = 'destination-out';
+  const ox = W / 2 - (G.cam.x + G.cam.sx) * s, oy = H / 2 - (G.cam.y + G.cam.sy) * s;
+  for (let i = 0; i < lightCount; i++) {
+    const l = lights[i];
+    const sx = (l.x * s + ox) * ls, sy = (l.y * s + oy) * ls, r = l.r * s * ls;
+    if (sx + r < 0 || sy + r < 0 || sx - r > lightCanvas.width || sy - r > lightCanvas.height) continue;
+    lctx.globalAlpha = Math.min(1, l.i);
+    lctx.drawImage(mask, sx - r, sy - r, r * 2, r * 2);
+  }
+  resetTransform(ctx);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(lightCanvas, 0, 0, W, H);
+  // coloured bloom
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < lightCount; i++) {
+    const l = lights[i];
+    if (!l.color) continue;
+    const sx = l.x * s + ox, sy = l.y * s + oy, r = l.r * s * 0.9;
+    if (sx + r < 0 || sy + r < 0 || sx - r > W || sy - r > H) continue;
+    ctx.globalAlpha = Math.min(1, l.i * 0.16);
+    ctx.drawImage(glowSprite(l.color), sx - r, sy - r, r * 2, r * 2);
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+/** Vignette + full-screen flash + low-health pulse. Screen space. */
+export function renderPost(lowHp, tint) {
+  const W = canvas.width, H = canvas.height;
+  resetTransform(ctx);
+  if (!vignette) {
+    vignette = document.createElement('canvas');
+    vignette.width = 256; vignette.height = 256;
+    const g = vignette.getContext('2d');
+    const grad = g.createRadialGradient(128, 128, 60, 128, 128, 182);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(0.6, 'rgba(0,0,0,0.22)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.78)');
+    g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
+  }
+  ctx.globalAlpha = 1;
+  ctx.drawImage(vignette, 0, 0, W, H);
+  if (lowHp > 0) {
+    const pulse = 0.5 + 0.5 * Math.sin(G.real * 5.5);
+    const grad = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.72);
+    grad.addColorStop(0, 'rgba(255,0,30,0)');
+    grad.addColorStop(1, `rgba(255,10,40,${(0.22 + pulse * 0.2) * lowHp})`);
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+  }
+  if (tint) { ctx.fillStyle = tint; ctx.fillRect(0, 0, W, H); }
+  if (G.flash > 0.01) {
+    ctx.globalAlpha = Math.min(0.85, G.flash);
+    ctx.fillStyle = G.flashColor;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Misc drawing helpers
+// ---------------------------------------------------------------------------------------------
+export function shadow(c, x, y, rx, ry = rx * 0.42, alpha = 0.38) {
+  c.globalAlpha = alpha;
+  c.fillStyle = '#000';
+  c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, TAU); c.fill();
+  c.globalAlpha = 1;
+}
+export function roundRect(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.quadraticCurveTo(x + w, y, x + w, y + r);
+  c.lineTo(x + w, y + h - r); c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  c.lineTo(x + r, y + h); c.quadraticCurveTo(x, y + h, x, y + h - r);
+  c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y);
+  c.closePath();
+}
+/** Wobbly flame teardrop pointing up from (x,y) (base centre). */
+export function flameShape(c, x, y, w, h, t, seed = 0) {
+  const sway = Math.sin(t * 9 + seed) * w * 0.22 + Math.sin(t * 15.3 + seed * 2) * w * 0.1;
+  c.beginPath();
+  c.moveTo(x - w * 0.5, y);
+  c.bezierCurveTo(x - w * 0.75, y - h * 0.45, x - w * 0.15 + sway * 0.4, y - h * 0.6, x + sway, y - h);
+  c.bezierCurveTo(x + w * 0.2 + sway * 0.4, y - h * 0.55, x + w * 0.75, y - h * 0.4, x + w * 0.5, y);
+  c.quadraticCurveTo(x, y + h * 0.18, x - w * 0.5, y);
+  c.closePath();
+}
+/** Layered flame with additive glow, used for braziers, plumes, burning enemies. */
+export function drawFlame(c, x, y, w, h, t, colors = ['#ff5a1a', '#ffb347', '#fff3c4'], seed = 0) {
+  c.fillStyle = colors[0]; flameShape(c, x, y, w, h, t, seed); c.fill();
+  c.fillStyle = colors[1]; flameShape(c, x, y - h * 0.02, w * 0.62, h * 0.7, t * 1.2, seed + 1.7); c.fill();
+  c.fillStyle = colors[2]; flameShape(c, x, y - h * 0.02, w * 0.3, h * 0.4, t * 1.5, seed + 3.1); c.fill();
+}
+export { rgba };

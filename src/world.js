@@ -1,0 +1,912 @@
+// Rooms: procedural layout, pre-rendered floor art, collision, pathing (flow field) and the abyss backdrop.
+import { G, T } from './state.js';
+import { TAU, clamp, lerp, mulberry, mix, shade, rgba, rand, pick } from './util.js';
+import { drawGlow, drawFlame, light, canvas as mainCanvas, viewBounds } from './gfx.js';
+import { drawIcon } from './icons.js';
+
+export const VOID = 0, FLOOR = 1, WALL = 2, HAZARD = 3;
+export const NORTH_WALL_H = 118;  // height of the back wall face (world units)
+export const PILLAR_H = 52;
+const MARGIN = 4;                 // void tiles around the playable area
+const CLIFF_H = 96;
+
+export const BIOMES = {
+  hub: {
+    id: 'hub', name: 'The Last Hearth', sub: 'Sanctum of the Exiled Flames',
+    floor: '#4a3a36', floor2: '#3b2d2b', grout: '#1c1314', trim: '#8a6a4e', inlay: '#e8a04a',
+    wallFace: '#3a2a2a', wallLow: '#5a4038', wallTop: '#7a5a48', wallDark: '#150d10',
+    abyss0: '#0c0608', abyss1: '#2a120c', vein: '#ff7a2a', veinHot: '#ffd08a',
+    hazard: '#ff6a1a', hazardHot: '#ffe08a', fire: ['#ff5a1a', '#ffb347', '#fff3c4'], fireLight: '#ff8a3a',
+    ambient: '#0a0510', ambientA: 0.5, banner: '#8a2a22', banner2: '#e8c27a', mote: '#ffb060', fog: '#3a1a10',
+  },
+  vaults: {
+    id: 'vaults', name: 'The Cinder Vaults', sub: 'Realm I',
+    floor: '#46333a', floor2: '#372830', grout: '#170e12', trim: '#7d5a4c', inlay: '#ff7a2a',
+    wallFace: '#2f1f27', wallLow: '#4d3438', wallTop: '#6d4a44', wallDark: '#120a0e',
+    abyss0: '#100306', abyss1: '#3a0d05', vein: '#ff4a12', veinHot: '#ffc04a',
+    hazard: '#ff5a10', hazardHot: '#ffe27a', fire: ['#ff5a1a', '#ffb347', '#fff3c4'], fireLight: '#ff7a2a',
+    ambient: '#0b0410', ambientA: 0.6, banner: '#7a1f1a', banner2: '#ffb347', mote: '#ff9040', fog: '#3a1206',
+  },
+  choir: {
+    id: 'choir', name: 'The Drowned Choir', sub: 'Realm II',
+    floor: '#2f4a50', floor2: '#243a42', grout: '#0b171b', trim: '#6fa0a0', inlay: '#5cf0d8',
+    wallFace: '#1c3038', wallLow: '#2f4c54', wallTop: '#4f7a7e', wallDark: '#061014',
+    abyss0: '#020b10', abyss1: '#06303a', vein: '#1fb8a8', veinHot: '#a8fff0',
+    hazard: '#19c9b0', hazardHot: '#d0fff6', fire: ['#19b8c9', '#7ff0e8', '#eaffff'], fireLight: '#5ce8e0',
+    ambient: '#020a12', ambientA: 0.64, banner: '#1a3a6a', banner2: '#9ff0e8', mote: '#8ff0e8', fog: '#06303a',
+  },
+  court: {
+    id: 'court', name: 'The Ashen Court', sub: 'Realm III',
+    floor: '#2c2438', floor2: '#221b2d', grout: '#0c0812', trim: '#b08a48', inlay: '#f0c860',
+    wallFace: '#1d1628', wallLow: '#32263f', wallTop: '#5a4668', wallDark: '#08050d',
+    abyss0: '#05030c', abyss1: '#1d0f38', vein: '#8a3cf0', veinHot: '#f0c8ff',
+    hazard: '#a040ff', hazardHot: '#f4d8ff', fire: ['#8a3cf0', '#d890ff', '#ffffff'], fireLight: '#b070ff',
+    ambient: '#06030e', ambientA: 0.62, banner: '#3a1860', banner2: '#f0c860', mote: '#d0a8ff', fog: '#1d0f38',
+  },
+};
+
+// ---------------------------------------------------------------------------------------------
+// Layout generation
+// ---------------------------------------------------------------------------------------------
+const SHAPES = {
+  hall:  { w: 15, h: 11 },
+  tall:  { w: 11, h: 14 },
+  octa:  { w: 15, h: 13, cut: 3 },
+  cross: { w: 15, h: 15, notch: 4 },
+  pit:   { w: 15, h: 13, cut: 2, pit: true },
+  wide:  { w: 17, h: 10, cut: 2 },
+  boss:  { w: 17, h: 15, cut: 4 },
+  shop:  { w: 11, h: 9, cut: 1 },
+  hub:   { w: 13, h: 11, cut: 2 },
+  final: { w: 19, h: 16, cut: 5 },
+};
+
+/**
+ * opts: { biome, kind: 'combat'|'elite'|'boss'|'shop'|'hub'|'final', seed, doors: n, shape? }
+ */
+export function makeRoom(opts) {
+  const rng = mulberry(opts.seed || 1);
+  const biome = BIOMES[opts.biome];
+  let shapeName = opts.shape;
+  if (!shapeName) {
+    if (opts.kind === 'boss') shapeName = 'boss';
+    else if (opts.kind === 'final') shapeName = 'final';
+    else if (opts.kind === 'shop') shapeName = 'shop';
+    else if (opts.kind === 'hub') shapeName = 'hub';
+    else shapeName = ['hall', 'tall', 'octa', 'cross', 'pit', 'wide'][(rng() * 6) | 0];
+  }
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const room = layout(shapeName, opts, biome, rng, attempt >= 4);
+    if (validate(room)) { buildArt(room, rng); return room; }
+  }
+  const room = layout('hall', opts, biome, rng, true);
+  buildArt(room, rng);
+  return room;
+}
+
+function layout(shapeName, opts, biome, rng, plain) {
+  const S = SHAPES[shapeName];
+  const iw = S.w, ih = S.h;
+  const W = iw + MARGIN * 2, H = ih + MARGIN * 2 + 1;
+  const tiles = new Uint8Array(W * H);
+  const x0 = MARGIN, y0 = MARGIN + 1;
+  const set = (c, r, v) => { if (c >= 0 && r >= 0 && c < W && r < H) tiles[r * W + c] = v; };
+  const get = (c, r) => (c >= 0 && r >= 0 && c < W && r < H ? tiles[r * W + c] : VOID);
+  for (let r = 0; r < ih; r++) for (let c = 0; c < iw; c++) {
+    let ok = true;
+    if (S.cut) {
+      const dx = Math.min(c, iw - 1 - c), dy = Math.min(r, ih - 1 - r);
+      if (dx + dy < S.cut) ok = false;
+    }
+    if (S.notch) {
+      const dx = Math.min(c, iw - 1 - c), dy = Math.min(r, ih - 1 - r);
+      if (dx < S.notch && dy < S.notch) ok = false;
+    }
+    if (ok) set(x0 + c, y0 + r, FLOOR);
+  }
+  const cx = x0 + (iw - 1) / 2, cy = y0 + (ih - 1) / 2;
+  const kind = opts.kind;
+  const combat = kind === 'combat' || kind === 'elite';
+  const mirror = (c, r, v) => { set(c, r, v); set(x0 * 2 + iw - 1 - c, r, v); };
+  const mirror4 = (c, r, v) => { mirror(c, r, v); mirror(c, y0 * 2 + ih - 1 - r, v); };
+
+  if (S.pit && !plain) {
+    const v = rng() < 0.5 ? VOID : HAZARD;
+    for (let r = -1; r <= 1; r++) for (let c = -1; c <= 1; c++) set(Math.round(cx) + c, Math.round(cy) + r, v);
+  }
+  if (combat && !plain) {
+    // pillars
+    const pat = (rng() * 5) | 0;
+    const px = x0 + 2 + ((rng() * 2) | 0), py = y0 + 2 + ((rng() * 2) | 0);
+    if (pat === 0) mirror4(px + 1, py + 1, WALL);
+    else if (pat === 1) { mirror(px, Math.round(cy), WALL); }
+    else if (pat === 2) { mirror4(px, py + 1, WALL); if (!S.pit && rng() < 0.5) set(Math.round(cx), Math.round(cy), WALL); }
+    else if (pat === 3 && !S.pit) { mirror(Math.round(cx) - 2, Math.round(cy), WALL); }
+    // hazard pools
+    if (!S.pit || rng() < 0.4) {
+      const pools = rng() < 0.75 ? 1 + ((rng() * 2) | 0) : 0;
+      for (let i = 0; i < pools; i++) {
+        let c = x0 + 1 + ((rng() * (iw / 2 - 1)) | 0), r = y0 + 2 + ((rng() * (ih - 5)) | 0);
+        const n = 2 + ((rng() * 4) | 0);
+        for (let k = 0; k < n; k++) {
+          if (get(c, r) === FLOOR) mirror(c, r, HAZARD);
+          if (rng() < 0.5) c += rng() < 0.5 ? 1 : -1; else r += rng() < 0.5 ? 1 : -1;
+          c = clamp(c, x0 + 1, x0 + iw - 2); r = clamp(r, y0 + 2, y0 + ih - 3);
+        }
+      }
+    }
+  }
+  if (kind === 'boss' || kind === 'final') {
+    mirror4(x0 + 3, y0 + 3, WALL);
+  }
+  // keep the spawn lane and door lane clear
+  const spawnC = Math.round(cx);
+  let spawnR = y0 + ih - 1;
+  for (let r = spawnR; r >= spawnR - 2; r--) for (let c = spawnC - 1; c <= spawnC + 1; c++) if (get(c, r) !== VOID) set(c, r, FLOOR);
+  // top floor row -> door columns
+  let topR = y0;
+  const topCols = [];
+  for (let c = 0; c < W; c++) if (get(c, topR) === FLOOR || get(c, topR) === HAZARD || get(c, topR) === WALL) topCols.push(c);
+  for (const c of topCols) { set(c, topR, FLOOR); if (get(c, topR + 1) !== VOID) set(c, topR + 1, FLOOR); }
+  const nDoors = opts.doors === undefined ? 1 : opts.doors;
+  const doors = [];
+  const lo = topCols[0] + 1, hi = topCols[topCols.length - 1] - 1;
+  for (let i = 0; i < nDoors; i++) {
+    const f = nDoors === 1 ? 0.5 : i / (nDoors - 1);
+    const pad = nDoors === 2 ? 0.2 : nDoors === 3 ? 0.08 : 0;
+    const c = Math.round(lerp(lo, hi, lerp(pad, 1 - pad, f)));
+    doors.push({ c, x: (c + 0.5) * T, y: topR * T, open: false, reward: null, used: false, t: 0, idx: i });
+  }
+  return {
+    W, H, tiles, biome, kind, seed: opts.seed, shape: shapeName,
+    x0: x0 * T, y0: y0 * T, x1: (x0 + iw) * T, y1: (y0 + ih) * T,
+    cx: (cx + 0.5) * T, cy: (cy + 0.5) * T,
+    spawn: { x: (spawnC + 0.5) * T, y: (spawnR + 0.5) * T - 4 },
+    doors, props: [], lights: [], pillars: [], hazards: [],
+    flow: new Int16Array(W * H), flowT: 0, exterior: null,
+    floorCanvas: null, artScale: 1,
+  };
+}
+
+function validate(room) {
+  const { W, H, tiles } = room;
+  const seen = new Uint8Array(W * H);
+  const sc = Math.floor(room.spawn.x / T), sr = Math.floor(room.spawn.y / T);
+  const q = [sc + sr * W]; seen[q[0]] = 1;
+  let count = 0, total = 0;
+  for (let i = 0; i < tiles.length; i++) if (tiles[i] === FLOOR || tiles[i] === HAZARD) total++;
+  while (q.length) {
+    const i = q.pop(); count++;
+    const c = i % W, r = (i / W) | 0;
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nc = c + dc, nr = r + dr;
+      if (nc < 0 || nr < 0 || nc >= W || nr >= H) continue;
+      const ni = nc + nr * W;
+      if (seen[ni] || (tiles[ni] !== FLOOR && tiles[ni] !== HAZARD)) continue;
+      seen[ni] = 1; q.push(ni);
+    }
+  }
+  if (count < total) return false;
+  for (const d of room.doors) if (!seen[d.c + Math.floor(d.y / T) * W]) return false;
+  return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tile queries / collision
+// ---------------------------------------------------------------------------------------------
+export function tileAt(room, x, y) {
+  const c = Math.floor(x / T), r = Math.floor(y / T);
+  if (c < 0 || r < 0 || c >= room.W || r >= room.H) return VOID;
+  return room.tiles[r * room.W + c];
+}
+export const tileCR = (room, c, r) => (c < 0 || r < 0 || c >= room.W || r >= room.H ? VOID : room.tiles[r * room.W + c]);
+export const walkable = (code) => code === FLOOR || code === HAZARD;
+export const inHazard = (room, x, y) => tileAt(room, x, y) === HAZARD;
+
+/** Push a circle out of solid tiles (void + walls) and solid props. Returns true if it touched something. */
+export function resolveCircle(room, e, rad = e.r) {
+  let hit = false;
+  for (let iter = 0; iter < 2; iter++) {
+    const c0 = Math.floor((e.x - rad) / T), c1 = Math.floor((e.x + rad) / T);
+    const r0 = Math.floor((e.y - rad) / T), r1 = Math.floor((e.y + rad) / T);
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const code = tileCR(room, c, r);
+      if (code === FLOOR || code === HAZARD) continue;
+      const nx = clamp(e.x, c * T, c * T + T), ny = clamp(e.y, r * T, r * T + T);
+      let dx = e.x - nx, dy = e.y - ny;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= rad * rad) continue;
+      hit = true;
+      if (d2 > 0.0001) {
+        const d = Math.sqrt(d2);
+        e.x = nx + (dx / d) * rad; e.y = ny + (dy / d) * rad;
+      } else {
+        // centre inside the tile: push toward the nearest walkable neighbour
+        const tx = (c + 0.5) * T, ty = (r + 0.5) * T;
+        dx = e.x - tx; dy = e.y - ty;
+        if (Math.abs(dx) > Math.abs(dy)) e.x = tx + Math.sign(dx || 1) * (T / 2 + rad); else e.y = ty + Math.sign(dy || 1) * (T / 2 + rad);
+      }
+    }
+  }
+  for (const p of room.props) {
+    if (!p.solid || p.dead) continue;
+    const dx = e.x - p.x, dy = e.y - p.y, rr = rad + p.r;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < rr * rr && d2 > 0.0001) {
+      const d = Math.sqrt(d2);
+      e.x = p.x + (dx / d) * rr; e.y = p.y + (dy / d) * rr; hit = true;
+    }
+  }
+  return hit;
+}
+/** Move with sliding collision. Returns true if blocked. */
+export function moveEntity(room, e, dx, dy) {
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (e.r * 0.9)));
+  let hit = false;
+  for (let i = 0; i < steps; i++) {
+    e.x += dx / steps; e.y += dy / steps;
+    if (resolveCircle(room, e)) hit = true;
+  }
+  return hit;
+}
+/** Is the straight segment free of walls (and optionally void)? */
+export function lineClear(room, x0, y0, x1, y1, voidBlocks = false) {
+  const d = Math.hypot(x1 - x0, y1 - y0);
+  const n = Math.ceil(d / (T * 0.4));
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    const code = tileAt(room, lerp(x0, x1, t), lerp(y0, y1, t));
+    if (code === WALL || (voidBlocks && code === VOID)) return false;
+  }
+  return true;
+}
+export function blocksProjectile(room, x, y) { return tileAt(room, x, y) === WALL; }
+export function outOfRoom(room, x, y, margin = 140) {
+  return x < room.x0 - margin || y < room.y0 - margin - NORTH_WALL_H || x > room.x1 + margin || y > room.y1 + margin;
+}
+export function randomFloorPoint(room, pred, tries = 60) {
+  for (let i = 0; i < tries; i++) {
+    const c = (Math.random() * room.W) | 0, r = (Math.random() * room.H) | 0;
+    if (room.tiles[r * room.W + c] !== FLOOR) continue;
+    const x = (c + 0.5) * T + rand(-10, 10), y = (r + 0.5) * T + rand(-10, 10);
+    if (!pred || pred(x, y)) return { x, y };
+  }
+  return { x: room.cx, y: room.cy };
+}
+/** Clamp a target point to a walkable position (used for teleports / leaps). */
+export function nearestFloor(room, x, y) {
+  if (tileAt(room, x, y) === FLOOR) return { x, y };
+  let best = null, bd = 1e9;
+  const c0 = Math.floor(x / T), r0 = Math.floor(y / T);
+  for (let r = r0 - 4; r <= r0 + 4; r++) for (let c = c0 - 4; c <= c0 + 4; c++) {
+    if (tileCR(room, c, r) !== FLOOR) continue;
+    const tx = (c + 0.5) * T, ty = (r + 0.5) * T;
+    const d = (tx - x) * (tx - x) + (ty - y) * (ty - y);
+    if (d < bd) { bd = d; best = { x: tx, y: ty }; }
+  }
+  return best || { x: room.cx, y: room.cy };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Flow field (BFS from the player's tile) so ground enemies path around pits, pillars and pools
+// ---------------------------------------------------------------------------------------------
+const bfsQ = new Int32Array(4096);
+export function updateFlow(room, px, py) {
+  const { W, H, tiles, flow } = room;
+  flow.fill(-1);
+  const sc = Math.floor(px / T), sr = Math.floor(py / T);
+  if (sc < 0 || sr < 0 || sc >= W || sr >= H) return;
+  let head = 0, tail = 0;
+  const start = sc + sr * W;
+  flow[start] = 0; bfsQ[tail++] = start;
+  while (head < tail) {
+    const i = bfsQ[head++];
+    const c = i % W, r = (i / W) | 0, d = flow[i] + 1;
+    if (c > 0) { const n = i - 1; if (flow[n] < 0 && tiles[n] === FLOOR) { flow[n] = d; bfsQ[tail++] = n; } }
+    if (c < W - 1) { const n = i + 1; if (flow[n] < 0 && tiles[n] === FLOOR) { flow[n] = d; bfsQ[tail++] = n; } }
+    if (r > 0) { const n = i - W; if (flow[n] < 0 && tiles[n] === FLOOR) { flow[n] = d; bfsQ[tail++] = n; } }
+    if (r < H - 1) { const n = i + W; if (flow[n] < 0 && tiles[n] === FLOOR) { flow[n] = d; bfsQ[tail++] = n; } }
+  }
+}
+const flowOut = { x: 0, y: 0, ok: false };
+/** Direction (unit vector) a ground walker at x,y should move to approach the player. */
+export function flowDir(room, x, y) {
+  const { W, H, flow } = room;
+  const c = Math.floor(x / T), r = Math.floor(y / T);
+  flowOut.ok = false;
+  if (c < 0 || r < 0 || c >= W || r >= H) return flowOut;
+  let best = flow[c + r * W];
+  if (best < 0) best = 9999;
+  let bx = 0, by = 0;
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+    if (!dc && !dr) continue;
+    const nc = c + dc, nr = r + dr;
+    if (nc < 0 || nr < 0 || nc >= W || nr >= H) continue;
+    const d = flow[nc + nr * W];
+    if (d < 0 || d >= best) continue;
+    if (dc && dr && (flow[c + dc + r * W] < 0 || flow[c + nr * W] < 0)) continue; // no corner cutting
+    best = d; bx = (nc + 0.5) * T - x; by = (nr + 0.5) * T - y;
+  }
+  if (bx || by) {
+    const l = Math.hypot(bx, by);
+    flowOut.x = bx / l; flowOut.y = by / l; flowOut.ok = true;
+  }
+  return flowOut;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Static art
+// ---------------------------------------------------------------------------------------------
+function computeExterior(room) {
+  // flood fill void from the grid border: pits are void but not exterior
+  const { W, H, tiles } = room;
+  const ext = new Uint8Array(W * H);
+  const q = [];
+  for (let c = 0; c < W; c++) { q.push(c, c + (H - 1) * W); }
+  for (let r = 0; r < H; r++) { q.push(r * W, W - 1 + r * W); }
+  while (q.length) {
+    const i = q.pop();
+    if (ext[i] || tiles[i] !== VOID) continue;
+    ext[i] = 1;
+    const c = i % W, r = (i / W) | 0;
+    if (c > 0) q.push(i - 1); if (c < W - 1) q.push(i + 1);
+    if (r > 0) q.push(i - W); if (r < H - 1) q.push(i + W);
+  }
+  room.exterior = ext;
+}
+
+function buildArt(room, rng) {
+  computeExterior(room);
+  const { W, H, tiles, biome: B } = room;
+  const RS = clamp(Math.ceil(G.view.zoom * G.view.dpr * 2) / 2, 1, 2);
+  room.artScale = RS;
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil(W * T * RS); cv.height = Math.ceil(H * T * RS);
+  const c = cv.getContext('2d');
+  c.scale(RS, RS);
+  const at = (cc, rr) => tileCR(room, cc, rr);
+  const isGround = (v) => v === FLOOR || v === HAZARD || v === WALL;
+  const ext = (cc, rr) => (cc < 0 || rr < 0 || cc >= W || rr >= H ? 1 : room.exterior[cc + rr * W]);
+
+  // --- cliff faces under southern edges ---
+  for (let r = 0; r < H; r++) for (let cc = 0; cc < W; cc++) {
+    if (!isGround(at(cc, r)) || at(cc, r + 1) !== VOID) continue;
+    const x = cc * T, y = (r + 1) * T;
+    const pit = !ext(cc, r + 1);
+    const h = pit ? T * 1.6 : CLIFF_H * (0.8 + rng() * 0.5);
+    const g = c.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, shade(B.wallFace, 0.06));
+    g.addColorStop(0.35, B.wallDark);
+    g.addColorStop(1, rgba(B.wallDark, 0));
+    c.fillStyle = g;
+    c.beginPath();
+    c.moveTo(x - 0.5, y);
+    c.lineTo(x + T + 0.5, y);
+    c.lineTo(x + T + 0.5, y + h * 0.7);
+    c.lineTo(x + T * 0.7, y + h * (0.8 + rng() * 0.2));
+    c.lineTo(x + T * 0.4, y + h * (0.75 + rng() * 0.25));
+    c.lineTo(x - 0.5, y + h * 0.72);
+    c.closePath(); c.fill();
+    // strata
+    c.strokeStyle = rgba('#000000', 0.25); c.lineWidth = 1.5;
+    for (let k = 0; k < 2; k++) {
+      const sx = x + rng() * T;
+      c.beginPath(); c.moveTo(sx, y + 4); c.lineTo(sx + (rng() - 0.5) * 8, y + 18 + rng() * 26); c.stroke();
+    }
+    // warm under-glow from the abyss
+    const ug = c.createLinearGradient(0, y + h * 0.2, 0, y + h * 0.8);
+    ug.addColorStop(0, rgba(B.vein, 0)); ug.addColorStop(1, rgba(B.vein, 0.12));
+    c.fillStyle = ug; c.fillRect(x, y + h * 0.2, T, h * 0.5);
+  }
+
+  // --- floor flagstones ---
+  for (let r = 0; r < H; r++) for (let cc = 0; cc < W; cc++) {
+    const v = at(cc, r);
+    if (!isGround(v)) continue;
+    const x = cc * T, y = r * T;
+    c.fillStyle = B.grout; c.fillRect(x - 0.5, y - 0.5, T + 1, T + 1);
+    if (v === HAZARD) continue;
+    const split = rng();
+    const stones = split < 0.55 ? [[0, 0, T, T]] : split < 0.75 ? [[0, 0, T / 2, T], [T / 2, 0, T / 2, T]] : split < 0.92 ? [[0, 0, T, T / 2], [0, T / 2, T, T / 2]] : [[0, 0, T / 2, T / 2], [T / 2, 0, T / 2, T / 2], [0, T / 2, T, T / 2]];
+    for (const [sx, sy, sw, sh] of stones) {
+      const j = rng();
+      const col = mix(B.floor, B.floor2, j);
+      const g = c.createLinearGradient(x + sx, y + sy, x + sx + sw, y + sy + sh);
+      g.addColorStop(0, shade(col, 0.07)); g.addColorStop(1, shade(col, -0.1));
+      c.fillStyle = g;
+      rr(c, x + sx + 1.2, y + sy + 1.2, sw - 2.4, sh - 2.4, 3.5); c.fill();
+      // bevel
+      c.strokeStyle = 'rgba(255,255,255,0.07)'; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(x + sx + 2.5, y + sy + sh - 3); c.lineTo(x + sx + 2.5, y + sy + 2.5); c.lineTo(x + sx + sw - 3, y + sy + 2.5); c.stroke();
+      c.strokeStyle = 'rgba(0,0,0,0.3)';
+      c.beginPath(); c.moveTo(x + sx + sw - 2.2, y + sy + 3); c.lineTo(x + sx + sw - 2.2, y + sy + sh - 2.2); c.lineTo(x + sx + 3, y + sy + sh - 2.2); c.stroke();
+      // speckle
+      for (let k = 0; k < 5; k++) {
+        c.fillStyle = rng() < 0.5 ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.05)';
+        c.fillRect(x + sx + 3 + rng() * (sw - 7), y + sy + 3 + rng() * (sh - 7), 1 + rng() * 1.6, 1 + rng() * 1.6);
+      }
+    }
+    if (rng() < 0.13) { // crack
+      c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 1.2;
+      let px = x + rng() * T, py = y + rng() * T;
+      c.beginPath(); c.moveTo(px, py);
+      for (let k = 0; k < 4; k++) { px += (rng() - 0.5) * 22; py += (rng() - 0.5) * 22; c.lineTo(clamp(px, x + 2, x + T - 2), clamp(py, y + 2, y + T - 2)); }
+      c.stroke();
+    }
+  }
+
+  // --- large scale mottling so the floor doesn't look like a grid ---
+  c.save();
+  c.beginPath();
+  for (let r = 0; r < H; r++) for (let cc = 0; cc < W; cc++) if (isGround(at(cc, r))) c.rect(cc * T, r * T, T, T);
+  c.clip();
+  for (let k = 0; k < 14; k++) {
+    const x = room.x0 + rng() * (room.x1 - room.x0), y = room.y0 + rng() * (room.y1 - room.y0), rad = 70 + rng() * 150;
+    const dark = rng() < 0.6;
+    const g = c.createRadialGradient(x, y, 0, x, y, rad);
+    g.addColorStop(0, dark ? 'rgba(0,0,0,0.22)' : rgba(B.trim, 0.1));
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  // centre emblem
+  drawEmblem(c, room, rng);
+  // scattered rune glyphs & rubble
+  for (let k = 0; k < 10; k++) {
+    const p = { x: room.x0 + rng() * (room.x1 - room.x0), y: room.y0 + rng() * (room.y1 - room.y0) };
+    if (tileAt(room, p.x, p.y) !== FLOOR) continue;
+    if (rng() < 0.5) {
+      c.strokeStyle = rgba(B.inlay, 0.16); c.lineWidth = 1.4;
+      const s = 5 + rng() * 5;
+      c.beginPath();
+      for (let j = 0; j < 4; j++) { c.moveTo(p.x + (rng() - 0.5) * s * 2, p.y + (rng() - 0.5) * s * 2); c.lineTo(p.x + (rng() - 0.5) * s * 2, p.y + (rng() - 0.5) * s * 2); }
+      c.stroke();
+    } else {
+      for (let j = 0; j < 5; j++) {
+        c.fillStyle = shade(B.floor2, -0.25 + rng() * 0.3);
+        c.beginPath(); c.ellipse(p.x + (rng() - 0.5) * 20, p.y + (rng() - 0.5) * 14, 1.5 + rng() * 3, 1 + rng() * 2, rng() * 3, 0, TAU); c.fill();
+      }
+    }
+  }
+  c.restore();
+
+  // --- hazard pools (static base; animated shimmer is drawn live) ---
+  for (let r = 0; r < H; r++) for (let cc = 0; cc < W; cc++) {
+    if (at(cc, r) !== HAZARD) continue;
+    const x = cc * T, y = r * T;
+    room.hazards.push({ x: x + T / 2, y: y + T / 2, ph: rng() * TAU });
+    const g = c.createLinearGradient(0, y, 0, y + T);
+    g.addColorStop(0, shade(B.hazard, -0.25)); g.addColorStop(1, B.hazard);
+    c.fillStyle = g; c.fillRect(x, y, T, T);
+    for (let k = 0; k < 4; k++) {
+      c.fillStyle = rgba(B.hazardHot, 0.25 + rng() * 0.3);
+      c.beginPath(); c.ellipse(x + 6 + rng() * (T - 12), y + 6 + rng() * (T - 12), 4 + rng() * 9, 2 + rng() * 4, rng() * 0.6 - 0.3, 0, TAU); c.fill();
+    }
+    // dark crust on the borders that touch stone
+    c.fillStyle = shade(B.grout, -0.2);
+    const e = 6;
+    if (at(cc, r - 1) !== HAZARD) { c.fillRect(x, y, T, e + 5); c.fillStyle = rgba('#000000', 0.5); c.fillRect(x, y + e + 5, T, 3); c.fillStyle = shade(B.grout, -0.2); }
+    if (at(cc, r + 1) !== HAZARD) c.fillRect(x, y + T - e * 0.5, T, e * 0.5);
+    if (at(cc - 1, r) !== HAZARD) c.fillRect(x, y, e * 0.6, T);
+    if (at(cc + 1, r) !== HAZARD) c.fillRect(x + T - e * 0.6, y, e * 0.6, T);
+  }
+  for (let i = 0; i < room.hazards.length; i += 2) room.lights.push({ x: room.hazards[i].x, y: room.hazards[i].y, r: 130, color: B.hazard, i: 0.55, flicker: 0.1, ph: i });
+
+  // --- rim trim where the floor meets the abyss ---
+  c.lineCap = 'square';
+  for (let r = 0; r < H; r++) for (let cc = 0; cc < W; cc++) {
+    if (!isGround(at(cc, r))) continue;
+    const x = cc * T, y = r * T;
+    const edge = (x1, y1, x2, y2, hi) => {
+      c.strokeStyle = hi ? shade(B.trim, 0.12) : shade(B.trim, -0.35); c.lineWidth = 4;
+      c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+      c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 1;
+    };
+    if (at(cc, r + 1) === VOID) edge(x, y + T - 2, x + T, y + T - 2, true);
+    if (at(cc - 1, r) === VOID) edge(x + 2, y, x + 2, y + T, false);
+    if (at(cc + 1, r) === VOID) edge(x + T - 2, y, x + T - 2, y + T, false);
+    if (at(cc, r - 1) === VOID && !ext(cc, r - 1)) edge(x, y + 2, x + T, y + 2, false);
+  }
+
+  // --- back (north) wall ---
+  for (let r = 0; r < H; r++) for (let cc = 0; cc < W; cc++) {
+    if (!isGround(at(cc, r)) || at(cc, r - 1) !== VOID || !ext(cc, r - 1)) continue;
+    drawWallSegment(c, room, cc, r, rng, !(isGround(at(cc - 1, r)) && at(cc - 1, r - 1) === VOID), !(isGround(at(cc + 1, r)) && at(cc + 1, r - 1) === VOID));
+  }
+  // wall shadow falling on the floor
+  for (let r = 0; r < H; r++) for (let cc = 0; cc < W; cc++) {
+    if (!isGround(at(cc, r)) || at(cc, r - 1) !== VOID || !ext(cc, r - 1)) continue;
+    const g = c.createLinearGradient(0, r * T, 0, r * T + 30);
+    g.addColorStop(0, 'rgba(0,0,0,0.55)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.fillRect(cc * T, r * T, T, 30);
+  }
+
+  // --- pillars (sprites are y-sorted with entities) ---
+  const pillarSprite = makePillarSprite(B, rng);
+  for (let r = 0; r < H; r++) for (let cc = 0; cc < W; cc++) {
+    if (at(cc, r) !== WALL) continue;
+    room.pillars.push({ x: cc * T, y: r * T, sortY: (r + 1) * T - 2, sprite: pillarSprite });
+    // contact shadow baked into the floor
+    const g = c.createRadialGradient(cc * T + T / 2, (r + 1) * T, 4, cc * T + T / 2, (r + 1) * T, T * 0.9);
+    g.addColorStop(0, 'rgba(0,0,0,0.5)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.fillRect(cc * T - T, r * T, T * 3, T * 2);
+  }
+
+  // --- props: braziers + urns ---
+  placeProps(room, rng);
+  room.floorCanvas = cv;
+}
+
+function rr(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.quadraticCurveTo(x + w, y, x + w, y + r);
+  c.lineTo(x + w, y + h - r); c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  c.lineTo(x + r, y + h); c.quadraticCurveTo(x, y + h, x, y + h - r);
+  c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y); c.closePath();
+}
+
+function drawEmblem(c, room, rng) {
+  const B = room.biome;
+  const x = room.cx, y = room.cy;
+  if (tileAt(room, x, y) !== FLOOR) return;
+  const R = room.kind === 'boss' || room.kind === 'final' ? 150 : room.kind === 'hub' ? 104 : 84;
+  c.save();
+  c.translate(x, y); c.scale(1, 0.86);
+  c.strokeStyle = rgba(B.inlay, 0.2); c.lineWidth = 3;
+  c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke();
+  c.lineWidth = 1.5; c.strokeStyle = rgba(B.inlay, 0.16);
+  c.beginPath(); c.arc(0, 0, R * 0.86, 0, TAU); c.stroke();
+  c.beginPath(); c.arc(0, 0, R * 0.42, 0, TAU); c.stroke();
+  const n = 8 + ((rng() * 3) | 0) * 2;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU;
+    c.beginPath(); c.moveTo(Math.cos(a) * R * 0.42, Math.sin(a) * R * 0.42); c.lineTo(Math.cos(a) * R * 0.86, Math.sin(a) * R * 0.86); c.stroke();
+    // tick glyphs
+    const a2 = a + TAU / n / 2;
+    c.fillStyle = rgba(B.inlay, 0.2);
+    c.beginPath(); c.arc(Math.cos(a2) * R * 0.93, Math.sin(a2) * R * 0.93, 2.4, 0, TAU); c.fill();
+  }
+  // inner star
+  c.strokeStyle = rgba(B.inlay, 0.22); c.lineWidth = 2;
+  c.beginPath();
+  for (let i = 0; i <= 8; i++) { const a = (i * 3 / 8) * TAU - Math.PI / 2; const px = Math.cos(a) * R * 0.4, py = Math.sin(a) * R * 0.4; if (i) c.lineTo(px, py); else c.moveTo(px, py); }
+  c.stroke();
+  const g = c.createRadialGradient(0, 0, 0, 0, 0, R);
+  g.addColorStop(0, rgba(B.inlay, 0.1)); g.addColorStop(1, rgba(B.inlay, 0));
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.fill();
+  c.restore();
+}
+
+function drawWallSegment(c, room, cc, r, rng, leftEnd, rightEnd) {
+  const B = room.biome;
+  const x = cc * T, yb = r * T, h = NORTH_WALL_H, yt = yb - h;
+  // face
+  const g = c.createLinearGradient(0, yt, 0, yb);
+  g.addColorStop(0, shade(B.wallFace, -0.45)); g.addColorStop(0.5, B.wallFace); g.addColorStop(1, B.wallLow);
+  c.fillStyle = g; c.fillRect(x - 0.5, yt, T + 1, h);
+  // bricks
+  const bh = 14;
+  for (let k = 0, by = yb - 16; by > yt + 14; by -= bh, k++) {
+    c.strokeStyle = 'rgba(0,0,0,0.32)'; c.lineWidth = 1.4;
+    c.beginPath(); c.moveTo(x, by); c.lineTo(x + T, by); c.stroke();
+    const off = (k + cc) % 2 ? T / 2 : 0;
+    c.beginPath(); c.moveTo(x + off + 1, by); c.lineTo(x + off + 1, by - bh); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.035)';
+    c.beginPath(); c.moveTo(x, by + 1.5); c.lineTo(x + T, by + 1.5); c.stroke();
+    if (rng() < 0.25) { c.fillStyle = 'rgba(0,0,0,0.16)'; c.fillRect(x + off + 2, by - bh + 1, T / 2 - 2, bh - 2); }
+  }
+  // skirting
+  c.fillStyle = shade(B.wallLow, -0.3); c.fillRect(x - 0.5, yb - 12, T + 1, 12);
+  c.fillStyle = shade(B.wallTop, -0.1); c.fillRect(x - 0.5, yb - 14, T + 1, 3);
+  // cap
+  c.fillStyle = B.wallDark; c.fillRect(x - 0.5, yt - 26, T + 1, 28);
+  c.fillStyle = shade(B.wallTop, -0.25); c.fillRect(x - 0.5, yt - 4, T + 1, 10);
+  c.fillStyle = B.wallTop; c.fillRect(x - 0.5, yt - 6, T + 1, 4);
+  // crenellation
+  c.fillStyle = B.wallDark;
+  c.fillRect(x + 4, yt - 40, T / 2 - 8, 16);
+  c.fillRect(x + T / 2 + 4, yt - 34, T / 2 - 8, 10);
+  // fade to darkness at the very top
+  const fg = c.createLinearGradient(0, yt - 44, 0, yt + 30);
+  fg.addColorStop(0, rgba(B.abyss0, 0.9)); fg.addColorStop(1, rgba(B.abyss0, 0));
+  c.fillStyle = fg; c.fillRect(x - 0.5, yt - 44, T + 1, 74);
+  // pilasters at the ends
+  const pil = (px) => {
+    const pg = c.createLinearGradient(px, 0, px + 12, 0);
+    pg.addColorStop(0, shade(B.wallLow, 0.1)); pg.addColorStop(1, shade(B.wallFace, -0.3));
+    c.fillStyle = pg; c.fillRect(px, yt + 2, 12, h - 2);
+    c.fillStyle = shade(B.wallTop, 0.05); c.fillRect(px - 2, yb - 16, 16, 5); c.fillRect(px - 2, yt + 4, 16, 5);
+  };
+  if (leftEnd) pil(x);
+  if (rightEnd) pil(x + T - 12);
+  const isDoor = room.doors.some((d) => d.c === cc);
+  const nearDoor = room.doors.some((d) => Math.abs(d.c - cc) === 1);
+  if (!isDoor && !nearDoor && !leftEnd && !rightEnd) {
+    if ((cc * 7 + r) % 3 === 0) {
+      // banner
+      const bx = x + T / 2, by = yt + 20, bw = 22, bhh = 58;
+      c.fillStyle = shade(B.banner, -0.35); c.fillRect(bx - bw / 2 - 3, by - 4, bw + 6, 4);
+      const bg = c.createLinearGradient(bx - bw / 2, 0, bx + bw / 2, 0);
+      bg.addColorStop(0, shade(B.banner, 0.1)); bg.addColorStop(0.5, B.banner); bg.addColorStop(1, shade(B.banner, -0.3));
+      c.fillStyle = bg;
+      c.beginPath(); c.moveTo(bx - bw / 2, by); c.lineTo(bx + bw / 2, by); c.lineTo(bx + bw / 2, by + bhh); c.lineTo(bx, by + bhh - 10); c.lineTo(bx - bw / 2, by + bhh); c.closePath(); c.fill();
+      c.strokeStyle = rgba(B.banner2, 0.75); c.lineWidth = 1.5;
+      c.beginPath(); c.moveTo(bx - bw / 2 + 3, by + 3); c.lineTo(bx - bw / 2 + 3, by + bhh - 6); c.moveTo(bx + bw / 2 - 3, by + 3); c.lineTo(bx + bw / 2 - 3, by + bhh - 6); c.stroke();
+      c.fillStyle = rgba(B.banner2, 0.85);
+      c.beginPath(); c.moveTo(bx, by + 14); c.lineTo(bx + 5, by + 24); c.lineTo(bx, by + 34); c.lineTo(bx - 5, by + 24); c.closePath(); c.fill();
+    } else if ((cc * 7 + r) % 3 === 1) {
+      // wall torch
+      room.props.push({ kind: 'torch', x: x + T / 2, y: yb - 64, sortY: -1e9, solid: false, r: 0, ph: rng() * 10 });
+      room.lights.push({ x: x + T / 2, y: yb - 40, r: 170, color: B.fireLight, i: 0.85, flicker: 0.18, ph: rng() * 10 });
+      c.fillStyle = shade(B.wallTop, -0.4); c.fillRect(x + T / 2 - 2, yb - 62, 4, 14);
+      c.fillStyle = shade(B.wallTop, 0.1); c.fillRect(x + T / 2 - 6, yb - 66, 12, 5);
+    }
+  }
+}
+
+function makePillarSprite(B, rng) {
+  const RS = 2;
+  const cv = document.createElement('canvas');
+  cv.width = T * RS; cv.height = (T + PILLAR_H) * RS;
+  const c = cv.getContext('2d'); c.scale(RS, RS);
+  const h = PILLAR_H;
+  // front face
+  const g = c.createLinearGradient(0, T, 0, T + h);
+  g.addColorStop(0, shade(B.wallLow, 0.05)); g.addColorStop(1, shade(B.wallFace, -0.35));
+  c.fillStyle = g; c.fillRect(2, T - 2, T - 4, h + 2);
+  // side shading
+  const sg = c.createLinearGradient(0, 0, T, 0);
+  sg.addColorStop(0, 'rgba(255,255,255,0.08)'); sg.addColorStop(0.3, 'rgba(0,0,0,0)'); sg.addColorStop(1, 'rgba(0,0,0,0.4)');
+  c.fillStyle = sg; c.fillRect(2, T - 2, T - 4, h + 2);
+  // carved lines
+  c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 1.5;
+  for (const lx of [T * 0.3, T * 0.5, T * 0.7]) { c.beginPath(); c.moveTo(lx, T + 8); c.lineTo(lx, T + h - 9); c.stroke(); }
+  // glowing rune
+  c.fillStyle = rgba(B.inlay, 0.55);
+  c.beginPath(); c.moveTo(T / 2, T + h * 0.28); c.lineTo(T / 2 + 4, T + h * 0.45); c.lineTo(T / 2, T + h * 0.62); c.lineTo(T / 2 - 4, T + h * 0.45); c.closePath(); c.fill();
+  // base
+  c.fillStyle = shade(B.wallFace, -0.5); c.fillRect(0, T + h - 7, T, 7);
+  c.fillStyle = shade(B.wallLow, -0.1); c.fillRect(0, T + h - 9, T, 3);
+  // top face
+  const tg = c.createLinearGradient(0, 0, T, T);
+  tg.addColorStop(0, shade(B.wallTop, 0.12)); tg.addColorStop(1, shade(B.wallTop, -0.2));
+  c.fillStyle = tg; rr(c, 0, 0, T, T, 5); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,0.14)'; c.lineWidth = 1.5; rr(c, 1, 1, T - 2, T - 2, 4); c.stroke();
+  c.fillStyle = shade(B.wallTop, -0.32); rr(c, 8, 8, T - 16, T - 16, 3); c.fill();
+  c.strokeStyle = rgba(B.inlay, 0.35); c.lineWidth = 1.5;
+  c.beginPath(); c.moveTo(T / 2, 13); c.lineTo(T - 13, T / 2); c.lineTo(T / 2, T - 13); c.lineTo(13, T / 2); c.closePath(); c.stroke();
+  // lip shadow
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(2, T - 1, T - 4, 4);
+  return cv;
+}
+
+function placeProps(room, rng) {
+  const B = room.biome;
+  const free = (x, y, rad = 60) => tileAt(room, x, y) === FLOOR && tileAt(room, x - 14, y) === FLOOR && tileAt(room, x + 14, y) === FLOOR && tileAt(room, x, y + 14) === FLOOR &&
+    Math.hypot(x - room.spawn.x, y - room.spawn.y) > rad && !room.doors.some((d) => Math.abs(d.x - x) < 60 && Math.abs(d.y - y) < 110) && !room.props.some((p) => p.solid && Math.hypot(p.x - x, p.y - y) < 40);
+  const addBrazier = (x, y) => {
+    if (!free(x, y)) return;
+    room.props.push({ kind: 'brazier', x, y, sortY: y + 6, solid: true, r: 11, ph: rng() * 10 });
+    room.lights.push({ x, y: y - 22, r: 210, color: B.fireLight, i: 1, flicker: 0.16, ph: rng() * 10 });
+  };
+  if (room.kind === 'hub') return;
+  // braziers in the corners, mirrored
+  const insetX = T * (1.5 + ((rng() * 2) | 0)), insetY = T * (1.5 + ((rng() * 2) | 0));
+  const pts = [[room.x0 + insetX, room.y0 + insetY], [room.x1 - insetX, room.y0 + insetY], [room.x0 + insetX, room.y1 - insetY], [room.x1 - insetX, room.y1 - insetY]];
+  for (const [x, y] of pts) addBrazier(x, y);
+  if (room.kind === 'boss' || room.kind === 'final') {
+    addBrazier(room.cx - T * 5.5, room.cy); addBrazier(room.cx + T * 5.5, room.cy);
+  }
+  // urns: clusters hugging the edges
+  if (room.kind === 'combat' || room.kind === 'elite' || room.kind === 'shop') {
+    const clusters = 1 + ((rng() * 3) | 0);
+    for (let k = 0; k < clusters; k++) {
+      for (let tries = 0; tries < 20; tries++) {
+        const x = room.x0 + 30 + rng() * (room.x1 - room.x0 - 60), y = room.y0 + 34 + rng() * (room.y1 - room.y0 - 60);
+        const nearEdge = tileAt(room, x - T, y) !== FLOOR || tileAt(room, x + T, y) !== FLOOR || tileAt(room, x, y - T) !== FLOOR;
+        if (!nearEdge || !free(x, y, 120)) continue;
+        const n = 1 + ((rng() * 3) | 0);
+        for (let j = 0; j < n; j++) {
+          const ux = x + (rng() - 0.5) * 46, uy = y + (rng() - 0.5) * 30;
+          if (free(ux, uy, 100) && !room.props.some((p) => Math.hypot(p.x - ux, p.y - uy) < 24))
+            room.props.push({ kind: 'urn', x: ux, y: uy, sortY: uy + 4, solid: true, r: 10, breakable: true, v: (rng() * 3) | 0 });
+        }
+        break;
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Abyss backdrop (screen space, parallax)
+// ---------------------------------------------------------------------------------------------
+const abyssCache = new Map();
+function abyssTexture(B) {
+  let t = abyssCache.get(B.id);
+  if (t) return t;
+  const S = 512;
+  t = document.createElement('canvas'); t.width = t.height = S;
+  const c = t.getContext('2d');
+  const rng = mulberry(B.id.length * 977 + B.id.charCodeAt(0));
+  c.globalCompositeOperation = 'lighter';
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const wrapDraw = (fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { c.save(); c.translate(ox, oy); fn(); c.restore(); } };
+  if (B.id === 'court') {
+    // stars + nebula wisps
+    for (let i = 0; i < 16; i++) {
+      const x = rng() * S, y = rng() * S, r = 50 + rng() * 90;
+      wrapDraw(() => drawGlow(c, x, y, r, i % 3 ? B.vein : '#3a2a80', 0.16));
+    }
+    for (let i = 0; i < 150; i++) {
+      const x = rng() * S, y = rng() * S, r = 0.6 + rng() * 1.6;
+      c.fillStyle = rgba(rng() < 0.3 ? B.inlay : B.veinHot, 0.3 + rng() * 0.6);
+      c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+    }
+  } else {
+    // glowing vein network (lava rivers / drowned light)
+    for (let i = 0; i < 11; i++) {
+      const pts = [];
+      let x = rng() * S, y = rng() * S, a = rng() * TAU;
+      const n = 10 + ((rng() * 8) | 0);
+      for (let k = 0; k < n; k++) { pts.push(x, y); a += (rng() - 0.5) * 1.5; const l = 18 + rng() * 34; x += Math.cos(a) * l; y += Math.sin(a) * l; }
+      const wdt = 2 + rng() * 6;
+      wrapDraw(() => {
+        for (const [lw, col, al] of [[wdt * 4, B.vein, 0.1], [wdt * 1.8, B.vein, 0.4], [wdt * 0.6, B.veinHot, 0.8]]) {
+          c.strokeStyle = rgba(col, al); c.lineWidth = lw;
+          c.beginPath(); c.moveTo(pts[0], pts[1]);
+          for (let k = 2; k < pts.length; k += 2) c.lineTo(pts[k], pts[k + 1]);
+          c.stroke();
+        }
+      });
+    }
+    for (let i = 0; i < 9; i++) {
+      const x = rng() * S, y = rng() * S, r = 40 + rng() * 70;
+      wrapDraw(() => drawGlow(c, x, y, r, B.vein, 0.22));
+    }
+  }
+  abyssCache.set(B.id, t);
+  return t;
+}
+
+export function drawAbyss(c, room, time) {
+  const B = room.biome;
+  const W = mainCanvas.width, H = mainCanvas.height;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  const g = c.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, B.abyss0); g.addColorStop(1, B.abyss1);
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  const tex = abyssTexture(B);
+  const s = G.view.zoom * G.view.dpr;
+  c.globalCompositeOperation = 'lighter';
+  for (let layer = 0; layer < 2; layer++) {
+    const par = layer ? 0.5 : 0.28;
+    const size = 512 * s * (layer ? 1.5 : 1.0);
+    const drift = time * (layer ? 5 : 3);
+    let ox = -(((G.cam.x * par + drift) * s) % size), oy = -(((G.cam.y * par + drift * 0.4) * s) % size);
+    if (ox > 0) ox -= size; if (oy > 0) oy -= size;
+    c.globalAlpha = (layer ? 0.5 : 0.34) * (0.82 + 0.18 * Math.sin(time * 0.7 + layer * 2));
+    for (let y = oy; y < H; y += size) for (let x = ox; x < W; x += size) c.drawImage(tex, x, y, size, size);
+  }
+  c.globalAlpha = 1;
+  c.globalCompositeOperation = 'source-over';
+}
+
+// ---------------------------------------------------------------------------------------------
+// Live room drawing helpers (called by the renderer)
+// ---------------------------------------------------------------------------------------------
+export function drawFloor(c, room) {
+  c.imageSmoothingEnabled = true;
+  c.drawImage(room.floorCanvas, 0, 0, room.W * T, room.H * T);
+}
+
+export function drawHazards(c, room, time) {
+  const B = room.biome;
+  c.globalCompositeOperation = 'lighter';
+  const vb = viewBounds(60);
+  for (const h of room.hazards) {
+    if (h.x < vb.x0 || h.x > vb.x1 || h.y < vb.y0 || h.y > vb.y1) continue;
+    const p = 0.5 + 0.5 * Math.sin(time * 1.8 + h.ph);
+    drawGlow(c, h.x + Math.sin(time * 0.9 + h.ph) * 8, h.y + Math.cos(time * 0.7 + h.ph * 1.3) * 6, 30 + p * 10, B.hazardHot, 0.2 + p * 0.22);
+    drawGlow(c, h.x, h.y, 46, B.hazard, 0.28);
+  }
+  c.globalCompositeOperation = 'source-over';
+}
+
+export function addRoomLights(room, time) {
+  for (const l of room.lights) {
+    const f = 1 + Math.sin(time * 11 + l.ph) * l.flicker * 0.5 + Math.sin(time * 23.7 + l.ph * 2) * l.flicker * 0.5;
+    light(l.x, l.y, l.r * (0.96 + 0.04 * f), l.color, l.i * f);
+  }
+  for (const d of room.doors) if (d.open) light(d.x, d.y + 10, 150, d.color || '#ffd9a0', 0.8);
+}
+
+export function drawProp(c, p, room, time) {
+  const B = room.biome;
+  if (p.kind === 'brazier') {
+    c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.ellipse(p.x, p.y + 4, 14, 6, 0, 0, TAU); c.fill();
+    // stand
+    c.fillStyle = shade(B.wallFace, -0.3);
+    c.beginPath(); c.moveTo(p.x - 9, p.y + 5); c.lineTo(p.x - 4, p.y - 14); c.lineTo(p.x + 4, p.y - 14); c.lineTo(p.x + 9, p.y + 5); c.closePath(); c.fill();
+    // bowl
+    c.fillStyle = shade(B.trim, -0.25);
+    c.beginPath(); c.moveTo(p.x - 14, p.y - 22); c.quadraticCurveTo(p.x, p.y - 4, p.x + 14, p.y - 22); c.closePath(); c.fill();
+    c.fillStyle = shade(B.trim, 0.15); c.fillRect(p.x - 15, p.y - 24, 30, 3.5);
+    c.globalCompositeOperation = 'lighter';
+    drawGlow(c, p.x, p.y - 34, 34, B.fireLight, 0.5);
+    c.globalCompositeOperation = 'source-over';
+    drawFlame(c, p.x, p.y - 23, 20, 30 + Math.sin(time * 7 + p.ph) * 3, time, B.fire, p.ph);
+  } else if (p.kind === 'torch') {
+    c.globalCompositeOperation = 'lighter';
+    drawGlow(c, p.x, p.y - 12, 26, B.fireLight, 0.5);
+    c.globalCompositeOperation = 'source-over';
+    drawFlame(c, p.x, p.y - 2, 12, 20 + Math.sin(time * 8 + p.ph) * 2, time, B.fire, p.ph);
+  } else if (p.kind === 'urn') {
+    c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(p.x, p.y + 3, 10, 4.5, 0, 0, TAU); c.fill();
+    const col = [shade(B.trim, -0.25), shade(B.banner, -0.1), shade(B.wallTop, -0.05)][p.v];
+    const g = c.createLinearGradient(p.x - 9, 0, p.x + 9, 0);
+    g.addColorStop(0, shade(col, 0.2)); g.addColorStop(1, shade(col, -0.4));
+    c.fillStyle = g;
+    c.beginPath();
+    c.moveTo(p.x - 5, p.y - 20); c.bezierCurveTo(p.x - 14, p.y - 14, p.x - 11, p.y + 2, p.x - 5, p.y + 4);
+    c.lineTo(p.x + 5, p.y + 4); c.bezierCurveTo(p.x + 11, p.y + 2, p.x + 14, p.y - 14, p.x + 5, p.y - 20); c.closePath(); c.fill();
+    c.fillStyle = shade(col, 0.25); c.fillRect(p.x - 6.5, p.y - 23, 13, 3.5);
+    c.strokeStyle = rgba(B.inlay, 0.6); c.lineWidth = 1.3;
+    c.beginPath(); c.moveTo(p.x - 9, p.y - 9); c.quadraticCurveTo(p.x, p.y - 6, p.x + 9, p.y - 9); c.stroke();
+  }
+}
+
+/** Door arch on the back wall, with its reward medallion. */
+export function drawDoor(c, d, room, time) {
+  const B = room.biome;
+  const w = 58, h = 86, x = d.x, yb = d.y;
+  const arch = (ww, hh) => {
+    c.beginPath();
+    c.moveTo(x - ww / 2, yb); c.lineTo(x - ww / 2, yb - hh + ww / 2);
+    c.arc(x, yb - hh + ww / 2, ww / 2, Math.PI, 0);
+    c.lineTo(x + ww / 2, yb); c.closePath();
+  };
+  // frame
+  c.fillStyle = shade(B.wallTop, d.open ? 0.12 : -0.1); arch(w + 16, h + 9); c.fill();
+  c.fillStyle = shade(B.wallFace, -0.55); arch(w + 6, h + 3); c.fill();
+  const col = d.color || B.fireLight;
+  if (d.open) {
+    const g = c.createLinearGradient(0, yb - h, 0, yb);
+    g.addColorStop(0, shade(col, -0.75)); g.addColorStop(1, shade(col, -0.25));
+    c.fillStyle = g; arch(w, h); c.fill();
+    c.save(); arch(w, h); c.clip();
+    c.globalCompositeOperation = 'lighter';
+    const p = 0.5 + 0.5 * Math.sin(time * 3 + d.idx);
+    drawGlow(c, x, yb - 8, 52 + p * 8, col, 0.75);
+    drawGlow(c, x, yb - h * 0.5, 34, '#ffffff', 0.16 + p * 0.1);
+    for (let i = 0; i < 5; i++) {
+      const yy = yb - ((time * 34 + i * 19 + d.idx * 7) % h);
+      drawGlow(c, x + Math.sin(time * 2 + i * 2.1) * w * 0.32, yy, 5, col, 0.8);
+    }
+    c.restore();
+    c.globalCompositeOperation = 'source-over';
+    // light spill on the floor
+    c.globalCompositeOperation = 'lighter';
+    c.save(); c.translate(x, yb + 6); c.scale(1, 0.5); drawGlow(c, 0, 0, 62, col, 0.34 + p * 0.08); c.restore();
+    c.globalCompositeOperation = 'source-over';
+  } else {
+    c.fillStyle = '#07040a'; arch(w, h); c.fill();
+    // portcullis
+    c.save(); arch(w, h); c.clip();
+    c.strokeStyle = shade(B.wallTop, -0.35); c.lineWidth = 3.5;
+    for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(x + i * 12, yb - h); c.lineTo(x + i * 12, yb); c.stroke(); }
+    c.lineWidth = 2.5;
+    for (let j = 1; j <= 4; j++) { c.beginPath(); c.moveTo(x - w / 2, yb - j * 19); c.lineTo(x + w / 2, yb - j * 19); c.stroke(); }
+    c.restore();
+  }
+  // medallion with reward icon
+  if (d.reward) {
+    const my = yb - h - 22 + (d.open ? Math.sin(time * 2.4 + d.idx) * 2 : 0);
+    c.fillStyle = B.wallDark; c.beginPath(); c.arc(x, my, 19, 0, TAU); c.fill();
+    c.strokeStyle = d.open ? col : shade(B.wallTop, -0.2); c.lineWidth = 2.5; c.beginPath(); c.arc(x, my, 18, 0, TAU); c.stroke();
+    if (d.open) { c.globalCompositeOperation = 'lighter'; drawGlow(c, x, my, 34, col, 0.45); c.globalCompositeOperation = 'source-over'; }
+    drawIcon(c, d.reward.icon, x, my, 27, { color: d.reward.iconColor, glow: false, alpha: d.open ? 1 : 0.55 });
+    if (d.reward.elite) {
+      c.fillStyle = B.wallDark; c.beginPath(); c.arc(x + 17, my - 14, 10, 0, TAU); c.fill();
+      drawIcon(c, 'skull', x + 17, my - 14, 15, { glow: false });
+    }
+  }
+}
