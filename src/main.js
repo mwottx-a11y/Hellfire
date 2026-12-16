@@ -19,6 +19,7 @@ import {
 import { enterHub, updateRun, updateTransition } from './run.js';
 import { drawPromptRing } from './props.js';
 import { ui } from './ui.js';
+import { initLayout } from './layout.js';
 import { audio } from './audio.js';
 import * as boonsMod from './boons.js';
 import * as combatMod from './combat.js';
@@ -39,6 +40,7 @@ function boot() {
   initGfx(document.getElementById('game'));
   initInput();          // must register its key listener before the UI's (Escape ordering)
   ui.init();
+  initLayout();
   applyQuality();
   hooks.onQuality = applyQuality;
   hooks.onMetaChange = () => { if (!G.run) recalcStats(true); audio.setMusicVolume(G.meta.settings.music); audio.setSfxVolume(G.meta.settings.sfx); ui.updateHud(); };

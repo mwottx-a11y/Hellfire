@@ -34,6 +34,10 @@ Screen" for a full-screen app.
 
 Touch play auto-aims at the nearest foe. With a mouse you aim with the cursor.
 
+On a touch screen the four action buttons can be moved and resized: **Pause → Controls → Move & resize buttons**, then drag
+each one to where your thumb rests. Portrait and landscape keep separate layouts, and the movement area switches to whichever
+side the attack button is not on, so dragging the buttons to the left gives a left-handed layout.
+
 ## The loop
 
 - **The Last Hearth** (hub): talk to Mother Soot, spend soulglass at the Reliquary on permanent
@@ -70,6 +74,7 @@ flurry and an uppercut).
 | `src/sprites.js`, `src/spritedata.js` | character sprite sheets: loading, eight-way facing, tinting; generated metadata |
 | `tools/blender/` | the character models (one Python script each) and the Blender render pipeline |
 | `src/input.js` | touch stick, buttons, keyboard, mouse |
+| `src/layout.js` | player-arranged touch buttons (drag to move, resize, per orientation) |
 
 Fonts are Cinzel and Alegreya Sans (SIL Open Font License, see `fonts/LICENSE.txt`).
 

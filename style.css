@@ -83,7 +83,26 @@ body.portrait #toast { top: calc(92px + var(--sat)); }
 #btn-dash { width: 66px; height: 66px; right: calc(118px + var(--sar)); bottom: calc(18px + var(--sab)); --c: #7fe7ff; }
 #btn-special { width: 62px; height: 62px; right: calc(104px + var(--sar)); bottom: calc(98px + var(--sab)); --c: #ff7a2a; }
 #btn-cast { width: 62px; height: 62px; right: calc(24px + var(--sar)); bottom: calc(128px + var(--sab)); --c: #ff5a8a; }
-body:not(.touch) .act, body:not(.touch) #stick-zone { display: none; }
+body:not(.touch) .act, body:not(.touch) #stick-zone, body:not(.touch) .touch-only { display: none; }
+#stick-zone.right { left: auto; right: 0; }
+/* arranging the controls (Pause > Controls) */
+body.layout-edit #controls { background: rgba(6, 3, 8, 0.55); pointer-events: auto; touch-action: none; }
+body.layout-edit .act { outline: 2px dashed rgba(255, 233, 176, 0.8); outline-offset: 5px; animation: layoutPulse 1.6s ease-in-out infinite; touch-action: none; z-index: 1; }
+body.layout-edit .act.dragging { outline-style: solid; filter: brightness(1.45); animation: none; z-index: 3; }
+body.layout-edit .act .cd { display: none; }
+body.layout-edit .act.empty img { opacity: 1; }
+@keyframes layoutPulse { 50% { outline-offset: 9px; outline-color: rgba(255, 233, 176, 0.35); } }
+body.layout-edit #stick-zone { background: rgba(127, 231, 255, 0.07); border: 1.5px dashed rgba(127, 231, 255, 0.45); pointer-events: none; }
+body.layout-edit #stick-zone::after { content: 'Move: touch anywhere in this area'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 72%; text-align: center;
+  font: 700 11px 'Cinzel', serif; letter-spacing: 0.14em; line-height: 1.5; color: rgba(127, 231, 255, 0.85); text-shadow: 0 1px 3px #000; }
+#layout-bar { position: absolute; left: 50%; top: calc(58px + var(--sat)); transform: translateX(-50%); width: min(330px, 88vw); padding: 12px 14px 12px; border-radius: 12px; z-index: 2;
+  background: rgba(14, 8, 14, 0.94); border: 1px solid var(--gold-dim); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); pointer-events: auto; text-align: center; }
+#layout-bar .lb-title { font: 700 15px 'Cinzel', serif; letter-spacing: 0.14em; color: var(--gold); text-transform: uppercase; }
+#layout-bar .lb-note { font-size: 13.5px; line-height: 1.35; color: var(--muted); margin: 5px 0 4px; }
+#layout-bar .slider label { width: 44px; text-align: left; }
+#layout-bar .lb-row { display: flex; gap: 10px; justify-content: center; margin-top: 4px; }
+#layout-bar .lb-row .btn { min-width: 96px; }
+@media (orientation: landscape) and (max-height: 520px) { #layout-bar { top: calc(8px + var(--sat)); padding: 8px 14px 10px; } #layout-bar .lb-note { font-size: 12.5px; margin: 2px 0; } }
 
 /* ------------------------------------------------------------------ Banners */
 #banner { position: absolute; left: 0; right: 0; top: 26%; text-align: center; z-index: 8; pointer-events: none; animation: bannerIn 3.2s forwards; }

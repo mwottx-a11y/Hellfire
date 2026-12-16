@@ -78,7 +78,9 @@ export function saveMeta() {
 }
 export function wipeMeta() {
   try { window.localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
+  const settings = G.meta && G.meta.settings;      // erasing progress keeps sound, quality and the control layout
   G.meta = fresh();
+  if (settings) G.meta.settings = settings;
 }
 export const savesPersist = () => !memoryOnly || cloudActive();
 

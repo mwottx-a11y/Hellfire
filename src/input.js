@@ -1,6 +1,7 @@
 // Touch (virtual stick + buttons), keyboard and mouse input, unified into one `input` object.
 import { G } from './state.js';
 import { clamp } from './util.js';
+import { layoutEditing } from './layout.js';
 
 export const input = {
   mx: 0, my: 0,             // movement vector, length 0..1
@@ -29,7 +30,7 @@ export function initInput() {
   // ---- virtual stick ----
   const zone = els.zone;
   zone.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse') return;
+    if (e.pointerType === 'mouse' || layoutEditing()) return;
     input.touch = true;
     document.body.classList.add('touch');
     if (stick) return;
@@ -75,6 +76,7 @@ export function initInput() {
     const act = btn.dataset.act;
     const down = (e) => {
       e.preventDefault();
+      if (layoutEditing()) return;          // the buttons are being dragged around, not pressed
       if (e.pointerType !== 'mouse') { input.touch = true; document.body.classList.add('touch'); }
       btn.classList.add('down');
       try { btn.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
