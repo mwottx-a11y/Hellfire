@@ -312,7 +312,7 @@ TRACKS.title = (() => {
     bpm: 70, bar: 16, beat: 4, gain: 1, scale: 'd eb f g a bb c',
     ch: {
       drone: { inst: 'pad', vol: 0.7, cut: 420, att: 2.5, rel: 3, rev: 0.3 },
-      pad: { inst: 'pad', vol: 1.25, choir: 1, att: 1.6, rel: 2.5, rev: 0.7, vib: 5 },
+      pad: { inst: 'pad', vol: 0.95, choir: 1, att: 1.6, rel: 2.5, rev: 0.7, vib: 5 },
       pluck: { inst: 'pluck', vol: 1.1, bright: 0.45, rev: 0.6, del: 0.45 },
       bell: { inst: 'bell', vol: 0.5, rev: 0.8, del: 0.3 },
       perc: { inst: 'drums', vol: 0.5, rev: 0.5 },
@@ -397,12 +397,12 @@ TRACKS.vaults = (() => {
   return {
     bpm: 124, bar: 16, beat: 4, gain: 0.8, scale: 'e f g# a b c d',
     ch: {
-      pad: { inst: 'pad', vol: 1.2, choir: 1, att: 0.6, rel: 1.2, rev: 0.5, lo: 1, hi: 0.6 },
+      pad: { inst: 'pad', vol: 1.0, choir: 1, att: 0.6, rel: 1.2, rev: 0.5, lo: 1, hi: 0.6 },
       bass: { inst: 'bass', vol: 0.36, cut: 400 },
       pluck: { inst: 'pluck', vol: 1.1, bright: 0.6, rev: 0.35, del: 0.35, lo: 1, hi: 0.4 },
       perc: { inst: 'drums', vol: 0.45, rev: 0.2, lo: 1, hi: 0.5 },
       drums: { inst: 'drums', vol: 0.65, rev: 0.07, lo: 0, hi: 1 },
-      lead: { inst: 'lead', vol: 0.21, drive: 6, cut: 4200, power: 1, rev: 0.12, lo: 0, hi: 1 },
+      lead: { inst: 'lead', vol: 0.26, drive: 6, cut: 4200, power: 1, rev: 0.12, lo: 0, hi: 1 },
     },
     sec: { A, A2, B, C },
     order: 'A A2 B A2 C B', loop: 0,
@@ -451,13 +451,13 @@ TRACKS.choir = (() => {
   return {
     bpm: 108, bar: 12, beat: 3, gain: 0.78, scale: 'c d eb f g ab b',
     ch: {
-      pad: { inst: 'pad', vol: 1.3, choir: 2, att: 0.8, rel: 1.8, rev: 0.75, vib: 6, lo: 1, hi: 0.7 },
+      pad: { inst: 'pad', vol: 1.15, choir: 2, att: 0.8, rel: 1.8, rev: 0.75, vib: 6, lo: 1, hi: 0.7 },
       bass: { inst: 'bass', vol: 0.36, cut: 380 },
       bell: { inst: 'bell', vol: 0.6, rev: 0.7, del: 0.35, dec: 1.8, lo: 1, hi: 0.7 },
       pluck: { inst: 'pluck', vol: 1.0, bright: 0.35, rev: 0.45, del: 0.2, lo: 1, hi: 0.45 },
       perc: { inst: 'drums', vol: 0.5, rev: 0.3, lo: 1, hi: 0.5 },
       drums: { inst: 'drums', vol: 0.7, rev: 0.1, lo: 0, hi: 1 },
-      lead: { inst: 'lead', vol: 0.21, drive: 5, cut: 4000, power: 1, rev: 0.18, lo: 0, hi: 1 },
+      lead: { inst: 'lead', vol: 0.26, drive: 5, cut: 4000, power: 1, rev: 0.18, lo: 0, hi: 1 },
     },
     sec: { A, B, C },
     order: 'A A B A C B', loop: 0,
@@ -507,12 +507,12 @@ TRACKS.court = (() => {
   return {
     bpm: 138, bar: 16, beat: 4, gain: 0.78, scale: 'f# g# a b c# d f',
     ch: {
-      pad: { inst: 'pad', vol: 1.25, choir: 1, att: 0.4, rel: 1, rev: 0.5, lo: 1, hi: 0.6 },
+      pad: { inst: 'pad', vol: 1.0, choir: 1, att: 0.4, rel: 1, rev: 0.5, lo: 1, hi: 0.6 },
       bass: { inst: 'bass', vol: 0.35, cut: 420 },
       pluck: { inst: 'pluck', vol: 0.9, bright: 0.9, rev: 0.3, del: 0.2, lo: 1, hi: 0.4 },
       perc: { inst: 'drums', vol: 0.45, rev: 0.2, lo: 1, hi: 0.4 },
       drums: { inst: 'drums', vol: 0.66, rev: 0.07, lo: 0, hi: 1 },
-      lead: { inst: 'lead', vol: 0.21, drive: 6, cut: 4400, power: 1, rev: 0.14, lo: 0, hi: 1 },
+      lead: { inst: 'lead', vol: 0.26, drive: 6, cut: 4400, power: 1, rev: 0.14, lo: 0, hi: 1 },
     },
     sec: { A, B, C },
     order: 'A A B A C B', loop: 0,
@@ -558,12 +558,12 @@ const BOSS = (() => {
 TRACKS.boss = {
   bpm: 150, bar: 16, beat: 4, gain: 0.8, scale: 'a bb c# d e f g',
   ch: {
-    pad: { inst: 'pad', vol: 1.25, choir: 1, att: 0.3, rel: 0.9, rev: 0.5, lo: 1, hi: 0.6 },
+    pad: { inst: 'pad', vol: 1.0, choir: 1, att: 0.3, rel: 0.9, rev: 0.5, lo: 1, hi: 0.6 },
     bass: { inst: 'bass', vol: 0.36, cut: 430 },
     bell: { inst: 'bell', vol: 0.55, ratio: 1.41, index: 3, rev: 0.6, del: 0.3 },
     perc: { inst: 'drums', vol: 0.32, rev: 0.3, lo: 1, hi: 0.5 },
     drums: { inst: 'drums', vol: 0.66, rev: 0.07, lo: 0, hi: 1 },
-    lead: { inst: 'lead', vol: 0.21, drive: 7, cut: 4300, power: 1, rev: 0.12, lo: 0, hi: 1 },
+    lead: { inst: 'lead', vol: 0.26, drive: 7, cut: 4300, power: 1, rev: 0.12, lo: 0, hi: 1 },
   },
   sec: { A: BOSS.A, B: BOSS.B, C: BOSS.C },
   order: 'A A B A C B', loop: 0,
@@ -598,12 +598,12 @@ TRACKS.finalboss = (() => {
   return {
     bpm: 152, bar: 16, beat: 4, gain: 0.8, scale: 'a bb c# d e f g',
     ch: {
-      pad: { inst: 'pad', vol: 1.3, choir: 2, att: 0.3, rel: 1, rev: 0.6, vib: 5, lo: 1, hi: 0.7 },
+      pad: { inst: 'pad', vol: 1.1, choir: 2, att: 0.3, rel: 1, rev: 0.6, vib: 5, lo: 1, hi: 0.7 },
       bass: { inst: 'bass', vol: 0.35, cut: 430 },
       bell: { inst: 'bell', vol: 0.55, ratio: 1.41, index: 3, rev: 0.6, del: 0.3 },
       perc: { inst: 'drums', vol: 0.32, rev: 0.3, lo: 1, hi: 0.5 },
       drums: { inst: 'drums', vol: 0.66, rev: 0.08, lo: 0, hi: 1 },
-      lead: { inst: 'lead', vol: 0.19, drive: 7, cut: 4300, power: 1, rev: 0.12, lo: 0, hi: 1 },
+      lead: { inst: 'lead', vol: 0.24, drive: 7, cut: 4300, power: 1, rev: 0.12, lo: 0, hi: 1 },
       hero: { inst: 'lead', vol: 0.24, drive: 2.5, cut: 4200, wave2: 'square', att: 0.015, vib: 10, rev: 0.3, del: 0.3, lo: 0.25, hi: 1 },
     },
     sec: { I, R, R2, H, C: BOSS.C, H2: { ...H, tr: 2 } },

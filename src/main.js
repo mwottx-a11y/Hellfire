@@ -29,6 +29,7 @@ let started = false;
 let lastT = 0;
 let moteT = 0;
 let fpsAvg = 16.7, slowT = 0, fastT = 0;
+const perf = { ms: 0, fps: 60 };
 
 // ------------------------------------------------------------------------------------------------ boot
 function boot() {
@@ -63,7 +64,7 @@ function boot() {
   });
   window.addEventListener('blur', () => { if (started && G.run && !G.uiOpen && G.player && !G.player.dead && input.touch) ui.pause(); });
 
-  window.__game = { G, ui, audio, hooks, input, boons: boonsMod, combat: combatMod, enemies: enemiesMod, bosses: bossesMod };
+  window.__game = { G, ui, audio, hooks, input, boons: boonsMod, combat: combatMod, enemies: enemiesMod, bosses: bossesMod, perf };
   requestAnimationFrame(frame);
 }
 
@@ -76,6 +77,7 @@ function applyQuality() {
 // ------------------------------------------------------------------------------------------------ loop
 function frame(now) {
   requestAnimationFrame(frame);
+  const t0 = performance.now();
   if (!lastT) lastT = now;
   const rawDt = (now - lastT) / 1000;
   lastT = now;
@@ -102,6 +104,8 @@ function frame(now) {
 
   if (G.room && G.player) render(fade);
   ui.frame();
+  perf.ms = lerp(perf.ms, performance.now() - t0, 0.05);
+  perf.fps = 1000 / fpsAvg;
 }
 
 /** Advance the simulation by one tick. Returns the scaled dt that was applied. */
@@ -242,11 +246,27 @@ function render(fade) {
   // unlit overlays
   applyCamera(c);
   for (const e of G.enemies) if (!e.dead) drawEnemyBar(c, e);
+  drawLabels(c);
   drawTexts(c);
   resetTransform(c);
   const lowHp = G.run && !p.dead ? clamp(1 - (p.hp / p.stats.maxHp) / 0.3, 0, 1) : 0;
   renderPost(lowHp, null);
   if (fade > 0.001) { c.globalAlpha = Math.min(1, fade * 1.15); c.fillStyle = '#050206'; c.fillRect(0, 0, canvas.width, canvas.height); c.globalAlpha = 1; }
+}
+
+/** Small name plates over hub stations and the price/name of shop wares, so the world explains itself. */
+function drawLabels(c) {
+  let any = false;
+  for (const it of G.interactables) {
+    if (it.dead || !it.title) continue;
+    if (!any) { any = true; c.font = "700 10px Cinzel, serif"; c.textAlign = 'center'; c.textBaseline = 'middle'; }
+    const y = it.y - (it.titleY || 60) + Math.sin(G.real * 1.6 + it.x) * 1.5;
+    const near = G.player.prompt === it;
+    c.globalAlpha = near ? 1 : 0.78;
+    c.lineWidth = 3; c.strokeStyle = 'rgba(8,4,10,0.85)'; c.strokeText(it.title.toUpperCase(), it.x, y);
+    c.fillStyle = near ? '#fff3de' : '#e8c27a'; c.fillText(it.title.toUpperCase(), it.x, y);
+  }
+  c.globalAlpha = 1;
 }
 
 boot();

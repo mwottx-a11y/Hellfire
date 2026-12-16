@@ -126,7 +126,7 @@ export function initInput() {
   window.addEventListener('contextmenu', (e) => e.preventDefault());
   // stop iOS double-tap zoom / rubber-banding
   document.addEventListener('gesturestart', (e) => e.preventDefault());
-  document.addEventListener('touchmove', (e) => { if (!e.target.closest || !e.target.closest('.scroll')) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', (e) => { if (!e.target.closest || !e.target.closest('.scroll, .p-body')) e.preventDefault(); }, { passive: false });
 }
 
 export function pollInput(dt) {

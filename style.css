@@ -39,6 +39,7 @@ h1, h2, h3 { font-family: 'Cinzel', Georgia, serif; margin: 0; }
 #room-label { font: 700 11px 'Cinzel', serif; letter-spacing: 0.2em; color: var(--gold); text-shadow: 0 1px 3px #000, 0 0 8px #000; opacity: 0.9; white-space: nowrap; }
 body.portrait #hud-top { top: calc(58px + var(--sat)); width: 80vw; }
 body.portrait #chips { margin-top: 30px; max-width: 70vw; }
+body.portrait #toast { top: calc(92px + var(--sat)); }
 #boss-name { font: 900 15px 'Cinzel', serif; letter-spacing: 0.16em; color: #ffd9c8; text-shadow: 0 1px 3px #000, 0 0 10px #ff3a2a; margin-bottom: 3px; }
 #boss-bar { position: relative; height: 11px; background: rgba(8, 4, 10, 0.8); border: 1.5px solid var(--gold-dim); border-radius: 3px; overflow: hidden; }
 #boss-fill, #boss-ghost { position: absolute; inset: 0; transform-origin: left center; }
@@ -96,7 +97,7 @@ body:not(.touch) .act, body:not(.touch) #stick-zone { display: none; }
 #bossintro .bi-title { font: 700 clamp(12px, 3vmin, 18px) 'Cinzel', serif; letter-spacing: 0.4em; color: var(--gold); margin-top: 8px; margin-right: -0.4em; }
 #bossintro .bi-quote { font-style: italic; color: #d8c8bc; margin-top: 10px; font-size: clamp(14px, 3.4vmin, 18px); opacity: 0.9; padding: 0 20px; }
 @keyframes bossIn { 0% { opacity: 0; transform: scaleY(0.2); } 10% { opacity: 1; transform: none; } 82% { opacity: 1; } 100% { opacity: 0; } }
-#toast { position: absolute; left: 50%; top: calc(74px + var(--sat)); transform: translateX(-50%); z-index: 9; pointer-events: none; text-align: center;
+#toast { position: absolute; left: 50%; top: calc(46px + var(--sat)); transform: translateX(-50%); z-index: 9; pointer-events: none; text-align: center;
   background: rgba(10, 5, 12, 0.88); border: 1px solid var(--gold-dim); border-radius: 10px; padding: 8px 18px; animation: toastIn 2.6s forwards; max-width: 90vw; }
 #toast b { display: block; font: 700 14px 'Cinzel', serif; color: #ffe9b0; letter-spacing: 0.06em; }
 #toast span { font-size: 13px; color: var(--muted); }

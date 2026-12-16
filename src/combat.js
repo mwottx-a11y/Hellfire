@@ -185,7 +185,7 @@ export function damageEnemy(e, amount, o = {}) {
       hitstop(0.07);
     }
   } else e.hp -= dmg;
-  e.flash = 0.12;
+  e.flash = 0.075;
   e.lastHit = G.time;
   if (G.run) G.run.dmgDealt += dmg;
   // knockback

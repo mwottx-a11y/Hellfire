@@ -88,7 +88,7 @@ export function enterHub(reason) {
   // keeper
   const kx = room.cx + 74, ky = room.cy + 34;
   G.interactables.push({
-    kind: 'keeper', x: kx, y: ky, r: 54, ring: 22, label: 'Talk', draw: drawKeeper, sortY: ky,
+    kind: 'keeper', x: kx, y: ky, r: 54, ring: 22, label: 'Talk', title: 'Mother Soot', titleY: 58, draw: drawKeeper, sortY: ky,
     use() {
       const m = G.meta;
       const set = !m.seen.intro ? KEEPER_LINES.first : (m.lastResult === 'win' && !m.seen.winTalk) ? KEEPER_LINES.win : KEEPER_LINES.death;
@@ -100,12 +100,13 @@ export function enterHub(reason) {
   });
   solid(kx, ky - 4, 12);
   // reliquary + armory
-  const rx = room.cx - 4 * T, ry = room.y0 + 2.1 * T;
-  G.interactables.push({ kind: 'reliquary', x: rx, y: ry, r: 62, ring: 34, label: 'Reliquary', draw: drawReliquary, sortY: ry, use() { ui.reliquary(); } });
+  const rx = room.cx - 3.2 * T, ry = room.y0 + 2.1 * T;
+  G.interactables.push({ kind: 'reliquary', x: rx, y: ry, r: 62, ring: 34, label: 'Reliquary', title: 'Reliquary', titleY: 92, draw: drawReliquary, sortY: ry, use() { ui.reliquary(); } });
   solid(rx, ry - 2, 22);
-  const ax = room.cx + 4 * T, ay = room.y0 + 2.1 * T;
-  G.interactables.push({ kind: 'armory', x: ax, y: ay, r: 62, ring: 36, label: 'Armory', draw: drawArmory, sortY: ay, use() { ui.armory(); } });
+  const ax = room.cx + 3.2 * T, ay = room.y0 + 2.1 * T;
+  G.interactables.push({ kind: 'armory', x: ax, y: ay, r: 62, ring: 36, label: 'Armory', title: 'Armory', titleY: 86, draw: drawArmory, sortY: ay, use() { ui.armory(); } });
   solid(ax, ay - 2, 24);
+  G.interactables.push({ kind: 'gatelabel', x: gate.x, y: gate.y, r: 0, disabled: true, title: 'The Gate Below', titleY: 134 });
   audio.music('hub'); audio.setIntensity(0);
   ui.showHud(true);
   ui.updateHud();
@@ -211,7 +212,7 @@ function loadRoom(spec) {
   const b = run.biome, i = run.room;
   const depth = b * ROOMS_PER_BIOME + i;
   run.hpScale = (1 + 0.07 * depth) * [1, 1.25, 1.55][b] * run.pen.hp;
-  run.dmgScale = (1 + 0.035 * depth) * [1, 1.2, 1.45][b] * run.pen.dmg;
+  run.dmgScale = (1 + 0.035 * depth) * [0.8, 1.15, 1.45][b] * run.pen.dmg;
   run.speedScale = run.pen.speed;
   run.roomDmgTaken = 0;
   const room = makeRoom({ biome: BIOME_ORDER[b], kind: spec.kind, seed: (Math.random() * 1e9) | 0, doors: Math.max(run.exits.length, spec.kind === 'final' ? 0 : 1) });
@@ -254,7 +255,7 @@ function loadRoom(spec) {
 
 function buildEncounter(spec) {
   const run = G.run, i = run.room, b = run.biome;
-  const budget = 6.4 + i * 1.5 + b * 3.8 + (spec.kind === 'elite' ? 2 : 0) + run.penance * 0.8;
+  const budget = 5.8 + i * 1.6 + b * 4.4 + (spec.kind === 'elite' ? 2 : 0) + run.penance * 0.8;
   const nw = b === 0 && i === 0 ? 2 : (i >= 3 && chance(0.35)) ? 4 : 3;
   const roster = ROSTER[BIOME_ORDER[b]].filter((r) => i >= r[2]);
   const waves = [];
@@ -354,6 +355,9 @@ function roomCleared() {
   G.telegraphs.length = 0;
   const heal = Math.round((G.run.boons.b_marrow ? BOONS.b_marrow.vals[G.run.boons.b_marrow.rarity] * (1 + 0.4 * (G.run.boons.b_marrow.lvl - 1)) : 0));
   if (heal) later(0.5, () => healPlayer(heal));
+  // every cleared chamber pays a little soulglass, so even a short descent buys progress
+  const b = G.run.biome;
+  later(0.7, () => addGlass([3, 4, 6][b] * (G.run.spec.kind === 'elite' ? 2 : 1)));
   if (G.run.roomDmgTaken === 0 && G.run.spec.kind !== 'shop') later(0.4, () => { floatText(p.x, p.y - 70, 'FLAWLESS', '#ffd166', 16, { dur: 1.2 }); for (let i = 0; i < 6; i++) spawnPickup('cinder', p.x, p.y - 20, 1); });
 }
 

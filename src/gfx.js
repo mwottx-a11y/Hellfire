@@ -355,8 +355,8 @@ export function drawEffects(c, ground) {
       case 'blast': {
         c.globalCompositeOperation = 'lighter';
         const r = e.r * (0.5 + 0.7 * easeOut3(p));
-        drawGlow(c, e.x, e.y, r * 1.7, e.color, (1 - p) * 0.95);
-        drawGlow(c, e.x, e.y, r * 0.9, '#ffffff', (1 - p) * (1 - p));
+        drawGlow(c, e.x, e.y, r * 1.7, e.color, (1 - p) * 0.85);
+        drawGlow(c, e.x, e.y, r * 0.7, '#ffffff', (1 - p) * (1 - p) * 0.6);
         break;
       }
       case 'bolt': {
