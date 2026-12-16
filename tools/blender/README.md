@@ -36,3 +36,12 @@ Primitives in `lib.py` (all take `parent, loc, rot, scale, smooth, subsurf, beve
 `ball`, `box`, `lathe`, `tube`, `limb`, `spike`, `plate`, `surface`, `torus`, `cut` (boolean), plus `mat`, `glow`,
 `node` and `anchor`. `anchor('name', parent, loc)` exports that point's screen offset from the feet for every frame
 and direction, so the game can attach live effects (a flame, a charging glow) to it.
+
+## Camera study
+
+`study.py` builds one mock Cinder Vaults room from the same models and renders it from several candidate game cameras
+(phone landscape and portrait), to compare views before changing the game's projection:
+
+    HF_TMP=/some/tmp python study.py [--preview] [--land] [--port] [camera ids...]
+
+It is a look test only: the room in it is hand-placed, not built the way the game builds rooms.
