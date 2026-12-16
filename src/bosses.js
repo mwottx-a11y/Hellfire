@@ -4,7 +4,8 @@ import { TAU, clamp, lerp, rand, randInt, chance, pick, angDiff, angTo, angAppro
 import { fx, sparks, embers, smoke, shake, drawGlow, drawFlame, flashLight, flash, slowmo, hitstop } from './gfx.js';
 import { moveEntity, randomFloorPoint, nearestFloor, lineClear, tileAt, FLOOR } from './world.js';
 import { damagePlayer, telegraph, bullet, explosion, spawnZone, later } from './combat.js';
-import { spawnEnemy, wait, setState, chase, face, aP, dP, touching } from './enemies.js';
+import { spawnEnemy, wait, setState, chase, face, aP, dP, touching, SPR, SPR_AN, addGlow } from './enemies.js';
+import { spriteAnchor, dirIndex } from './sprites.js';
 import { audio } from './audio.js';
 
 function eyes(c, x, y, gap, r, col) {
@@ -454,6 +455,71 @@ function drawAzhkar(c, e, C, t) {
   drawGlow(c, 34, 0, 24, e.color, 0.45);
   c.restore(); c.globalCompositeOperation = 'source-over';
 }
+
+// ---------------------------------------------------------------------------------------------
+// How the rendered boss sprites are presented (see SPR in enemies.js).
+// ---------------------------------------------------------------------------------------------
+SPR.gorvak = {
+  rate: 0.8,
+  lift: (e) => e.z || 0,
+  // the flail whirl: one braced pose, spun through all eight facings
+  dir: (e, t) => (e.state === 'spin' ? Math.floor(t * 16 / (Math.PI / 4)) & 7 : (e.sprDir = dirIndex(e.facing, e.sprDir))),
+  pre(c, e, fr, dir, t) { if (e.state === 'dazed') c.rotate(Math.sin(t * 12) * 0.05); },
+  post(c, e, fr, dir, t, y) {
+    const p2 = e.phase === 2, back = dir >= 5;
+    let a = spriteAnchor('gorvak', 'core', fr, dir, SPR_AN);
+    if (a && !back) addGlow(c, a[0], a[1] + y, 24 + (p2 ? 10 : 0), p2 ? '#ffb347' : '#ff5a1a', 0.4 + 0.18 * Math.sin(t * 6));
+    a = spriteAnchor('gorvak', 'flail', fr, dir, SPR_AN);
+    if (a) addGlow(c, a[0], a[1] + y, 22, '#ff5a1a', 0.4);
+    a = spriteAnchor('gorvak', 'flame', fr, dir, SPR_AN);
+    if (a && e.state !== 'dazed') drawFlame(c, a[0], a[1] + y + 5, 17, 27 + (p2 ? 11 : 0), t, FLAME_HOT, 2);
+  },
+};
+const FLAME_HOT = ['#ff5a1a', '#ffb347', '#fff3c4'], FLAME_ASH = ['#6a2ad0', '#c060ff', '#ffffff'];
+SPR.azhkar = {
+  rate: 1.8,
+  lift: (e) => (e.state === 'channel' ? 2 + Math.sin(G.time * 4) * 3 : 0),
+  pre(c, e, fr, dir, t, o, y) {
+    if (e.phase !== 2) return;          // wings of ash-fire in the second phase
+    const a = spriteAnchor('azhkar', 'back', fr, dir, SPR_AN);
+    if (!a) return;
+    const ax = a[0], ay = a[1] + y;
+    for (const s of [-1, 1]) {
+      c.save(); c.translate(ax + s * 10, ay); c.rotate(s * (0.9 + Math.sin(t * 3) * 0.12)); c.globalAlpha = 0.85;
+      drawFlame(c, 0, 0, 24, 62 + Math.sin(t * 7 + s) * 6, t, FLAME_ASH, s * 3);
+      c.restore();
+    }
+  },
+  post(c, e, fr, dir, t, y) {
+    const p2 = e.phase === 2, back = dir >= 5;
+    let a = spriteAnchor('azhkar', 'crown', fr, dir, SPR_AN);
+    if (a) drawFlame(c, a[0], a[1] + y + 3, 9, 15 + (p2 ? 8 : 0), t, FLAME_ASH, 5);
+    a = spriteAnchor('azhkar', 'core', fr, dir, SPR_AN);
+    if (a && !back) addGlow(c, a[0], a[1] + y, 15, e.color, 0.4 + 0.2 * Math.sin(t * 5));
+    a = spriteAnchor('azhkar', 'blade', fr, dir, SPR_AN);
+    if (a) addGlow(c, a[0], a[1] + y, 22, e.color, 0.32);
+    a = p2 && !back && spriteAnchor('azhkar', 'eyes', fr, dir, SPR_AN);
+    if (a) addGlow(c, a[0], a[1] + y, 8, '#ffffff', 0.85);
+  },
+};
+const castK = (e) => (e.state === 'windup' ? Math.min(1, e.stateT / 0.4) : e.state === 'cast' ? 1 : 0);
+SPR.seraphine = {
+  bob: 5, bobRate: 2,
+  skip: (e) => e.state === 'gone',
+  frame: (e, t) => (e.state === 'cast' ? (Math.floor(t * 4) & 1 ? 'cast1' : 'cast0') : ({ windup: 'windup', recover: 'recover', roar: 'roar' })[e.state] || 'idle'),
+  pre(c, e, fr, dir, t, o, y) {
+    const k = castK(e);
+    addGlow(c, 0, -52 + y, 62 + k * 20, e.color, 0.18 + k * 0.2);
+  },
+  post(c, e, fr, dir, t, y) {
+    const k = castK(e);
+    if (k > 0.5) for (const h of ['handUL', 'handUR', 'handLL', 'handLR']) { const a = spriteAnchor('seraphine', h, fr, dir, SPR_AN); if (a) addGlow(c, a[0], a[1] + y, 10, e.color, 0.45); }
+    if (e.phase === 2) {      // her face-ring burns white in the second phase
+      const a = spriteAnchor('seraphine', 'face', fr, dir, SPR_AN);
+      if (a) addGlow(c, a[0], a[1] + y, 11 + Math.sin(t * 7) * 2, '#ffffff', 0.5);
+    }
+  },
+};
 
 // ---------------------------------------------------------------------------------------------
 export const BOSSES = {

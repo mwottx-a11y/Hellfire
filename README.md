@@ -3,8 +3,10 @@
 An original action roguelite for phones (and desktop browsers). You are Wick, a small flame.
 The Ashen King stole the First Flame and sealed it below three realms. Go and take it back.
 
-No build step, no dependencies, no image or audio files: everything is drawn and synthesised
-at runtime. About 9,000 lines of plain JavaScript modules.
+No build step and no runtime dependencies: about 9,000 lines of plain JavaScript modules.
+The world, effects, icons, music and sound are drawn and synthesised at runtime. The characters
+are small 3D models, scripted and rendered in Blender, shipped as sprite sheets in
+`assets/sprites/` (see `tools/blender/README.md`).
 
 ## Play
 
@@ -57,7 +59,7 @@ flurry and an uppercut).
 | `src/gfx.js` | canvas setup, particles, effects, lighting, post-processing |
 | `src/world.js` | room generation, collision, flow-field pathing, tile art |
 | `src/player.js` | the hero: movement, weapons, dash, cast, drawing |
-| `src/enemies.js`, `src/bosses.js` | enemy and boss behaviours (generator-based) and art |
+| `src/enemies.js`, `src/bosses.js` | enemy and boss behaviours (generator-based), sprite presentation, fallback drawings |
 | `src/combat.js` | damage, status effects, projectiles, telegraphs, pickups |
 | `src/boons.js` | patrons, boons, pacts, runes and the offer logic |
 | `src/run.js` | the run: encounters, rewards, shop, bosses, the hub |
@@ -65,6 +67,8 @@ flurry and an uppercut).
 | `src/ui.js` | HUD and every menu (DOM) |
 | `src/audio.js` | WebAudio music sequencer and sound effects |
 | `src/icons.js` | every icon and portrait, drawn in code |
+| `src/sprites.js`, `src/spritedata.js` | character sprite sheets: loading, eight-way facing, tinting; generated metadata |
+| `tools/blender/` | the character models (one Python script each) and the Blender render pipeline |
 | `src/input.js` | touch stick, buttons, keyboard, mouse |
 
 Fonts are Cinzel and Alegreya Sans (SIL Open Font License, see `fonts/LICENSE.txt`).

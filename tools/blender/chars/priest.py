@@ -21,7 +21,7 @@ orbs. The staff skull's eyes and the priest's own eyes are baked in.
 import math
 from lib import *
 
-SPEC = dict(id='priest', span=84, density=2.2)
+SPEC = dict(id='priest', span=90, density=2.2)
 
 FRAMES = [('idle', dict())]
 FRAMES += [(f'walk{i}', dict(walk=i / 4)) for i in range(4)]
@@ -87,8 +87,8 @@ def build(root, p):
         f = s * side
         ball(bone_d, (0.24, 0.36, 0.15), parent=root, loc=(side * 0.48, -0.92 - f * 0.42, 0.14 + max(0, -f) * 0.0 + max(0, f) * 0.16))
 
-    lean = 0.12 - cast * 0.22 + strike * 0.15
-    body = node('body', root, (0, cast * 0.2 - strike * 0.25, bob), (lean, s * 0.08, 0))
+    lean = 0.12 - cast * 0.22 + strike * 0.05
+    body = node('body', root, (0, cast * 0.2 - strike * 0.1, bob), (lean, s * 0.08, 0))
 
     # robe: a bell with a swinging hem
     def hem(x, y, z, a, i):
@@ -129,8 +129,8 @@ def build(root, p):
     if walk is not None:
         H = (1.42, -0.6 - c * 0.36, 2.7 + max(0, -s) * 0.45); srot = (-c * 0.18, 0.06, 0)
     else:
-        H = (1.42 + cast * 0.05 - strike * 0.42, -0.6 + cast * 0.2 - strike * 0.2, 2.7 + cast * 0.85 + strike * 0.6)
-        srot = (strike * 0.5 - cast * 0.1, 0.06 + cast * 0.12 - strike * 0.12, 0)
+        H = (1.42 + cast * 0.05 - strike * 0.27, -0.6 + cast * 0.2 - strike * 0.2, 2.7 + cast * 0.65 + strike * 0.3)
+        srot = (strike * 0.55 - cast * 0.1, 0.06 + cast * 0.12 - strike * 0.06, 0)
     staff = node('staff', body, H, srot)
     limb(wood, (0, 0, -2.75), (0, 0, 2.3), 0.1, 0.085, parent=staff)
     ball(gold, (0.14, 0.14, 0.1), parent=staff, loc=(0, 0, -2.7))
@@ -173,7 +173,7 @@ def build(root, p):
     anchor('hand', body, hp)
 
     # --- skull head and mitre -----------------------------------------------------------------------------
-    head = node('head', body, (0, -0.32 - strike * 0.25, 4.72 - strike * 0.08), (-0.1 - cast * 0.35 + strike * 0.12 - lean * 0.5, -s * 0.1, 0))
+    head = node('head', body, (0, -0.32 - strike * 0.4, 4.72 - strike * 0.15), (-0.1 - cast * 0.35 + strike * 0.2 - lean * 0.5, -s * 0.1, 0))
     limb(bone_d, (0, 0.15, -0.9), (0, 0.1, -0.3), 0.2, parent=head)
     _skull(head, (0, 0, 0), 0.86, bone, void, eye, jaw_open=cast * 0.7 + strike * 1.0)
     # mitre: pointed arch, pinched front-to-back, gold band and orphrey, lappets down the back

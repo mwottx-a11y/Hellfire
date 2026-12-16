@@ -1,5 +1,6 @@
 // Art for interactable world objects: reward orbs, shop pedestals, the fountain, hub stations and NPCs.
 import { G } from './state.js';
+import { drawSprite, spriteReady, spriteAnchor, dirIndex } from './sprites.js';
 import { TAU, shade, rgba } from './util.js';
 import { drawGlow, drawFlame, shadow, light } from './gfx.js';
 import { drawIcon } from './icons.js';
@@ -140,10 +141,36 @@ export function drawArmory(c, it, t) {
   light(it.x, it.y - 20, 170, '#ffb35a', 0.6);
 }
 
+const NPC_O = { sy: 1 }, NPC_AN = [0, 0];
+/** Hub characters look out of the screen, and turn to the player when they come close (never fully away). */
+function npcDir(it) {
+  const p = G.player;
+  let a = Math.PI / 2;
+  if (p && !p.dead) {
+    const dx = p.x - it.x, dy = p.y - it.y;
+    if (dx * dx + dy * dy < 190 * 190 && dy > -20) a = Math.atan2(dy, dx);
+  }
+  return (it.sprDir = dirIndex(a, it.sprDir));
+}
+
 /** Mother Soot, keeper of the pyre. */
 export function drawKeeper(c, it, t) {
   const bob = Math.sin(t * 1.8) * 1.2;
   shadow(c, it.x, it.y + 2, 14, 5.5, 0.4);
+  if (spriteReady('keeper')) {
+    const dir = npcDir(it), fr = (t % 7) < 1.3 ? 'idle1' : 'idle';
+    NPC_O.sy = 1 + Math.sin(t * 1.8) * 0.012;
+    drawSprite(c, 'keeper', fr, dir, it.x, it.y, NPC_O);
+    let a = spriteAnchor('keeper', 'lantern', fr, dir, NPC_AN);
+    if (a) { drawFlame(c, it.x + a[0], it.y + a[1] + 3, 6, 10, t, undefined, 3); c.globalCompositeOperation = 'lighter'; drawGlow(c, it.x + a[0], it.y + a[1], 13, '#ff9a3a', 0.45); c.globalCompositeOperation = 'source-over'; }
+    a = spriteAnchor('keeper', 'head', fr, dir, NPC_AN);
+    if (a) {
+      const hx = it.x + a[0], hy = it.y + a[1];
+      c.globalAlpha = 0.25; c.strokeStyle = '#8a8088'; c.lineWidth = 1.5;
+      c.beginPath(); c.moveTo(hx - 2, hy - 2); c.quadraticCurveTo(hx - 6 + Math.sin(t * 2) * 3, hy - 11, hx - 1, hy - 19); c.stroke(); c.globalAlpha = 1;
+    }
+    return;
+  }
   const x = it.x, y = it.y - bob;
   // shawl body (small, hunched)
   c.fillStyle = '#3a3438';
@@ -167,6 +194,15 @@ export function drawKeeper(c, it, t) {
 export function drawPeddler(c, it, t) {
   const bob = Math.sin(t * 2.2) * 1.4;
   shadow(c, it.x, it.y + 2, 17, 6.5, 0.4);
+  if (spriteReady('peddler')) {
+    const dir = npcDir(it), fr = (t % 5.5) < 1.2 ? 'idle1' : 'idle';
+    NPC_O.sy = 1 + Math.sin(t * 2.2) * 0.012;
+    drawSprite(c, 'peddler', fr, dir, it.x, it.y, NPC_O);
+    const a = spriteAnchor('peddler', 'face', fr, dir, NPC_AN);
+    if (a && dir < 5) { c.globalCompositeOperation = 'lighter'; drawGlow(c, it.x + a[0], it.y + a[1], 14, '#ffd54a', 0.3 + 0.15 * Math.sin(t * 4)); c.globalCompositeOperation = 'source-over'; }
+    light(it.x, it.y - 30, 150, '#ffd54a', 0.5);
+    return;
+  }
   const x = it.x, y = it.y - bob;
   // pack
   c.fillStyle = '#5a4030'; c.beginPath(); c.ellipse(x - 13, y - 22, 11, 14, -0.2, 0, TAU); c.fill(); c.strokeStyle = '#0b0710'; c.lineWidth = 1.5; c.stroke();

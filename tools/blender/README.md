@@ -18,6 +18,9 @@ A module defines three things (see `chars/wick.py` and `chars/imp.py`):
   about 1.7 for bosses). Optional: `scene=dict(rim='#hex', rim_strength=..)`, `bloom`, `outline`, `exposure`, `target_z`.
 * `FRAMES = [(name, pose_dict), ...]` - one row of the sheet per entry.
 * `build(root, pose)` - creates the model for that pose, parented (directly or through nodes) to `root`.
+* `STATES` and `WALK` - which frame the game shows for each AI state, and the walk-cycle frames in order.
+  `pack.py` copies them into `src/spritedata.js`. Anything more specific (sub-timing, live effects on anchors)
+  lives in the `SPR` table in `src/enemies.js` / `src/bosses.js`.
 
 Conventions:
 

@@ -536,7 +536,93 @@ export function drawEnemy(c, e) {
 // hooks for the effects that stay live on top of the sprite. Bosses register theirs from bosses.js.
 export const SPR = {
   imp: { rate: 1.75 },
+  wisp: {
+    bob: 3, bobRate: 3,
+    pre(c, e, fr, dir, t, o, y) {     // the fire that wreathes the skull stays live, behind the sprite
+      const a = spriteAnchor('wisp', 'flame', fr, dir, SPR_AN), ax = a[0], ay = a[1] + y;
+      const charge = e.state === 'windup' ? Math.min(1, e.stateT / 0.55) : 0;
+      addGlow(c, ax, ay - 2, 24 + charge * 12, e.color, 0.4 + charge * 0.4);
+      drawFlame(c, ax, ay + 9, 24, 37 + Math.sin(t * 9 + e.anim) * 3, t, FIRE, e.anim);
+    },
+  },
+  bloat: {
+    rate: 2.5,
+    frame: (e) => (e.state === 'windup' ? (e.stateT > 0.5 ? 'attack' : 'windup') : entityFrame('bloat', e, 2.5)),
+    pre(c, e, fr, dir, t, o) {
+      const fuse = e.state === 'windup';
+      o.sx = o.sy = fuse ? 1 + 0.12 * Math.abs(Math.sin(e.stateT * 22)) + e.stateT * 0.22 : 1 + 0.04 * Math.sin(e.anim * 6);
+      if (fuse && !o.tint && Math.sin(e.stateT * 40) > 0) { o.tint = '#ffffff'; o.tintA = 0.55; }
+      addGlow(c, 0, -13, 24 * o.sx, e.color, fuse ? 0.7 : 0.22);
+    },
+  },
+  seer: {
+    bob: 4, bobRate: 2,
+    post(c, e, fr, dir, t, y) {
+      if (e.state !== 'windup') return;
+      const a = spriteAnchor('seer', 'eye', fr, dir, SPR_AN), k = Math.min(1, e.stateT / 0.7);
+      addGlow(c, a[0], a[1] + y, 12 + k * 26, e.color, 0.25 + k * 0.55);
+    },
+  },
+  hound: {
+    rate: 2.4,
+    pre(c, e, fr, dir, t) { if (e.state === 'dazed') c.rotate(Math.sin(t * 14) * 0.07); },
+  },
+  knight: {
+    rate: 1.43,
+    post(c, e, fr, dir) {
+      if (e.shieldDown) return;
+      const a = spriteAnchor('knight', 'shield', fr, dir, SPR_AN);
+      if (a) addGlow(c, a[0], a[1], 15, e.color, 0.3);
+    },
+  },
+  priest: {
+    rate: 1.25,
+    post(c, e, fr, dir) {
+      const a = spriteAnchor('priest', 'staff', fr, dir, SPR_AN), cast = e.state === 'windup' || e.state === 'attack' ? 1 : 0;
+      if (a) addGlow(c, a[0], a[1], 13 + cast * 13, e.color, 0.3 + cast * 0.5);
+    },
+  },
+  brute: {
+    rate: 0.95,
+    post(c, e, fr, dir, t) {
+      const a = spriteAnchor('brute', 'core', fr, dir, SPR_AN);
+      if (a && dir !== 5 && dir !== 6 && dir !== 7) addGlow(c, a[0], a[1], 15, '#ff7a2a', 0.22 + 0.14 * Math.sin(t * 5));
+    },
+  },
+  exec: { rate: 2.5 },
+  cantor: {
+    bob: 3, bobRate: 2.4,
+    pre(c, e, fr, dir, t, o, y) {
+      const cast = e.state === 'windup' ? Math.min(1, e.stateT / 0.4) : e.state === 'attack' ? 1 : 0;
+      addGlow(c, 0, -34 + y, 28 + cast * 14, e.color, 0.14 + cast * 0.4);
+    },
+    post(c, e, fr, dir, t, y) {
+      if (e.state !== 'windup' && e.state !== 'attack') return;
+      for (const h of ['handL', 'handR']) { const a = spriteAnchor('cantor', h, fr, dir, SPR_AN); if (a) addGlow(c, a[0], a[1] + y, 9, e.color, 0.7); }
+    },
+  },
+  lurker: {
+    // burrowed: the old ripples are still drawn by drawLurker
+    skip: (e) => e.state === 'burrow' || (e.state === 'windup' && e.untargetable),
+    frame(e) {
+      const T = e.stateT;
+      if (e.state === 'attack') {
+        if (T < 0.15) return 'emerge';
+        const tv = T % 0.65;
+        if (T >= 0.65 && tv < 0.14) return 'attack';
+        if (tv > 0.4) return 'windup';
+        return LURK_SWAY[Math.floor(e.anim * 3) & 3];
+      }
+      if (e.state === 'recover') return T < 0.14 ? 'attack' : T < 0.55 ? 'idle' : 'sink';
+      return 'idle';
+    },
+  },
 };
+const LURK_SWAY = ['idle', 'swayL', 'idle', 'swayR'];
+const FIRE = ['#ff5a1a', '#ffb347', '#fff3c4'];
+export function addGlow(c, x, y, r, col, a) {
+  c.globalCompositeOperation = 'lighter'; drawGlow(c, x, y, r, col, a); c.globalCompositeOperation = 'source-over';
+}
 const SPR_O = { sx: 1, sy: 1, tint: null, tintA: 0 };
 export const SPR_AN = [0, 0];
 
@@ -545,13 +631,13 @@ function drawEnemySprite(c, e, flash, frozen, t) {
   if (!spriteReady(id)) return false;
   const cfg = SPR[id] || SPR.imp;
   if (cfg.skip && cfg.skip(e)) return false;
-  const dir = e.sprDir = dirIndex(cfg.faceCam ? Math.PI / 2 : e.facing, e.sprDir);
+  const dir = cfg.dir ? cfg.dir(e, t) : (e.sprDir = dirIndex(e.facing, e.sprDir));
   const fr = cfg.frame ? cfg.frame(e, t) : entityFrame(id, e, cfg.rate);
   const o = SPR_O;
   o.sx = o.sy = 1;
   o.tint = flash ? '#ffffff' : frozen ? '#bfeeff' : e.chill > 2 ? '#8fd8ff' : null;
   o.tintA = flash ? 1 : frozen ? 0.62 : 0.25;
-  const y = cfg.bob && !frozen ? Math.sin(e.anim * cfg.bobRate) * cfg.bob : 0;
+  const y = (cfg.bob && !frozen ? Math.sin(e.anim * cfg.bobRate) * cfg.bob : 0) - (cfg.lift ? cfg.lift(e) : 0);
   if (cfg.pre) cfg.pre(c, e, fr, dir, t, o, y);
   drawSprite(c, id, fr, dir, 0, y, o);
   if (cfg.post) cfg.post(c, e, fr, dir, t, y);

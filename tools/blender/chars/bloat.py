@@ -61,17 +61,17 @@ def build(root, p):
     k = 1 + swell * 0.24                                   # body swell
     wob = math.sin(ph * 2) * 0.05 * amp                    # squash and stretch while scuttling
     bz = 1.5 + abs(math.sin(ph)) * 0.12 * amp - swell * 0.1 + (0.2 if swell >= 1 else 0)
-    tilt = (-0.1 * swell if swell < 1 else -0.22, math.sin(ph) * 0.09 * amp, 0)
+    tilt = (-0.1 * swell if swell < 1 else -0.22, math.sin(ph) * 0.13 * amp, 0)
     body = node('body', root, (0, 0, bz), tilt, scale=(k * (1 - wob), k * (1 - wob), k * (1 + wob * 1.6)))
 
     # ---- legs: four stubby crab legs, diagonal pairs move together
     for side in (-1, 1):
         for fb in (-1, 1):
             o = ph + (0 if side * fb > 0 else math.pi)
-            s = math.sin(o) * amp; lift = max(0.0, math.cos(o)) * 0.3 * amp
+            s = math.sin(o) * amp; lift = max(0.0, math.cos(o)) * 0.42 * amp
             spread = 1.0 + swell * 0.22
             hip = (side * 0.72 * k, fb * 0.5 * k, bz - 0.62 * k)
-            foot = (side * 1.08 * spread, fb * 0.6 * spread - s * 0.3, 0.14 + lift)
+            foot = (side * 1.08 * spread, fb * 0.6 * spread - s * 0.42, 0.14 + lift)
             if swell >= 1:                                  # tiptoe, legs pulled in under the balloon
                 foot = (side * 0.85, fb * 0.5, 0.12)
             knee = (side * 1.3 * spread if swell < 1 else side * 1.2, (hip[1] + foot[1]) / 2 + fb * 0.12, max(0.8, (hip[2] + foot[2]) / 2 + 0.38 - swell * 0.1))
@@ -109,7 +109,7 @@ def build(root, p):
         else:
             ball(dark, (0.33 + wide * 0.03, 0.14, 0.26 + wide * 0.08), parent=body, loc=n * (R0 - 0.07), rot=(0.4, 0, -side * 0.4 * (1 - wide)))
             ball(eye, (0.2 + wide * 0.03, 0.09, 0.12 + wide * 0.12), parent=body, loc=n * (R0 + 0.07) - Vector((0, 0, 0.04)), rot=(0.4, 0, -side * 0.4 * (1 - wide)))
-            b0 = _dir(side * 0.08, 0.46) * (R0 + 0.07); b1 = _dir(side * 0.74, 0.78 + wide * 0.08) * (R0 + 0.04)
+            b0 = _dir(side * 0.08, 0.46) * (R0 + 0.07); b1 = _dir(side * 0.66, 0.74 + wide * 0.08) * (R0 + 0.03)
             limb(skin_d, b0 + Vector((0, 0, wide * 0.16)), b1, 0.14, 0.1, parent=body)
     mz = 0.02 - wide * 0.04
     tube(dark, [_dir(-0.42, mz - 0.12) * (R0 + 0.01), _dir(0, mz + 0.06) * (R0 + 0.02), _dir(0.42, mz - 0.12) * (R0 + 0.01)], [0.04, 0.07, 0.04], parent=body, segs=8)

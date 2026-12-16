@@ -73,9 +73,9 @@ def _shield(parent, lit):
 def _sword(parent):
     """Broad sword. Local frame: grip at the origin, blade along +Z, flat facing Y."""
     blade = mat(BLADE, 0.3, metal=0.5, tex=0.2, ground=0)
-    plate(blade, [(-0.3, 0.3), (0.3, 0.3), (0.34, 2.45), (0, 3.1), (-0.34, 2.45)], 0.17, parent=parent, bevel=0.05)
+    plate(blade, [(-0.3, 0.3), (0.3, 0.3), (0.34, 2.35), (0, 2.95), (-0.34, 2.35)], 0.17, parent=parent, bevel=0.05)
     for s in (-1, 1):
-        box(glow(GLOW, 1.8), (0.1, 0.03, 1.9), parent=parent, loc=(0, s * 0.095, 1.4))
+        box(glow(GLOW, 1.8), (0.1, 0.03, 1.8), parent=parent, loc=(0, s * 0.095, 1.35))
     bronze = mat(BRONZE, 0.4, metal=0.5)
     box(bronze, (1.15, 0.3, 0.22), parent=parent, loc=(0, 0, 0.26), bevel=0.07)
     limb(mat('#4a3428', 0.7), (0, 0, -0.38), (0, 0, 0.2), 0.13, parent=parent)
@@ -94,7 +94,7 @@ def build(root, p):
     # ---- pose numbers
     lean, twist, sink, step = 0.0, 0.0, 0.0, 0.0
     if act == 'windup': lean, twist, sink, step = -0.14, -0.45, 0.12, -0.25
-    if act == 'attack': lean, twist, sink, step = 0.2, 0.45, 0.22, 0.5
+    if act == 'attack': lean, twist, sink, step = 0.2, 0.45, 0.22, 0.4
     if act == 'recover': lean, twist, sink, step = 0.24, 0.15, 0.22, 0.25
     bob = abs(math.sin(ph)) * 0.12 * amp - sink
 
@@ -147,7 +147,7 @@ def build(root, p):
     # ---- shield arm (+X, the knight's left)
     sh = Vector((1.12, 0, 3.0))
     if act == 'windup':   spos, srot = Vector((2.05, -0.1, 2.15)), (0.1, -0.15, 1.75)
-    elif act == 'attack': spos, srot = Vector((1.9, 0.75, 2.2)), (0.0, -0.25, 2.3)
+    elif act == 'attack': spos, srot = Vector((1.65, 0.4, 2.2)), (0.0, -0.25, 2.0)
     elif act == 'recover': spos, srot = Vector((1.95, -0.15, 1.75)), (0.15, -0.3, 1.5)
     else:                 spos, srot = Vector((0.3, -1.42, 2.02 + math.sin(ph * 2) * 0.05 * amp)), (-0.08, 0, 0.12)
     shield = node('shield', hips, spos, srot)
@@ -160,9 +160,9 @@ def build(root, p):
     # ---- sword arm (-X, the knight's right)
     sh2 = Vector((-1.12, 0, 3.0))
     sw = math.sin(ph) * 0.25 * amp
-    if act == 'windup':   hand, d, up = Vector((-1.2, 0.5, 4.3)), (-0.3, 0.5, 0.85), 'X'
-    elif act == 'attack': hand, d, up = Vector((-0.45, -1.3, 2.55)), (0.75, -0.8, -0.12), 'Y'
-    elif act == 'recover': hand, d, up = Vector((-1.25, -0.75, 2.75)), (0.0, -0.3, -1.0), 'Y'
+    if act == 'windup':   hand, d, up = Vector((-1.25, 0.4, 4.05)), (-0.55, 0.3, 0.8), 'Y'
+    elif act == 'attack': hand, d, up = Vector((-0.5, -0.75, 2.55)), (0.42, -1.0, -0.12), 'Y'
+    elif act == 'recover': hand, d, up = Vector((-1.25, -0.45, 3.28)), (0.0, -0.2, -1.0), 'Y'
     else:                 hand, d, up = Vector((-1.5, -0.45 + sw, 2.0)), (-0.22, -0.12, 1.0), 'Y'
     elbow2 = (sh2 + hand) / 2 + Vector((-0.4, 0.3, -0.25 if act != 'windup' else 0.1))
     tube(steel, [sh2, elbow2, hand], [0.3, 0.27, 0.25], parent=hips)
