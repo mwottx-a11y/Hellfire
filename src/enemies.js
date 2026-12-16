@@ -1,5 +1,6 @@
 // Enemy roster: generator-driven AI ("brains"), spawning, shared update loop and procedural art.
 import { G, T } from './state.js';
+import { drawSprite, spriteReady, dirIndex, spriteAnchor, entityFrame } from './sprites.js';
 import { TAU, clamp, lerp, rand, randInt, chance, pick, angDiff, angTo, angApproach, dist, compact, mix, damp } from './util.js';
 import { fx, sparks, embers, smoke, shake, drawGlow, drawFlame, shadow, flashLight, light } from './gfx.js';
 import { moveEntity, lineClear, flowDir, inHazard, randomFloorPoint, resolveCircle, tileAt, FLOOR } from './world.js';
@@ -497,7 +498,7 @@ export function drawEnemy(c, e) {
   c.save();
   c.translate(e.x, e.y);
   if (sc !== 1) c.scale(sc, sc);
-  e.def.draw(c, e, C, t);
+  if (!drawEnemySprite(c, e, flash, frozen, t)) e.def.draw(c, e, C, t);
   c.restore();
   // ---- status overlays ----
   const top = e.y - e.r * 2.2 - (e.flying ? 16 : 6);
@@ -529,6 +530,32 @@ export function drawEnemy(c, e) {
     c.fillStyle = '#ffe14a';
     for (let i = 0; i < 3; i++) { const a = t * 7 + (i / 3) * TAU; c.beginPath(); c.arc(e.x + Math.cos(a) * 10, top + Math.sin(a) * 3.5, 2, 0, TAU); c.fill(); }
   }
+}
+
+// Per-type presentation of the rendered sprites: walk-cycle rate (cycles per second of e.anim), hover bob, and
+// hooks for the effects that stay live on top of the sprite. Bosses register theirs from bosses.js.
+export const SPR = {
+  imp: { rate: 1.75 },
+};
+const SPR_O = { sx: 1, sy: 1, tint: null, tintA: 0 };
+export const SPR_AN = [0, 0];
+
+function drawEnemySprite(c, e, flash, frozen, t) {
+  const id = e.type;
+  if (!spriteReady(id)) return false;
+  const cfg = SPR[id] || SPR.imp;
+  if (cfg.skip && cfg.skip(e)) return false;
+  const dir = e.sprDir = dirIndex(cfg.faceCam ? Math.PI / 2 : e.facing, e.sprDir);
+  const fr = cfg.frame ? cfg.frame(e, t) : entityFrame(id, e, cfg.rate);
+  const o = SPR_O;
+  o.sx = o.sy = 1;
+  o.tint = flash ? '#ffffff' : frozen ? '#bfeeff' : e.chill > 2 ? '#8fd8ff' : null;
+  o.tintA = flash ? 1 : frozen ? 0.62 : 0.25;
+  const y = cfg.bob && !frozen ? Math.sin(e.anim * cfg.bobRate) * cfg.bob : 0;
+  if (cfg.pre) cfg.pre(c, e, fr, dir, t, o, y);
+  drawSprite(c, id, fr, dir, 0, y, o);
+  if (cfg.post) cfg.post(c, e, fr, dir, t, y);
+  return true;
 }
 
 /** Health / armour pips above damaged enemies. Drawn in a separate pass so they are never occluded. */

@@ -24,6 +24,7 @@ import * as boonsMod from './boons.js';
 import * as combatMod from './combat.js';
 import * as enemiesMod from './enemies.js';
 import * as bossesMod from './bosses.js';
+import * as spritesMod from './sprites.js';
 
 let started = false;
 let lastT = 0;
@@ -34,6 +35,7 @@ const perf = { ms: 0, fps: 60 };
 // ------------------------------------------------------------------------------------------------ boot
 function boot() {
   loadMeta();
+  const spritesReady = spritesMod.loadSprites();
   initGfx(document.getElementById('game'));
   initInput();          // must register its key listener before the UI's (Escape ordering)
   ui.init();
@@ -47,14 +49,15 @@ function boot() {
   G.uiOpen = true;
 
   ui.title(() => {
+    started = true;
+    enterHub('boot');
+    audio.sfx('boonGet', { volume: 0.6 });
+  }, () => {
     audio.init();
     audio.setMusicVolume(G.meta.settings.music);
     audio.setSfxVolume(G.meta.settings.sfx);
     audio.resume();
-    started = true;
-    enterHub('boot');
-    audio.sfx('boonGet', { volume: 0.6 });
-  });
+  }, spritesReady);
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
@@ -64,7 +67,7 @@ function boot() {
   });
   window.addEventListener('blur', () => { if (started && G.run && !G.uiOpen && G.player && !G.player.dead && input.touch) ui.pause(); });
 
-  window.__game = { G, ui, audio, hooks, input, boons: boonsMod, combat: combatMod, enemies: enemiesMod, bosses: bossesMod, perf };
+  window.__game = { G, ui, audio, hooks, input, boons: boonsMod, combat: combatMod, enemies: enemiesMod, bosses: bossesMod, sprites: spritesMod, perf };
   requestAnimationFrame(frame);
 }
 

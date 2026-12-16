@@ -407,16 +407,24 @@ export const ui = {
   },
 
   // -------------------------------------------------------------------------------- Title
-  title(onBegin) {
+  /** `unlock` runs inside the tap itself (audio needs that); `onBegin` runs once `ready` has settled too. */
+  title(onBegin, unlock, ready) {
     const btn = $('btn-begin');
     if (!document.body.classList.contains('touch')) btn.textContent = 'Click to begin';
-    let done = false;
+    let done = false, loaded = !ready;
+    if (ready) ready.then(() => { loaded = true; });
     const go = (e) => {
       if (done) return; done = true;
       if (e) e.preventDefault();
-      el.title.classList.add('out');
-      setTimeout(() => el.title.classList.add('hidden'), 700);
-      onBegin();
+      if (unlock) unlock();
+      const fin = () => {
+        el.title.classList.add('out');
+        setTimeout(() => el.title.classList.add('hidden'), 700);
+        onBegin();
+      };
+      if (loaded) return fin();
+      btn.textContent = 'Kindling\u2026';
+      Promise.race([ready, new Promise((r) => setTimeout(r, 6000))]).then(fin);
     };
     btn.addEventListener('click', go);
     el.title.addEventListener('click', go);

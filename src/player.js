@@ -1,5 +1,6 @@
 // The hero ("Wick"): movement, three weapons, dash, cast, interaction and procedural character art.
 import { G, hooks } from './state.js';
+import { drawSprite, spriteReady, dirIndex, spriteAnchor } from './sprites.js';
 import { TAU, clamp, lerp, rand, damp, angDiff, angTo, dist, dist2, chance, pick } from './util.js';
 import { input, consume } from './input.js';
 import { fx, sparks, embers, smoke, shake, hitstop, flashLight, drawGlow, drawFlame, shadow, light, particle, P_GLOW, P_SMOKE, worldToScreen, floatText } from './gfx.js';
@@ -403,6 +404,11 @@ function endDash() {
 function addGhost(color) {
   const p = G.player;
   const x = p.x, y = p.y, flip = Math.cos(p.aim) >= 0 ? 1 : -1;
+  if (spriteReady('wick')) {
+    const dir = p.sprDir || 0, fr = p.state === 'dash' ? 'dash' : 'attack', o = { tint: color, tintA: 1 };
+    fx.ghost((c) => drawSprite(c, 'wick', fr, dir, x, y, o), 0.26);
+    return;
+  }
   fx.ghost((c) => drawSilhouette(c, x, y, flip, color), 0.26);
 }
 
@@ -581,6 +587,8 @@ function drawSilhouette(c, x, y, flip, color) {
   c.quadraticCurveTo(x + 10, y - 42, x + 8 - flip * 5, y - 22); c.lineTo(x + 9, y - 4); c.closePath(); c.fill();
 }
 
+const SPR_O = { sy: 1, tint: null, tintA: 0 }, SPR_AN = [0, 0], GEAR_O = { scale: 1 };
+
 export function drawPlayer(c) {
   const p = G.player;
   if (!p) return;
@@ -607,68 +615,81 @@ export function drawPlayer(c) {
   const wAng = weaponAngle(p, w);
   const behind = Math.sin(wAng) < -0.25;
   if (behind) drawWeapon(c, p, w, wAng, C);
-  // ---- cape ----
-  const cp = p.cape;
-  c.beginPath();
-  const cw = [7.5, 9.5, 11.5, 12.5, 11];
-  c.moveTo(cp[0].x - cw[0], cp[0].y - bob);
-  for (let i = 1; i < cp.length; i++) c.lineTo(cp[i].x - cw[i], cp[i].y - (i < 2 ? bob : 0));
-  const last = cp[cp.length - 1];
-  c.lineTo(last.x - 5, last.y + 5); c.lineTo(last.x, last.y + 1); c.lineTo(last.x + 5, last.y + 6);
-  for (let i = cp.length - 1; i >= 1; i--) c.lineTo(cp[i].x + cw[i], cp[i].y - (i < 2 ? bob : 0));
-  c.lineTo(cp[0].x + cw[0], cp[0].y - bob);
-  c.closePath();
-  c.fillStyle = C('#7a1622'); c.fill();
-  c.strokeStyle = C('#c8343c'); c.lineWidth = 1.6; c.stroke();
-  // ---- legs ----
-  const lp = Math.sin(p.runPhase), lq = Math.sin(p.runPhase + Math.PI);
-  c.fillStyle = C('#150d14');
-  c.beginPath(); c.ellipse(x - 4.5 + lp * 3.5 * run * flip, y - 3 - Math.max(0, lp) * 4 * run, 4, 4.5, 0, 0, TAU); c.fill();
-  c.beginPath(); c.ellipse(x + 4.5 + lq * 3.5 * run * flip, y - 3 - Math.max(0, lq) * 4 * run, 4, 4.5, 0, 0, TAU); c.fill();
-  // ---- body ----
-  const by = y - bob;
-  const lean = clamp(p.vx / 236, -1, 1) * 2.5;
-  c.fillStyle = C('#2a1d2c');
-  c.beginPath();
-  c.moveTo(x - 8, by - 6); c.quadraticCurveTo(x - 10.5 + lean * 0.3, by - 18, x - 6.5 + lean, by - 26);
-  c.lineTo(x + 6.5 + lean, by - 26); c.quadraticCurveTo(x + 10.5 + lean * 0.3, by - 18, x + 8, by - 6);
-  c.quadraticCurveTo(x, by - 2.5, x - 8, by - 6); c.closePath(); c.fill();
-  c.strokeStyle = C('#0b0710'); c.lineWidth = 1.5; c.stroke();
-  // belt + ember core
-  c.fillStyle = C('#e8c27a'); c.fillRect(x - 7.5 + lean * 0.4, by - 13, 15, 2.4);
-  c.fillStyle = C('#ff9a3a'); c.beginPath(); c.arc(x + lean * 0.4 + flip * 1.5, by - 11.8, 2.3, 0, TAU); c.fill();
-  // ---- head / hood ----
-  const hx = x + lean * 1.3, hy = by - 33;
-  c.fillStyle = C('#3a2638');
-  c.beginPath();
-  c.moveTo(hx - 10.5, hy + 5); c.quadraticCurveTo(hx - 12.5, hy - 10, hx - flip * 2, hy - 13);
-  c.quadraticCurveTo(hx + 12.5, hy - 10, hx + 10.5, hy + 5); c.quadraticCurveTo(hx, hy + 10.5, hx - 10.5, hy + 5); c.closePath(); c.fill();
-  c.strokeStyle = C('#0b0710'); c.lineWidth = 1.5; c.stroke();
-  // hood rim light
-  c.strokeStyle = hurt ? '#fff' : 'rgba(255,170,110,0.55)'; c.lineWidth = 1.3;
-  c.beginPath(); c.moveTo(hx + flip * 9.5, hy + 3); c.quadraticCurveTo(hx + flip * 11.5, hy - 8, hx + flip * 1, hy - 11.5); c.stroke();
-  // face void + eyes (hidden when facing straight away)
-  const away = sa < -0.75;
-  if (!away) {
-    c.fillStyle = C('#08040a');
-    c.beginPath(); c.ellipse(hx + ca * 2.6, hy + 1 + sa * 1.4, 7.2 - Math.abs(ca) * 0.8, 5.8, 0, 0, TAU); c.fill();
-    const blink = (t % 3.7) < 0.09 ? 0.2 : 1;
-    c.fillStyle = hurt ? '#fff' : (p.umbral > 0 ? '#e0b8ff' : '#ffd98a');
-    const ex = hx + ca * 4.2, ey = hy + 0.6 + sa * 2;
-    c.beginPath(); c.ellipse(ex - 3, ey, 1.6, 2.2 * blink, 0, 0, TAU); c.fill();
-    c.beginPath(); c.ellipse(ex + 3, ey, 1.6, 2.2 * blink, 0, 0, TAU); c.fill();
-    c.globalCompositeOperation = 'lighter';
-    drawGlow(c, ex, ey, 9, '#ff9a3a', 0.55 * c.globalAlpha);
-    c.globalCompositeOperation = 'source-over';
+  let fpx = x, fpy = y - 44;          // where the head flame burns
+  if (spriteReady('wick')) {
+    const dir = p.sprDir = dirIndex(p.state === 'dash' ? p.dashDir : p.aim, p.sprDir);
+    const fr = p.state === 'dash' ? 'dash' : (p.state === 'attack' || p.state === 'special') ? 'attack'
+      : spd > 30 ? 'run' + (((Math.floor(p.runPhase / TAU * 6) % 6) + 6) % 6) : 'idle';
+    const breathe = fr === 'idle' ? 1 + Math.sin(t * 2.6) * 0.016 : 1;
+    SPR_O.sy = breathe; SPR_O.tint = hurt ? '#ffffff' : p.umbral > 0 ? '#b06bff' : null; SPR_O.tintA = hurt ? 1 : 0.22;
+    drawSprite(c, 'wick', fr, dir, x, y, SPR_O);
+    const an = spriteAnchor('wick', 'flame', fr, dir, SPR_AN);
+    if (an) { fpx = x + an[0]; fpy = y + an[1] * breathe + 2; }
+  } else {
+    // ---- cape ----
+    const cp = p.cape;
+    c.beginPath();
+    const cw = [7.5, 9.5, 11.5, 12.5, 11];
+    c.moveTo(cp[0].x - cw[0], cp[0].y - bob);
+    for (let i = 1; i < cp.length; i++) c.lineTo(cp[i].x - cw[i], cp[i].y - (i < 2 ? bob : 0));
+    const last = cp[cp.length - 1];
+    c.lineTo(last.x - 5, last.y + 5); c.lineTo(last.x, last.y + 1); c.lineTo(last.x + 5, last.y + 6);
+    for (let i = cp.length - 1; i >= 1; i--) c.lineTo(cp[i].x + cw[i], cp[i].y - (i < 2 ? bob : 0));
+    c.lineTo(cp[0].x + cw[0], cp[0].y - bob);
+    c.closePath();
+    c.fillStyle = C('#7a1622'); c.fill();
+    c.strokeStyle = C('#c8343c'); c.lineWidth = 1.6; c.stroke();
+    // ---- legs ----
+    const lp = Math.sin(p.runPhase), lq = Math.sin(p.runPhase + Math.PI);
+    c.fillStyle = C('#150d14');
+    c.beginPath(); c.ellipse(x - 4.5 + lp * 3.5 * run * flip, y - 3 - Math.max(0, lp) * 4 * run, 4, 4.5, 0, 0, TAU); c.fill();
+    c.beginPath(); c.ellipse(x + 4.5 + lq * 3.5 * run * flip, y - 3 - Math.max(0, lq) * 4 * run, 4, 4.5, 0, 0, TAU); c.fill();
+    // ---- body ----
+    const by = y - bob;
+    const lean = clamp(p.vx / 236, -1, 1) * 2.5;
+    c.fillStyle = C('#2a1d2c');
+    c.beginPath();
+    c.moveTo(x - 8, by - 6); c.quadraticCurveTo(x - 10.5 + lean * 0.3, by - 18, x - 6.5 + lean, by - 26);
+    c.lineTo(x + 6.5 + lean, by - 26); c.quadraticCurveTo(x + 10.5 + lean * 0.3, by - 18, x + 8, by - 6);
+    c.quadraticCurveTo(x, by - 2.5, x - 8, by - 6); c.closePath(); c.fill();
+    c.strokeStyle = C('#0b0710'); c.lineWidth = 1.5; c.stroke();
+    // belt + ember core
+    c.fillStyle = C('#e8c27a'); c.fillRect(x - 7.5 + lean * 0.4, by - 13, 15, 2.4);
+    c.fillStyle = C('#ff9a3a'); c.beginPath(); c.arc(x + lean * 0.4 + flip * 1.5, by - 11.8, 2.3, 0, TAU); c.fill();
+    // ---- head / hood ----
+    const hx = x + lean * 1.3, hy = by - 33;
+    fpx = hx - flip * 1.5; fpy = hy - 11;
+    c.fillStyle = C('#3a2638');
+    c.beginPath();
+    c.moveTo(hx - 10.5, hy + 5); c.quadraticCurveTo(hx - 12.5, hy - 10, hx - flip * 2, hy - 13);
+    c.quadraticCurveTo(hx + 12.5, hy - 10, hx + 10.5, hy + 5); c.quadraticCurveTo(hx, hy + 10.5, hx - 10.5, hy + 5); c.closePath(); c.fill();
+    c.strokeStyle = C('#0b0710'); c.lineWidth = 1.5; c.stroke();
+    // hood rim light
+    c.strokeStyle = hurt ? '#fff' : 'rgba(255,170,110,0.55)'; c.lineWidth = 1.3;
+    c.beginPath(); c.moveTo(hx + flip * 9.5, hy + 3); c.quadraticCurveTo(hx + flip * 11.5, hy - 8, hx + flip * 1, hy - 11.5); c.stroke();
+    // face void + eyes (hidden when facing straight away)
+    const away = sa < -0.75;
+    if (!away) {
+      c.fillStyle = C('#08040a');
+      c.beginPath(); c.ellipse(hx + ca * 2.6, hy + 1 + sa * 1.4, 7.2 - Math.abs(ca) * 0.8, 5.8, 0, 0, TAU); c.fill();
+      const blink = (t % 3.7) < 0.09 ? 0.2 : 1;
+      c.fillStyle = hurt ? '#fff' : (p.umbral > 0 ? '#e0b8ff' : '#ffd98a');
+      const ex = hx + ca * 4.2, ey = hy + 0.6 + sa * 2;
+      c.beginPath(); c.ellipse(ex - 3, ey, 1.6, 2.2 * blink, 0, 0, TAU); c.fill();
+      c.beginPath(); c.ellipse(ex + 3, ey, 1.6, 2.2 * blink, 0, 0, TAU); c.fill();
+      c.globalCompositeOperation = 'lighter';
+      drawGlow(c, ex, ey, 9, '#ff9a3a', 0.55 * c.globalAlpha);
+      c.globalCompositeOperation = 'source-over';
+    }
   }
   // ---- flame plume (the "wick") ----
   const fa = c.globalAlpha;
   const hpK = p.dead ? 0 : 0.55 + 0.45 * clamp(p.hp / (p.stats.maxHp || 1), 0, 1);
   c.globalCompositeOperation = 'lighter';
-  drawGlow(c, hx - flip * 1.5, hy - 18, 20 * hpK, '#ff8a3a', 0.6 * fa);
+  drawGlow(c, fpx, fpy - 7, 20 * hpK, '#ff8a3a', 0.6 * fa);
   c.globalCompositeOperation = 'source-over';
   c.save();
-  c.translate(hx - flip * 1.5, hy - 11);
+  c.translate(fpx, fpy);
   c.rotate(clamp(-p.vx / 400, -0.6, 0.6) + (p.state === 'dash' ? -Math.cos(p.dashDir) * 0.9 : 0));
   drawFlame(c, 0, 0, 9 * hpK, (15 + Math.sin(t * 11) * 1.5) * hpK * (p.state === 'dash' ? 1.5 : 1), t, hurt ? ['#fff', '#fff', '#fff'] : ['#ff5a1a', '#ffb347', '#fff3c4'], 1.3);
   c.restore();
@@ -702,14 +723,19 @@ function drawWeapon(c, p, w, ang, C) {
     c.save(); c.translate(hx, hy); c.rotate(ang);
     // hand
     c.fillStyle = C('#2a1d2c'); c.beginPath(); c.arc(0, 0, 3.6, 0, TAU); c.fill();
-    // guard + grip
-    c.fillStyle = C('#3a2a22'); c.fillRect(-5, -1.6, 7, 3.2);
-    c.fillStyle = C('#e8c27a'); c.fillRect(2, -6, 3, 12);
-    // blade
-    c.fillStyle = C('#3b2f3f');
-    c.beginPath(); c.moveTo(5, -4.4); c.lineTo(31, -3.4); c.lineTo(39, 0); c.lineTo(31, 3.4); c.lineTo(5, 4.4); c.closePath(); c.fill();
-    c.fillStyle = C('#d9d0de');
-    c.beginPath(); c.moveTo(5, -4.4); c.lineTo(31, -3.4); c.lineTo(39, 0); c.lineTo(5, 0); c.closePath(); c.fill();
+    if (spriteReady('gear')) {
+      if (Math.cos(ang) < 0) c.scale(1, -1);          // keep the lit face up
+      drawSprite(c, 'gear', 'blade', 2, 0, 0, null);
+    } else {
+      // guard + grip
+      c.fillStyle = C('#3a2a22'); c.fillRect(-5, -1.6, 7, 3.2);
+      c.fillStyle = C('#e8c27a'); c.fillRect(2, -6, 3, 12);
+      // blade
+      c.fillStyle = C('#3b2f3f');
+      c.beginPath(); c.moveTo(5, -4.4); c.lineTo(31, -3.4); c.lineTo(39, 0); c.lineTo(31, 3.4); c.lineTo(5, 4.4); c.closePath(); c.fill();
+      c.fillStyle = C('#d9d0de');
+      c.beginPath(); c.moveTo(5, -4.4); c.lineTo(31, -3.4); c.lineTo(39, 0); c.lineTo(5, 0); c.closePath(); c.fill();
+    }
     // ember edge
     c.globalCompositeOperation = 'lighter';
     c.strokeStyle = col; c.lineWidth = 2.2; c.globalAlpha *= 0.9;
@@ -725,9 +751,14 @@ function drawWeapon(c, p, w, ang, C) {
       if (p.state === 'special') ext = 14;
       const fx0 = p.x + Math.cos(p.aim) * (9 + ext) + Math.cos(p.aim + 1.57) * side * 9;
       const fy0 = by - 16 + Math.sin(p.aim) * (5 + ext * 0.75) + Math.sin(p.aim + 1.57) * side * 5;
-      c.fillStyle = C('#0b0710'); c.beginPath(); c.arc(fx0, fy0, 6.6, 0, TAU); c.fill();
-      c.fillStyle = C('#5a4a50'); c.beginPath(); c.arc(fx0, fy0, 5.4, 0, TAU); c.fill();
-      c.fillStyle = C('#e8c27a'); c.beginPath(); c.arc(fx0 + Math.cos(p.aim) * 2, fy0 + Math.sin(p.aim) * 1.5, 2.6, 0, TAU); c.fill();
+      if (spriteReady('gear')) {
+        c.save(); c.translate(fx0, fy0); c.rotate(p.aim); if (Math.cos(p.aim) < 0) c.scale(1, -1);
+        drawSprite(c, 'gear', 'fist', 2, 0, 0, null); c.restore();
+      } else {
+        c.fillStyle = C('#0b0710'); c.beginPath(); c.arc(fx0, fy0, 6.6, 0, TAU); c.fill();
+        c.fillStyle = C('#5a4a50'); c.beginPath(); c.arc(fx0, fy0, 5.4, 0, TAU); c.fill();
+        c.fillStyle = C('#e8c27a'); c.beginPath(); c.arc(fx0 + Math.cos(p.aim) * 2, fy0 + Math.sin(p.aim) * 1.5, 2.6, 0, TAU); c.fill();
+      }
       c.globalCompositeOperation = 'lighter'; drawGlow(c, fx0, fy0, 12 + ext * 0.4, col, 0.45 * c.globalAlpha); c.globalCompositeOperation = 'source-over';
     }
   } else {
@@ -755,6 +786,7 @@ function drawRing(c, x, y, r, spin, col, C) {
   drawGlow(c, x, y, r * 2.4, col, 0.55 * c.globalAlpha);
   c.globalCompositeOperation = 'source-over';
   c.save(); c.translate(x, y); c.scale(1, 0.82); c.rotate(spin);
+  if (spriteReady('gear')) { GEAR_O.scale = r / 10; drawSprite(c, 'gear', 'chakram', 2, 0, 0, GEAR_O); c.restore(); return; }
   c.strokeStyle = C ? C('#0b0710') : '#0b0710'; c.lineWidth = r * 0.62; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke();
   c.strokeStyle = C ? C('#e8dcc8') : '#e8dcc8'; c.lineWidth = r * 0.36; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke();
   c.fillStyle = col;
