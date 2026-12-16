@@ -377,7 +377,7 @@ export const ui = {
 
   // -------------------------------------------------------------------------------- End screens
   death(s) {
-    const lines = ['The dark is patient. So is the pyre.', 'Every candle gutters. Yours relights.', 'You fell farther than last time. That counts.', 'Ash remembers the shape of the flame.'];
+    const lines = ['The dark is patient. So is the pyre.', 'Every candle gutters. Yours relights.', 'Falling is how the deep gets mapped.', 'Ash remembers the shape of the flame.'];
     const root = open(`<div class="panel" style="--c:#ff6a6a">
       <div class="p-body">
         <div class="big dead">EXTINGUISHED</div>
