@@ -4,7 +4,7 @@ import { clamp, damp, rand, lerp } from './util.js';
 import {
   initGfx, ctx, canvas, applyCamera, worldScale, viewBounds, setMaxDpr, getMaxDpr,
   updateParticles, drawParticles, updateEffects, drawEffects, updateTexts, drawTexts,
-  beginLights, updateTempLights, renderLighting, renderPost, light, particle, P_GLOW, resetTransform,
+  beginLights, updateTempLights, renderLighting, renderPost, light, particle, P_GLOW, resetTransform, worldToScreen,
 } from './gfx.js';
 import { NORTH_WALL_H, PILLAR_H, drawAbyss, drawFloor, drawHazards, addRoomLights, drawProp, drawDoor } from './world.js';
 import { T } from './state.js';
@@ -39,7 +39,7 @@ function boot() {
   ui.init();
   applyQuality();
   hooks.onQuality = applyQuality;
-  hooks.onMetaChange = () => { recalcStats(true); ui.updateHud(); };
+  hooks.onMetaChange = () => { if (!G.run) recalcStats(true); audio.setMusicVolume(G.meta.settings.music); audio.setSfxVolume(G.meta.settings.sfx); ui.updateHud(); };
 
   // The hearth renders behind the title screen.
   enterHub('title');
@@ -251,7 +251,39 @@ function render(fade) {
   resetTransform(c);
   const lowHp = G.run && !p.dead ? clamp(1 - (p.hp / p.stats.maxHp) / 0.3, 0, 1) : 0;
   renderPost(lowHp, null);
+  drawPointers(c);
   if (fade > 0.001) { c.globalAlpha = Math.min(1, fade * 1.15); c.fillStyle = '#050206'; c.fillRect(0, 0, canvas.width, canvas.height); c.globalAlpha = 1; }
+}
+
+/** Edge-of-screen chevrons toward foes, rewards and open doors that are out of view. */
+function pointer(c, wx, wy, color, size) {
+  const W = canvas.width, H = canvas.height, d = G.view.dpr;
+  const [sx, sy] = worldToScreen(wx, wy);
+  const m = 26 * d, top = 58 * d;
+  if (sx > m && sx < W - m && sy > top && sy < H - m) return;
+  const cx = W / 2, cy = H / 2;
+  const a = Math.atan2(sy - cy, sx - cx);
+  // walk from the centre toward the target until we hit the inset rectangle
+  const dx = Math.cos(a), dy = Math.sin(a);
+  const tx = dx > 0 ? (W - m - cx) / dx : dx < 0 ? (m - cx) / dx : 1e9;
+  const ty = dy > 0 ? (H - m - cy) / dy : dy < 0 ? (top - cy) / dy : 1e9;
+  const t = Math.min(tx, ty);
+  const px = cx + dx * t, py = cy + dy * t, r = size * d;
+  c.save(); c.translate(px, py); c.rotate(a);
+  c.globalAlpha = 0.55 + 0.25 * Math.sin(G.real * 6);
+  c.fillStyle = color; c.strokeStyle = 'rgba(8,4,10,0.8)'; c.lineWidth = 2 * d;
+  c.beginPath(); c.moveTo(r, 0); c.lineTo(-r * 0.7, -r * 0.75); c.lineTo(-r * 0.25, 0); c.lineTo(-r * 0.7, r * 0.75); c.closePath();
+  c.stroke(); c.fill();
+  c.restore();
+}
+function drawPointers(c) {
+  if (G.mode !== 'run' || G.uiOpen || !G.run) return;
+  const run = G.run;
+  let n = 0;
+  for (const e of G.enemies) { if (e.dead || e.spawnT > 0 || e.untargetable) continue; if (n++ > 10) break; pointer(c, e.x, e.y - e.r, e.elite || e.boss ? '#ffd54a' : '#ff5a4a', e.boss ? 11 : 8); }
+  if (run.phase === 'reward') for (const it of G.interactables) if (it.kind === 'reward' && !it.dead) pointer(c, it.x, it.y - 20, it.color || '#ffe9b0', 10);
+  if (run.phase === 'doors' && !G.trans) for (const d of G.room.doors) if (d.open && d.exit) pointer(c, d.x, d.y - 40, d.color || '#ffe9b0', 10);
+  c.globalAlpha = 1;
 }
 
 /** Small name plates over hub stations and the price/name of shop wares, so the world explains itself. */

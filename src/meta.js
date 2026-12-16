@@ -1,5 +1,6 @@
 // Persistent progression: save file, Reliquary upgrades, weapon roster.
-import { G } from './state.js';
+import { G, hooks } from './state.js';
+import { initCloud, cloudSave, cloudActive } from './cloud.js';
 
 const KEY = 'hellfire_save_v1';
 
@@ -43,23 +44,35 @@ function fresh() {
 }
 
 let memoryOnly = false;
+/** Build a complete meta object from saved data (fills anything a newer version added). */
+function normalize(d) {
+  const m = Object.assign(fresh(), d);
+  m.settings = Object.assign(fresh().settings, d.settings || {});
+  m.up = d.up || {}; m.seen = d.seen || {};
+  if (!Array.isArray(m.weapons) || !m.weapons.includes('blade')) m.weapons = ['blade'];
+  if (!WEAPONS[m.weapon]) m.weapon = 'blade';
+  return m;
+}
 export function loadMeta() {
   let m = fresh();
   try {
     const raw = window.localStorage.getItem(KEY);
-    if (raw) {
-      const d = JSON.parse(raw);
-      m = Object.assign(m, d);
-      m.settings = Object.assign(fresh().settings, d.settings || {});
-      m.up = d.up || {}; m.seen = d.seen || {};
-      if (!Array.isArray(m.weapons) || !m.weapons.includes('blade')) m.weapons = ['blade'];
-      if (!WEAPONS[m.weapon]) m.weapon = 'blade';
-    }
+    if (raw) m = normalize(JSON.parse(raw));
   } catch (e) { memoryOnly = true; }
   G.meta = m;
+  // When hosted as a Claude artifact, a newer cloud copy (another device, cleared storage) replaces the local one.
+  initCloud((remote) => {
+    const keep = G.meta.settings;
+    G.meta = normalize(remote);
+    if (G.run) G.meta.settings = keep;
+    try { window.localStorage.setItem(KEY, JSON.stringify(G.meta)); } catch (e) { /* ignore */ }
+    if (hooks.onMetaChange) hooks.onMetaChange();
+  });
   return m;
 }
 export function saveMeta() {
+  G.meta.stamp = Date.now();
+  cloudSave();
   if (memoryOnly) return;
   try { window.localStorage.setItem(KEY, JSON.stringify(G.meta)); } catch (e) { memoryOnly = true; }
 }
@@ -67,7 +80,7 @@ export function wipeMeta() {
   try { window.localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
   G.meta = fresh();
 }
-export const savesPersist = () => !memoryOnly;
+export const savesPersist = () => !memoryOnly || cloudActive();
 
 export const rank = (id) => (G.meta && G.meta.up[id]) || 0;
 export function nextCost(id) {
