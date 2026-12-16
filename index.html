@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hellfire</title>
+<meta name="claude:search" content="Hellfire is an original top-down action roguelite for phones and desktop. You guide Wick, a small flame spirit, down through three infernal realms, fighting room by room, choosing boons from five exiled patrons, beating bosses and spending soulglass on permanent upgrades between runs. Dark gothic art with glowing fire, lightning and frost effects and a procedural soundtrack. Also described as a Hades-like, dungeon crawler or hack and slash roguelike.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a0508">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="hud-tl">
+    <div id="hp">
+      <div id="hp-ghost"></div><div id="hp-fill"></div>
+      <div id="hp-text">100 / 100</div>
+    </div>
+    <div id="pips"></div>
+    <div id="chips"></div>
+  </div>
+  <div id="hud-top">
+    <div id="room-label"></div>
+    <div id="boss" class="hidden">
+      <div id="boss-name"></div>
+      <div id="boss-bar"><div id="boss-ghost"></div><div id="boss-fill"></div></div>
+    </div>
+  </div>
+  <div id="hud-tr">
+    <div class="cur" id="cur-cinders"><img alt=""><span>0</span></div>
+    <div class="cur" id="cur-glass"><img alt=""><span>0</span></div>
+    <button id="btn-pause" data-act="pause" aria-label="Pause"><img alt=""></button>
+  </div>
+  <div id="prompt" class="hidden"></div>
+  <div id="keys" class="hidden">WASD move · J / click attack · K special · SPACE dash · L cast · E interact</div>
+</div>
+
+<div id="controls" class="hidden">
+  <div id="stick-zone"></div>
+  <div id="stick-base"><div id="stick-knob"></div></div>
+  <button class="act" id="btn-attack" data-act="attack" aria-label="Attack"><img alt=""><i class="cd"></i></button>
+  <button class="act" id="btn-dash" data-act="dash" aria-label="Dash"><img alt=""><i class="cd"></i><span class="pips"></span></button>
+  <button class="act" id="btn-special" data-act="special" aria-label="Special"><img alt=""><i class="cd"></i></button>
+  <button class="act" id="btn-cast" data-act="cast" aria-label="Cast"><img alt=""><i class="cd"></i><span class="pips"></span></button>
+</div>
+
+<div id="banner" class="hidden"><div class="b-sub"></div><div class="b-title"></div><div class="b-line"></div></div>
+<div id="bossintro" class="hidden"><div class="bi-name"></div><div class="bi-title"></div><div class="bi-quote"></div></div>
+<div id="toast" class="hidden"><b></b><span></span></div>
+<div id="overlay" class="hidden"></div>
+
+<div id="title">
+  <div id="title-inner">
+    <div id="logo-sub">A descent in three realms</div>
+    <h1 id="logo">HELLFIRE</h1>
+    <div id="logo-line"></div>
+    <button id="btn-begin">Tap to begin</button>
+    <div id="title-note">Best with sound on · plays in portrait or landscape</div>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -131,7 +131,7 @@ export function particle(kind, x, y, vx, vy, life, size, color, o) {
   parts.push(p);
   return p;
 }
-export function clearParticles() { while (parts.length) pool.push(parts.pop()); effects.length = 0; texts.length = 0; }
+export function clearParticles() { while (parts.length) pool.push(parts.pop()); effects.length = 0; texts.length = 0; tempLights.length = 0; }
 
 /** Radial burst of sparks. */
 export function sparks(x, y, n, color, speed = 260, o) {
@@ -444,7 +444,21 @@ export function light(x, y, r, color = null, intensity = 1) {
   l.x = x; l.y = y; l.r = r; l.color = color; l.i = intensity;
   lightCount++;
 }
-export function beginLights() { lightCount = 0; }
+const tempLights = [];
+/** A light that flashes and fades (explosions, lightning, impacts). */
+export function flashLight(x, y, r, color, dur = 0.3, intensity = 1) {
+  if (tempLights.length > 24) tempLights.shift();
+  tempLights.push({ x, y, r, color, dur, t: 0, i: intensity });
+}
+export function beginLights() {
+  lightCount = 0;
+  for (const l of tempLights) { const k = 1 - l.t / l.dur; light(l.x, l.y, l.r * (0.7 + 0.3 * k), l.color, l.i * k); }
+}
+export function updateTempLights(dt) {
+  let w = 0;
+  for (let i = 0; i < tempLights.length; i++) { const l = tempLights[i]; l.t += dt; if (l.t < l.dur) tempLights[w++] = l; }
+  tempLights.length = w;
+}
 
 /** Composite darkness (with light holes punched in) and coloured light bloom over the scene. */
 export function renderLighting(ambient, ambientAlpha) {
