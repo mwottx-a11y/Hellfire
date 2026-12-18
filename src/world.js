@@ -3,6 +3,8 @@ import { G, T } from './state.js';
 import { TAU, clamp, lerp, mulberry, mix, shade, rgba, rand, pick } from './util.js';
 import { drawGlow, drawFlame, light, canvas as mainCanvas, ISO_X, ISO_Y, ISO_Z, up, applyFaceS, applyBillboard } from './gfx.js';
 import { drawIcon } from './icons.js';
+import { drawSprite, spriteReady, spriteAnchor } from './sprites.js';
+import { ENV } from './envdata.js';
 
 export const VOID = 0, FLOOR = 1, WALL = 2, HAZARD = 3;
 export const NORTH_WALL_H = 118;  // height of the far walls
@@ -56,6 +58,42 @@ export const BIOMES = {
     ambient: '#06030e', ambientA: 0.47, banner: '#3a1860', banner2: '#f0c860', mote: '#d0a8ff', fog: '#1d0f38',
   },
 };
+
+// ---------------------------------------------------------------------------------------------
+// Environment textures rendered in Blender (tools/blender/env.py): a seamless floor per biome, a wall face
+// and a cliff face. Optional: until they load, or if they fail, rooms use the procedural drawing below.
+// ---------------------------------------------------------------------------------------------
+const envImg = {};
+export function loadEnv() {
+  const jobs = [];
+  for (const b in ENV) {
+    envImg[b] = {};
+    for (const k of ['floor', 'wall', 'cliff']) {
+      const d = ENV[b][k];
+      if (!d) continue;
+      jobs.push(new Promise((res) => {
+        const im = new Image();
+        const ok = () => { envImg[b][k] = im; res(); };
+        im.onload = () => (im.decode ? im.decode().then(ok, ok) : ok());
+        im.onerror = () => res();
+        im.src = d.file;
+      }));
+    }
+  }
+  return Promise.all(jobs);
+}
+const envTex = (b, k) => (envImg[b] && envImg[b][k]) || null;
+const patterns = new WeakMap();
+/** A repeating pattern of an environment texture for one context (patterns are made per context). */
+function envPattern(c, b, k) {
+  const im = envTex(b, k);
+  if (!im) return null;
+  let m = patterns.get(c);
+  if (!m) patterns.set(c, (m = new Map()));
+  let p = m.get(im);
+  if (!p) m.set(im, (p = c.createPattern(im, 'repeat')));
+  return p;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Layout generation
@@ -213,7 +251,8 @@ export function tileAt(room, x, y) {
 }
 export const tileCR = (room, c, r) => (c < 0 || r < 0 || c >= room.W || r >= room.H ? VOID : room.tiles[r * room.W + c]);
 export const walkable = (code) => code === FLOOR || code === HAZARD;
-export const inHazard = (room, x, y) => tileAt(room, x, y) === HAZARD;
+/** In a hazard pool as drawn: the tile must be a hazard tile and the point inside the pool's soft outline. */
+export const inHazard = (room, x, y) => tileAt(room, x, y) === HAZARD && poolField(room, x, y) >= POOL_TH * 0.85;
 
 /** Push a circle out of solid tiles (void + walls) and solid props. Returns true if it touched something. */
 export function resolveCircle(room, e, rad = e.r) {
@@ -401,7 +440,22 @@ function buildArt(room, rng) {
   const onFaceW = (xe) => tf(ISO_X, ISO_Y, 0, ISO_Z, xe * ISO_X, -xe * ISO_Y);       // world y along, 0 at the floor, negative up
 
   // --- cliff faces under the near (south and west) edges, and down the far sides of pits ---
+  const cliffPat = envPattern(c, B.id, 'cliff'), cliffM = ENV[B.id] && ENV[B.id].cliff;
   const cliff = (u, pit, side) => {
+    if (cliffPat) {
+      // Blender rock face: jagged strata under a slab lip, fading into the abyss
+      const h = Math.min(cliffM.gh - 2, pit ? T * 1.6 : CLIFF_H * (0.85 + rng() * 0.2));
+      c.beginPath();
+      c.moveTo(u - 0.5, 0); c.lineTo(u + T + 0.5, 0); c.lineTo(u + T + 0.5, h * 0.82);
+      c.lineTo(u + T * 0.66, h * (0.88 + rng() * 0.12)); c.lineTo(u + T * 0.33, h * (0.86 + rng() * 0.14)); c.lineTo(u - 0.5, h * 0.84);
+      c.closePath();
+      c.save(); c.transform(cliffM.gw / cliffM.w, 0, 0, cliffM.gh / cliffM.h, 0, 0); c.fillStyle = cliffPat; c.fill(); c.restore();
+      if (side) { c.fillStyle = 'rgba(4,2,8,0.3)'; c.fill(); }
+      const ug = c.createLinearGradient(0, h * 0.25, 0, h * 0.85);
+      ug.addColorStop(0, rgba(B.vein, 0)); ug.addColorStop(1, rgba(B.vein, 0.14));
+      c.fillStyle = ug; c.fill();
+      return;
+    }
     const h = pit ? T * 1.6 : CLIFF_H * (0.8 + rng() * 0.5);
     const g = c.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, shade(B.wallFace, side ? -0.12 : 0.08));
@@ -427,19 +481,56 @@ function buildArt(room, rng) {
     ug.addColorStop(0, rgba(B.vein, 0)); ug.addColorStop(1, rgba(B.vein, 0.12));
     c.fillStyle = ug; c.fillRect(u, h * 0.2, T, h * 0.5);
   };
+  // Cut corners leave a staircase along the near (south-west) rim. Half of each notch is filled with floor and
+  // one cliff face hangs from the diagonal, so that edge runs straight. The notch tile itself stays void.
+  const notch = new Uint8Array(W * H);
+  for (let r = 0; r < H; r++) for (let cc = 0; cc < W; cc++)
+    if (at(cc, r) === VOID && ext(cc, r) && isGround(at(cc, r - 1)) && isGround(at(cc + 1, r)) && !isGround(at(cc - 1, r)) && !isGround(at(cc, r + 1))) notch[cc + r * W] = 1;
+  const isNotch = (cc, r) => cc >= 0 && r >= 0 && cc < W && r < H && notch[cc + r * W] === 1;
+  room.notch = notch;
   for (const [cc, r] of ground) {
-    if (at(cc, r + 1) === VOID) { onFaceS((r + 1) * T); cliff(cc * T, !ext(cc, r + 1), false); }
-    if (at(cc - 1, r) === VOID) { onFaceW(cc * T); cliff(r * T, !ext(cc - 1, r), true); }
+    if (at(cc, r + 1) === VOID && !isNotch(cc, r + 1)) { onFaceS((r + 1) * T); cliff(cc * T, !ext(cc, r + 1), false); }
+    if (at(cc - 1, r) === VOID && !isNotch(cc - 1, r)) { onFaceW(cc * T); cliff(r * T, !ext(cc - 1, r), true); }
   }
+  for (let r = 0; r < H; r++) for (let cc = 0; cc < W; cc++) {
+    if (!isNotch(cc, r)) continue;
+    // the diagonal runs from the notch's north-west corner to its south-east corner: level on screen
+    const ax = (cc + r) * T * ISO_X, ay = (r - cc) * T * ISO_Y;
+    tf(ISO_X, 0, 0, ISO_Z, ax, ay); cliff(0, false, false); cliff(T, false, false);
+  }
+  const notchTris = (p) => {
+    for (let r = 0; r < H; r++) for (let cc = 0; cc < W; cc++) {
+      if (!isNotch(cc, r)) continue;
+      p.moveTo(cc * T - 0.5, r * T - 0.5); p.lineTo((cc + 1) * T + 0.5, r * T - 0.5); p.lineTo((cc + 1) * T + 0.5, (r + 1) * T + 0.5); p.closePath();
+    }
+  };
 
   // --- floor flagstones ---
   onFloor();
-  for (let r = 0; r < H; r++) for (let cc = 0; cc < W; cc++) {
+  const floorPat = envPattern(c, B.id, 'floor'), floorM = ENV[B.id] && ENV[B.id].floor;
+  if (floorPat) {
+    // one seamless Blender-rendered flagstone texture, laid at a random offset so rooms differ
+    c.beginPath();
+    for (const [cc, r] of ground) c.rect(cc * T - 0.5, r * T - 0.5, T + 1, T + 1);
+    notchTris(c);
+    const k = floorM.game / floorM.px;
+    c.save(); c.transform(k, 0, 0, k, -rng() * floorM.game, -rng() * floorM.game); c.fillStyle = floorPat; c.fill(); c.restore();
+  }
+  if (!floorPat) {
+    c.beginPath(); notchTris(c);
+    c.fillStyle = B.grout; c.fill();
+    c.beginPath();
+    for (let r = 0; r < H; r++) for (let cc = 0; cc < W; cc++) {
+      if (!isNotch(cc, r)) continue;
+      c.moveTo(cc * T + 2.5, r * T + 1.2); c.lineTo((cc + 1) * T - 1.2, r * T + 1.2); c.lineTo((cc + 1) * T - 1.2, (r + 1) * T - 2.5); c.closePath();
+    }
+    c.fillStyle = mix(B.floor, B.floor2, 0.5); c.fill();
+  }
+  for (let r = 0; r < H && !floorPat; r++) for (let cc = 0; cc < W; cc++) {
     const v = at(cc, r);
     if (!isGround(v)) continue;
     const x = cc * T, y = r * T;
     c.fillStyle = B.grout; c.fillRect(x - 0.5, y - 0.5, T + 1, T + 1);
-    if (v === HAZARD) continue;
     const split = rng();
     const stones = split < 0.55 ? [[0, 0, T, T]] : split < 0.75 ? [[0, 0, T / 2, T], [T / 2, 0, T / 2, T]] : split < 0.92 ? [[0, 0, T, T / 2], [0, T / 2, T, T / 2]] : [[0, 0, T / 2, T / 2], [T / 2, 0, T / 2, T / 2], [0, T / 2, T, T / 2]];
     for (const [sx, sy, sw, sh] of stones) {
@@ -504,26 +595,9 @@ function buildArt(room, rng) {
   }
   c.restore();
 
-  // --- hazard pools (static base; animated shimmer is drawn live) ---
-  for (let r = 0; r < H; r++) for (let cc = 0; cc < W; cc++) {
-    if (at(cc, r) !== HAZARD) continue;
-    const x = cc * T, y = r * T;
-    room.hazards.push({ x: x + T / 2, y: y + T / 2, ph: rng() * TAU });
-    const g = c.createLinearGradient(x + T, y, x, y + T);
-    g.addColorStop(0, shade(B.hazard, -0.25)); g.addColorStop(1, B.hazard);
-    c.fillStyle = g; c.fillRect(x, y, T, T);
-    for (let k = 0; k < 4; k++) {
-      c.fillStyle = rgba(B.hazardHot, 0.25 + rng() * 0.3);
-      c.beginPath(); c.ellipse(x + 6 + rng() * (T - 12), y + 6 + rng() * (T - 12), 4 + rng() * 9, 3 + rng() * 5, rng() * TAU, 0, TAU); c.fill();
-    }
-    // dark crust on the borders that touch stone: the far (north and east) banks show their inner wall
-    const crust = shade(B.grout, -0.2), e = 6;
-    c.fillStyle = crust;
-    if (at(cc, r - 1) !== HAZARD) { c.fillRect(x, y, T, e + 4); c.fillStyle = rgba('#000000', 0.5); c.fillRect(x, y + e + 4, T, 3); c.fillStyle = crust; }
-    if (at(cc + 1, r) !== HAZARD) { c.fillRect(x + T - e - 4, y, e + 4, T); c.fillStyle = rgba('#000000', 0.5); c.fillRect(x + T - e - 7, y, 3, T); c.fillStyle = crust; }
-    if (at(cc, r + 1) !== HAZARD) c.fillRect(x, y + T - e * 0.5, T, e * 0.5);
-    if (at(cc - 1, r) !== HAZARD) c.fillRect(x, y, e * 0.5, T);
-  }
+  // --- hazard pools: soft organic shapes over the hazard tiles (static base; the shimmer is drawn live) ---
+  for (let r = 0; r < H; r++) for (let cc = 0; cc < W; cc++) if (at(cc, r) === HAZARD) room.hazards.push({ x: (cc + 0.5) * T, y: (r + 0.5) * T, ph: rng() * TAU });
+  if (room.hazards.length) drawPools(c, room, rng);
   for (let i = 0; i < room.hazards.length; i += 2) room.lights.push({ x: room.hazards[i].x, y: room.hazards[i].y, r: 130, color: B.hazard, i: 0.55, flicker: 0.1, ph: i });
 
   // --- rim trim where the floor meets the abyss ---
@@ -535,10 +609,16 @@ function buildArt(room, rng) {
       c.strokeStyle = hi ? shade(B.trim, 0.12) : shade(B.trim, -0.35); c.lineWidth = 4;
       c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
     };
-    if (at(cc, r + 1) === VOID) edge(x, y + T - 2, x + T, y + T - 2, true);
-    if (at(cc - 1, r) === VOID) edge(x + 2, y, x + 2, y + T, true);
+    if (at(cc, r + 1) === VOID && !isNotch(cc, r + 1)) edge(x, y + T - 2, x + T, y + T - 2, true);
+    if (at(cc - 1, r) === VOID && !isNotch(cc - 1, r)) edge(x + 2, y, x + 2, y + T, true);
     if (at(cc + 1, r) === VOID && !ext(cc + 1, r)) edge(x + T - 2, y, x + T - 2, y + T, false);
     if (at(cc, r - 1) === VOID && !ext(cc, r - 1)) edge(x, y + 2, x + T, y + 2, false);
+  }
+
+  for (let r = 0; r < H; r++) for (let cc = 0; cc < W; cc++) {
+    if (!isNotch(cc, r)) continue;
+    c.strokeStyle = shade(B.trim, 0.12); c.lineWidth = 4;
+    c.beginPath(); c.moveTo(cc * T + 1.4, r * T - 1.4); c.lineTo((cc + 1) * T + 1.4, (r + 1) * T - 1.4); c.stroke();
   }
 
   // --- the far walls: along every northern and eastern edge of the platform ---
@@ -599,13 +679,33 @@ function buildArt(room, rng) {
     }
   }
 
+  // --- engaged columns along the full-height walls, every third joint (Blender sprite; mirrored for east walls) ---
+  const colId = 'column_' + B.id;
+  if (spriteReady(colId)) {
+    tf(1, 0, 0, 1, 0, 0);
+    const doorNear = (cc) => room.doors.some((d) => d.c >= cc - 2 && d.c <= cc + 1);
+    for (const [cc, r, east] of segs) {
+      if (!east) {
+        if (cc % 3 || hN(cc, r) < NORTH_WALL_H || hN(cc - 1, r) < NORTH_WALL_H || doorNear(cc)) continue;
+        const x = cc * T, y = r * T;
+        drawSprite(c, colId, 'a', 2, (x + y) * ISO_X, (y - x) * ISO_Y);
+      } else {
+        if (r % 3 || hE(cc, r) < NORTH_WALL_H || hE(cc, r - 1) < NORTH_WALL_H) continue;
+        const x = (cc + 1) * T, y = r * T;
+        drawSprite(c, colId, 'a', 2, (x + y) * ISO_X, (y - x) * ISO_Y, { sx: -1 });
+      }
+    }
+  }
+
   // --- pillars (sprites are depth-sorted with entities) ---
   onFloor();
+  const pid = 'pillar_' + B.id, pillarSpr = spriteReady(pid) ? pid : null;
   const pillar = makePillarSprite(B, rng);
   for (const [cc, r] of ground) {
     if (at(cc, r) !== WALL) continue;
     const x = cc * T, y = r * T;
     room.pillars.push({
+      spr: pillarSpr, frame: rng() < 0.6 ? 'a' : 'b',
       cx: x + T / 2, cy: y + T / 2, sprite: pillar.cv,
       sx: (x + y) * ISO_X - pillar.ox, sy: (y - x) * ISO_Y - pillar.oy, sw: pillar.w, sh: pillar.h,
     });
@@ -615,9 +715,161 @@ function buildArt(room, rng) {
     c.fillStyle = g; c.fillRect(x - T, y - T, T * 3, T * 3);
   }
 
-  // --- props: braziers + urns ---
+  // --- props: braziers, urns and clutter ---
   placeProps(room, rng);
+  if (room.kind !== 'hub') placeDecor(room, rng);
   room.floorCanvas = cv;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Hazard pools. The hazard tiles are the sources of a soft field (each a smooth bump about a tile across);
+// the pool is where the field passes a threshold, so neighbouring tiles melt into one rounded shape and a
+// lone tile becomes a round puddle. A little value noise makes the banks irregular. inHazard() uses the
+// same field, so the damage matches what is drawn.
+// ---------------------------------------------------------------------------------------------
+const POOL_R2 = (T * 1.05) ** 2;
+export const POOL_TH = 0.3;
+function hash2(seed, i, j) {
+  let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(seed | 0, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1103515245);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+/** Smooth value noise in [0, 1). */
+export function vnoise(seed, x, y) {
+  const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const a = hash2(seed, i, j), b = hash2(seed, i + 1, j), c = hash2(seed, i, j + 1), d = hash2(seed, i + 1, j + 1);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+export function poolField(room, x, y) {
+  const c0 = Math.floor(x / T), r0 = Math.floor(y / T);
+  let f = 0;
+  for (let r = r0 - 1; r <= r0 + 1; r++) for (let cc = c0 - 1; cc <= c0 + 1; cc++) {
+    if (tileCR(room, cc, r) !== HAZARD) continue;
+    const dx = x - (cc + 0.5) * T, dy = y - (r + 0.5) * T, d2 = (dx * dx + dy * dy) / POOL_R2;
+    if (d2 < 1) { const k = 1 - d2; f += k * k * k; }
+  }
+  return f > 0 ? f + (vnoise(room.seed || 1, x / 21, y / 21) - 0.5) * 0.13 : 0;
+}
+/** The field sampled on a grid of step s world px covering every hazard tile. */
+function poolGrid(room, s) {
+  let c0 = 1e9, r0 = 1e9, c1 = -1e9, r1 = -1e9;
+  for (const h of room.hazards) { const cc = Math.floor(h.x / T), r = Math.floor(h.y / T); c0 = Math.min(c0, cc); r0 = Math.min(r0, r); c1 = Math.max(c1, cc); r1 = Math.max(r1, r); }
+  const x0 = (c0 - 1) * T, y0 = (r0 - 1) * T, x1 = (c1 + 2) * T, y1 = (r1 + 2) * T;
+  const nx = Math.ceil((x1 - x0) / s) + 1, ny = Math.ceil((y1 - y0) / s) + 1;
+  const v = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) v[j * nx + i] = poolField(room, x0 + i * s, y0 + j * s);
+  return { nx, ny, x0, y0, x1, y1, s, v };
+}
+/**
+ * Marching squares: adds the region where the field >= th to path p (a context or a Path2D) as one polygon
+ * per grid cell, all wound the same way, so a single fill gives their union without seams. Runs of full
+ * cells along a row become one rectangle.
+ */
+function contourFill(p, g, th, dx = 0, dy = 0) {
+  const { nx, ny, x0, y0, s, v } = g;
+  for (let j = 0; j < ny - 1; j++) {
+    let run = -1;
+    for (let i = 0; i < nx; i++) {
+      const last = i === nx - 1;
+      const a = v[j * nx + i], b = last ? 0 : v[j * nx + i + 1], c = last ? 0 : v[(j + 1) * nx + i + 1], d = v[(j + 1) * nx + i];
+      const ia = a >= th, ib = b >= th, ic = c >= th, id = d >= th;
+      const full = !last && ia && ib && ic && id;
+      if (full) { if (run < 0) run = i; continue; }
+      if (run >= 0) { p.rect(x0 + run * s + dx, y0 + j * s + dy, (i - run) * s, s); run = -1; }
+      if (last || !(ia || ib || ic || id)) continue;
+      const X = x0 + i * s + dx, Y = y0 + j * s + dy;
+      const t = (q, r) => (th - q) / (r - q);
+      const pts = [];
+      if (ia) pts.push(X, Y);
+      if (ia !== ib) pts.push(X + t(a, b) * s, Y);
+      if (ib) pts.push(X + s, Y);
+      if (ib !== ic) pts.push(X + s, Y + t(b, c) * s);
+      if (ic) pts.push(X + s, Y + s);
+      if (ic !== id) pts.push(X + s - t(c, d) * s, Y + s);
+      if (id) pts.push(X, Y + s);
+      if (id !== ia) pts.push(X, Y + s - t(d, a) * s);
+      p.moveTo(pts[0], pts[1]);
+      for (let k = 2; k < pts.length; k += 2) p.lineTo(pts[k], pts[k + 1]);
+      p.closePath();
+    }
+  }
+}
+/** The outline where the field crosses th, as short segments (stroke them with round joins). */
+function contourLines(p, g, th, dx = 0, dy = 0) {
+  const { nx, ny, x0, y0, s, v } = g;
+  const e = [];
+  for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const a = v[j * nx + i], b = v[j * nx + i + 1], c = v[(j + 1) * nx + i + 1], d = v[(j + 1) * nx + i];
+    const ia = a >= th, ib = b >= th, ic = c >= th, id = d >= th;
+    if (ia === ib && ib === ic && ic === id) continue;
+    const X = x0 + i * s + dx, Y = y0 + j * s + dy, t = (q, r) => (th - q) / (r - q);
+    e.length = 0;
+    if (ia !== ib) e.push(X + t(a, b) * s, Y);
+    if (ib !== ic) e.push(X + s, Y + t(b, c) * s);
+    if (ic !== id) e.push(X + s - t(c, d) * s, Y + s);
+    if (id !== ia) e.push(X, Y + s - t(d, a) * s);
+    for (let k = 0; k + 3 < e.length; k += 4) { p.moveTo(e[k], e[k + 1]); p.lineTo(e[k + 2], e[k + 3]); }
+  }
+}
+
+/** Bake the pools into the floor art (c is in floor space: world x, y). */
+function drawPools(c, room, rng) {
+  const B = room.biome, th = POOL_TH;
+  const g = poolGrid(room, 4);
+  const fill = (t, style, dx, dy) => { c.beginPath(); contourFill(c, g, t, dx, dy); c.fillStyle = style; c.fill(); };
+  const kind = B.id === 'choir' ? 'water' : B.id === 'court' ? 'void' : 'lava';
+  // scorched (or wet) stone around the pool, then its raised stone lip
+  fill(th * 0.4, rgba(shade(B.grout, -0.4), 0.3));
+  fill(th * 0.58, rgba(shade(B.grout, -0.3), 0.55));
+  fill(th * 0.76, shade(mix(B.trim, B.grout, 0.55), -0.25));
+  c.beginPath(); contourLines(c, g, th * 0.76, 0.8, -0.8);
+  c.lineCap = c.lineJoin = 'round'; c.strokeStyle = rgba(shade(B.trim, 0.1), 0.35); c.lineWidth = 1.6; c.stroke();
+  // the body: darker towards the far (north-east) bank
+  c.beginPath(); contourFill(c, g, th);
+  const gr = c.createLinearGradient(g.x1, g.y0, g.x0, g.y1);
+  gr.addColorStop(0, shade(B.hazard, kind === 'lava' ? -0.5 : -0.62)); gr.addColorStop(0.55, shade(B.hazard, -0.22)); gr.addColorStop(1, shade(B.hazard, -0.05));
+  c.fillStyle = gr; c.fill();
+  c.save(); c.clip();
+  // deeper parts glow hotter
+  fill(th * 1.55, rgba(B.hazard, 0.55));
+  fill(th * 2.3, rgba(B.hazardHot, 0.3));
+  // surface: cooling crust on lava, ripples on water, curling wisps on the void
+  const area = (g.x1 - g.x0) * (g.y1 - g.y0);
+  const n = Math.round(area / (kind === 'lava' ? 420 : 700));
+  for (let k = 0; k < n; k++) {
+    const x = g.x0 + rng() * (g.x1 - g.x0), y = g.y0 + rng() * (g.y1 - g.y0);
+    const f = poolField(room, x, y);
+    if (f < th * 1.15) continue;
+    if (kind === 'lava') {
+      const rx = 3 + rng() * 8, ry = rx * (0.5 + rng() * 0.4), a = rng() * TAU;
+      c.fillStyle = rgba(shade(B.grout, 0.05), 0.55 + rng() * 0.3);
+      c.beginPath(); c.ellipse(x, y, rx, ry, a, 0, TAU); c.fill();
+      c.strokeStyle = rgba(B.hazardHot, 0.45); c.lineWidth = 0.9; c.stroke();
+    } else if (kind === 'water') {
+      c.strokeStyle = rgba(B.hazardHot, 0.18 + rng() * 0.2); c.lineWidth = 1.1;
+      const r = 4 + rng() * 9, a = rng() * TAU;
+      c.beginPath(); c.ellipse(x, y, r, r * 0.8, 0, a, a + 1.6 + rng() * 2); c.stroke();
+    } else {
+      c.strokeStyle = rgba(B.hazardHot, 0.16 + rng() * 0.22); c.lineWidth = 1.2;
+      const r = 5 + rng() * 10, a = rng() * TAU;
+      c.beginPath();
+      for (let q = 0; q <= 14; q++) { const u = a + q * 0.33, rr2 = r * (1 - q / 18); const px = x + Math.cos(u) * rr2, py = y + Math.sin(u) * rr2; if (q) c.lineTo(px, py); else c.moveTo(px, py); }
+      c.stroke();
+    }
+  }
+  // the far bank's inner wall shades the pool along its north and east edges
+  c.beginPath(); c.rect(g.x0 - 60, g.y0 - 60, g.x1 - g.x0 + 120, g.y1 - g.y0 + 120);
+  contourFill(c, g, th * 0.76, -5, 6);
+  c.fillStyle = 'rgba(0,0,0,0.42)'; c.fill('evenodd');
+  c.restore();
+  // a bright meniscus where the surface meets the stone
+  c.beginPath(); contourLines(c, g, th);
+  c.strokeStyle = rgba(B.hazardHot, kind === 'lava' ? 0.55 : 0.4); c.lineWidth = 1.1; c.stroke();
+  // a coarser outline of the body clips the live shimmer
+  const gc = poolGrid(room, 8);
+  room.poolClip = typeof Path2D === 'function' ? new Path2D() : null;
+  if (room.poolClip) contourFill(room.poolClip, gc, th);
 }
 
 function rr(c, x, y, w, h, r) {
@@ -726,9 +978,19 @@ function drawWallFace(c, room, u, h, a, b, ends, isDoor, nearDoor, rng) {
   const g = c.createLinearGradient(0, -h, 0, 0);
   g.addColorStop(0, shade(B.wallFace, tall ? -0.4 : -0.15)); g.addColorStop(0.5, B.wallFace); g.addColorStop(1, B.wallLow);
   c.fillStyle = g; c.fillRect(u - 0.5, -h, T + 1, h);
+  const wallPat = envPattern(c, B.id, 'wall');
+  if (wallPat) {
+    // Blender masonry, anchored to the floor line and continuous along the wall; darker towards the top
+    const m = ENV[B.id].wall;
+    c.beginPath(); c.rect(u - 0.5, -h, T + 1, h);
+    c.save(); c.transform(m.gw / m.w, 0, 0, m.gh / m.h, 0, -m.gh); c.fillStyle = wallPat; c.fill(); c.restore();
+    const sh = c.createLinearGradient(0, -h, 0, 0);
+    sh.addColorStop(0, `rgba(0,0,0,${tall ? 0.5 : 0.25})`); sh.addColorStop(0.55, 'rgba(0,0,0,0.08)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = sh; c.fill();
+  }
   // bricks
   const bh = 14;
-  for (let k = 0, by = -16; by > -h + 8; by -= bh, k++) {
+  for (let k = 0, by = -16; by > -h + 8 && !wallPat; by -= bh, k++) {
     c.strokeStyle = 'rgba(0,0,0,0.32)'; c.lineWidth = 1.4;
     c.beginPath(); c.moveTo(u, by); c.lineTo(u + T, by); c.stroke();
     const off = (k + a) % 2 ? T / 2 : 0;
@@ -738,7 +1000,7 @@ function drawWallFace(c, room, u, h, a, b, ends, isDoor, nearDoor, rng) {
     if (rng() < 0.25) { c.fillStyle = 'rgba(0,0,0,0.16)'; c.fillRect(u + off + 2, by - bh + 1, T / 2 - 2, bh - 2); }
   }
   // skirting
-  if (h > 30) {
+  if (h > 30 && !wallPat) {
     c.fillStyle = shade(B.wallLow, -0.3); c.fillRect(u - 0.5, -12, T + 1, 12);
     c.fillStyle = shade(B.wallTop, -0.1); c.fillRect(u - 0.5, -14, T + 1, 3);
   }
@@ -822,6 +1084,38 @@ function makePillarSprite(B, rng) {
   return { cv, ox, oy, w, h: hh };
 }
 
+/**
+ * Floor clutter (rubble, bones, candles, fallen stones) that never blocks: along the walls and the rim, away
+ * from the doors, the spawn point, the pools and anything solid. Only when the Blender decor sheet is loaded.
+ */
+const HUB_KEEP = ['keeper', 'reliquary', 'forge', 'ilsa', 'yard', 'chronicle', 'ondine', 'oath', 'shrine'];
+function placeDecor(room, rng) {
+  const id = 'decor_' + room.biome.id;
+  if (!spriteReady(id)) return;
+  const hub = room.kind === 'hub';
+  const want = hub ? 7 : room.kind === 'shop' ? 4 : 5 + ((rng() * 4) | 0);
+  const clear = (x, y, r) => {
+    for (const [dx, dy] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) if (tileAt(room, x + dx, y + dy) !== FLOOR) return false;
+    return true;
+  };
+  let placed = 0;
+  for (let tries = 0; tries < 220 && placed < want; tries++) {
+    const x = room.x0 + 20 + rng() * (room.x1 - room.x0 - 40), y = room.y0 + 20 + rng() * (room.y1 - room.y0 - 40);
+    if (!clear(x, y, 22)) continue;
+    // hug the edges: something within two tiles is not floor
+    const nearEdge = [[T * 1.6, 0], [-T * 1.6, 0], [0, T * 1.6], [0, -T * 1.6]].some(([dx, dy]) => tileAt(room, x + dx, y + dy) !== FLOOR);
+    if (!nearEdge && rng() < 0.85) continue;
+    if (Math.hypot(x - room.spawn.x, y - room.spawn.y) < 110) continue;
+    if (room.doors.some((d) => Math.abs(d.x - x) < 70 && y - d.y < 120)) continue;
+    if (room.props.some((p) => Math.hypot(p.x - x, p.y - y) < (p.kind === 'decor' ? 70 : 44))) continue;
+    if (room.hazards.some((h) => Math.hypot(h.x - x, h.y - y) < 60)) continue;
+    if (hub && HUB_KEEP.some((k) => Math.hypot(room.cx + HUB_SPOTS[k][0] * T - x, room.cy + HUB_SPOTS[k][1] * T - y) < 80)) continue;
+    if (hub && Math.hypot(room.cx - x, room.cy - y) < 110) continue;
+    room.props.push({ kind: 'decor', spr: id, frame: 'd' + ((rng() * 6) | 0), x, y, sortY: y - 6, solid: false, r: 0, flip: rng() < 0.5 });
+    placed++;
+  }
+}
+
 function placeProps(room, rng) {
   const B = room.biome;
   const free = (x, y, rad = 60) => tileAt(room, x, y) === FLOOR && tileAt(room, x - 14, y) === FLOOR && tileAt(room, x + 14, y) === FLOOR && tileAt(room, x, y + 14) === FLOOR &&
@@ -834,6 +1128,7 @@ function placeProps(room, rng) {
   };
   if (room.kind === 'hub') {
     for (const [dx, dy] of HUB_SPOTS.braziers) addBrazier(room.cx + dx * T, room.cy + dy * T);
+    placeDecor(room, rng);
     return;
   }
   // braziers in the corners, mirrored
@@ -855,7 +1150,7 @@ function placeProps(room, rng) {
         for (let j = 0; j < n; j++) {
           const ux = x + (rng() - 0.5) * 46, uy = y + (rng() - 0.5) * 30;
           if (free(ux, uy, 100) && !room.props.some((p) => Math.hypot(p.x - ux, p.y - uy) < 24))
-            room.props.push({ kind: 'urn', x: ux, y: uy, sortY: uy + 4, solid: true, r: 10, breakable: true, v: (rng() * 3) | 0 });
+            room.props.push({ kind: 'urn', x: ux, y: uy, sortY: uy + 4, solid: true, r: 10, breakable: true, v: (rng() * 3) | 0, flip: rng() < 0.5 });
         }
         break;
       }
@@ -948,12 +1243,18 @@ export function drawFloor(c, room) {
 
 export function drawHazards(c, room, time) {
   const B = room.biome;
+  if (!room.hazards.length) return;
   c.globalCompositeOperation = 'lighter';
+  // light thrown onto the banks
+  for (let i = 0; i < room.hazards.length; i += 2) { const h = room.hazards[i]; drawGlow(c, h.x, h.y, 52, B.hazard, 0.2); }
+  // moving hot spots on the surface, kept inside the pool
+  if (room.poolClip) { c.save(); c.clip(room.poolClip); }
   for (const h of room.hazards) {
     const p = 0.5 + 0.5 * Math.sin(time * 1.8 + h.ph);
-    drawGlow(c, h.x + Math.sin(time * 0.9 + h.ph) * 8, h.y + Math.cos(time * 0.7 + h.ph * 1.3) * 6, 30 + p * 10, B.hazardHot, 0.2 + p * 0.22);
-    drawGlow(c, h.x, h.y, 46, B.hazard, 0.28);
+    drawGlow(c, h.x + Math.sin(time * 0.9 + h.ph) * 12, h.y + Math.cos(time * 0.7 + h.ph * 1.3) * 9, 26 + p * 12, B.hazardHot, 0.22 + p * 0.24);
+    drawGlow(c, h.x - Math.cos(time * 0.5 + h.ph * 2) * 10, h.y + Math.sin(time * 0.6 + h.ph) * 8, 20, B.hazard, 0.3);
   }
+  if (room.poolClip) c.restore();
   c.globalCompositeOperation = 'source-over';
 }
 
@@ -965,8 +1266,27 @@ export function addRoomLights(room, time) {
   for (const d of room.doors) if (d.open) light(d.x, d.y + 10, 150, d.color || '#ffd9a0', 0.8);
 }
 
+const FIRE = [0, 0], FLIP_O = { sx: -1 };
 export function drawProp(c, p, room, time) {
   const B = room.biome;
+  if (p.kind === 'decor') { drawSprite(c, p.spr, p.frame, 2, p.x, p.y, p.flip ? FLIP_O : undefined); return; }
+  if (p.kind === 'brazier' && spriteReady('brazier_' + B.id)) {
+    const id = 'brazier_' + B.id;
+    c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.ellipse(p.x, p.y + 3, 15, 6.5, 0, 0, TAU); c.fill();
+    drawSprite(c, id, 'a', 2, p.x, p.y);
+    const a = spriteAnchor(id, 'fire', 'a', 2, FIRE) || [0, -24];
+    const fx = p.x + a[0], fy = p.y + a[1];
+    c.globalCompositeOperation = 'lighter';
+    drawGlow(c, fx, fy - 11, 34, B.fireLight, 0.5);
+    c.globalCompositeOperation = 'source-over';
+    drawFlame(c, fx, fy + 1, 20, 30 + Math.sin(time * 7 + p.ph) * 3, time, B.fire, p.ph);
+    return;
+  }
+  if (p.kind === 'urn' && spriteReady('urn_' + B.id)) {
+    c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(p.x, p.y + 2, 11, 4.8, 0, 0, TAU); c.fill();
+    drawSprite(c, 'urn_' + B.id, 'v' + p.v, 2, p.x, p.y, p.flip ? FLIP_O : undefined);
+    return;
+  }
   if (p.kind === 'brazier') {
     c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.ellipse(p.x, p.y + 4, 14, 6, 0, 0, TAU); c.fill();
     // stand

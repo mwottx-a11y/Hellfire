@@ -7,7 +7,7 @@ import {
   beginLights, updateTempLights, renderLighting, renderPost, light, particle, P_GLOW, resetTransform, worldToScreen,
   isoX, isoY, isoAngle, up, PROJ_LIFT, ISO_Z, shadow,
 } from './gfx.js';
-import { NORTH_WALL_H, drawAbyss, drawFloor, drawHazards, addRoomLights, drawProp, drawDoor, drawDoorGlow } from './world.js';
+import { NORTH_WALL_H, drawAbyss, drawFloor, drawHazards, addRoomLights, drawProp, drawDoor, drawDoorGlow, loadEnv } from './world.js';
 import { loadMeta } from './meta.js';
 import { initInput, pollInput, input } from './input.js';
 import { updatePlayer, drawPlayer, recalcStats } from './player.js';
@@ -36,7 +36,7 @@ const perf = { ms: 0, fps: 60 };
 // ------------------------------------------------------------------------------------------------ boot
 function boot() {
   loadMeta();
-  const spritesReady = spritesMod.loadSprites();
+  const spritesReady = Promise.all([spritesMod.loadSprites(), loadEnv()]);
   initGfx(document.getElementById('game'));
   initInput();          // must register its key listener before the UI's (Escape ordering)
   ui.init();
@@ -230,7 +230,10 @@ function render(fade) {
   for (let i = 0; i < live.length; i++) {
     const it = live[i], o = it.o;
     switch (it.kind) {
-      case 0: applyCamera(c); c.drawImage(o.sprite, o.sx, o.sy, o.sw, o.sh); break;
+      case 0:
+        if (o.spr && spritesMod.spriteReady(o.spr)) { applyBillboard(c, o.cx, o.cy); spritesMod.drawSprite(c, o.spr, o.frame, 2, o.cx, o.cy); }
+        else { applyCamera(c); c.drawImage(o.sprite, o.sx, o.sy, o.sw, o.sh); }
+        break;
       case 1: applyBillboard(c, o.x, o.y, o.h || 0); drawProp(c, o, room, t); break;
       case 2: applyBillboard(c, o.x, o.y); o.draw(c, o, t); break;
       case 3: applyBillboard(c, o.x, o.y); drawEnemy(c, o); break;
