@@ -87,6 +87,15 @@ on a wall plane (`applyFaceS`: doors), and plain screen space. Effects take worl
 point `h` pixels above one. Each room is baked once into a single canvas. Walls stand only on the two far sides, and
 step down to a kerb wherever floor lies behind them, so a wall never hides somewhere you can stand.
 
+## Whimsy and gore
+
+The tone is cartoon: cute, chunky and splattery. Every foe bleeds its own colour (cinderlings red, slag hounds magma,
+drowned things ectoplasm, the training dummy straw) and comes apart into bouncing, outlined bits: meat, bones, googly
+eyes, teeth, horns, armour plates. Droplets and settled bits are painted once into the room's floor art, so a chamber
+keeps its mess for free. Overkills pop with a comic word, streaks of kills earn callouts, Wick bleeds wax and tracks
+footprints out of fresh pools, and characters squash and stretch on a spring when hit, winding up, dashing or spawning.
+Glowing toadstools grow against the walls of every room. The pause menu's Gore setting turns it down (mild) or off.
+
 ## Code map
 
 | File | What it holds |
@@ -102,6 +111,7 @@ step down to a kerb wherever floor lies behind them, so a wall never hides somew
 | `src/oaths.js` | the Oathstone's goals and rewards |
 | `src/enemies.js`, `src/bosses.js` | enemy and boss behaviours (generator-based), sprite presentation, fallback drawings |
 | `src/combat.js` | damage, status effects, projectiles, telegraphs, pickups |
+| `src/gore.js` | blood, gibs, floor splatter, footprints, screen splats, kill callouts |
 | `src/boons.js` | patrons, boons, pacts, runes and the offer logic |
 | `src/run.js` | the run: encounters, rewards, shop, bosses, the hub and its stations |
 | `src/meta.js` | saved progress, permanent upgrades, weapons, mementos |
