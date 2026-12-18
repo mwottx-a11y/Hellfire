@@ -44,10 +44,15 @@ view). Keep `glowing` at 0.5 or less: brighter irises bloom over the pupil and t
 | smug, mischievous | `lid=0.18, tilt=0.32, lower=0.1`, slit pupil | 0.4 | wide `'open'`, `fangs=2, curve=0.75` |
 | scheming | `lid=0.34, tilt=0.5, lower=0.18` | 0.6 | wide grin with `teeth` and fangs |
 | hit (wince) | `closed('>')` on the left eye, `closed('<')` on the right | -0.3 (worried) | `'wavy'` |
+| boss scowl (bosses' idle, walk, attacks and casts) | `lid=0.3-0.36, tilt=0.7-0.8, lower=0.1-0.14` | 0.75-0.9, thicker | wide `'open', fangs=2, teeth=True, curve=0.7-0.85` |
 
 Other features: `Face.closed` also draws `'^'` (happy), `'u'` (peaceful) and `'-'`; `Face.mouth` kinds are `'smile'`,
 `'cat'` (an omega), `'frown'`, `'wavy'`, `'open'` and `'o'`; `Face.blush(..., lines=3)` adds hatched ink lines;
 `Face.shape(polygon, material)` and `Face.stroke(points, width)` paint anything else (`ellipse()` makes a polygon).
+Stone: chiselled rock reads better than smooth balls; `brute.py`'s `_rock()` is a flat-shaded icosphere with jittered
+vertices (jitter inward only where a `Face` is painted on it, so the decals stay on the surface).
+Bosses sit heavier with a slightly deeper lowest toon band (`toon=dict(bands=((0.0, 0.44), ...))` in SPEC) and
+`ground` about 0.3 on their body materials.
 `Face.dizzy(x, z, w, h)` draws a spiral 'seeing stars' eye (hound and gorvak dazed, the dummy's rebound).
 Hollow armour and skulls: paint the eyes with `sclera=<the socket colour>, shade=None, lash=0` and `glowing` about
 0.5-1.2 (knight, priest, wisp, azhkar), or put an inner dark ellipsoid in the helmet and paint them on that (gorvak).

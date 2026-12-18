@@ -4,13 +4,13 @@ a furnace belly, spiked round pauldrons, stubby legs, big fists, a jangling ring
 spiked flail on a short chain in his right hand.
 
 Frames
-  idle      standing guard, flail hanging at his right side, smug grin. Also used for 'recover'.
+  idle      standing guard, flail hanging at his right side, scowling over a fanged grin. Also used for 'recover'.
   walk0-3   heavy stompy walk, flail swaying. Suggested speed: one full cycle per 1.25 s.
   windup    reared up: left fist shaken high, flail cocked back over the right shoulder, head thrown back, shouting.
             Shared by all four attacks (leap, spin, charge, eruptions).
   leap      airborne tuck for the leap slam: knees drawn up, body pitched forward, flail streaming behind. The game
             lifts the sprite by e.z; the feet are already off the ground in this frame.
-  spin      the flail spin: braced wide and leaning back, flail flung straight out in front, eyes shut in glee.
+  spin      the flail spin: braced wide and leaning back, flail flung straight out in front, a wide fanged grin under a scowl.
             The game rotates the sprite's facing through the directions so the whole warden whirls.
   charge    the bull charge: bent low, helm and left pauldron leading, legs at full stride, flail trailing behind.
   dazed     crashed into a wall: knees buckled, slumped to one side, swirly eyes, arms and flail dangling.
@@ -32,7 +32,7 @@ telegraphs, the leap shadow, charge lava trail, the dazed wobble, and the roar's
 import math
 from lib import *
 
-SPEC = dict(id='gorvak', span=128, density=1.7, look='toon', samples=40)
+SPEC = dict(id='gorvak', span=154, density=1.7, look='toon', samples=40, toon=dict(bands=((0.0, 0.44), (0.32, 0.84), (0.9, 1.08), (1.26, 1.3))))
 
 FRAMES = [('idle', dict())]
 FRAMES += [(f'walk{i}', dict(walk=i / 4)) for i in range(4)]
@@ -41,7 +41,7 @@ FRAMES += [
     ('leap', dict(pitch=0.3, squat=0.3, head=-0.25, handL=(-1.75, -1.0, 2.5), handR=(1.65, 0.6, 3.7), ball=(1.2, 1.75, 3.1),
                   feet=((-0.1, -0.45, 0.7), (0.1, 0.35, 0.55)), face='leap')),
     ('spin', dict(pitch=-0.22, squat=0.45, twist=-0.3, head=0.1, handL=(-1.85, 0.15, 1.9), handR=(0.95, -1.35, 2.75), ball=(0.3, -2.15, 2.65), taut=1.0,
-                  feet=((-0.3, -0.15, 0), (0.3, 0.25, 0)), face='glee')),
+                  feet=((-0.3, -0.15, 0), (0.3, 0.25, 0)), face='grin')),
     ('charge', dict(pitch=0.55, squat=0.35, twist=0.3, head=-0.45, handL=(-1.35, -1.05, 2.0), handR=(1.7, 0.65, 2.3), ball=(1.15, 1.85, 1.8), taut=1.0,
                     feet=((0.0, -0.45, 0), (0.0, 0.65, 0.25)), face='charge')),
     ('dazed', dict(pitch=0.28, roll=0.18, squat=0.65, head=0.45, hroll=0.35, handL=(-1.95, -0.45, 1.2), handR=(1.65, -0.7, 1.9), ball=(1.75, -0.75, 0.75),
@@ -54,8 +54,8 @@ STATES = {'idle': 'idle', 'windup': 'windup', 'leap': 'leap', 'recover': 'idle',
 WALK = ['walk0', 'walk1', 'walk2', 'walk3']
 
 IRON = '#7a7ca8'; IRON_D = '#4a4a78'; STEEL = '#e0dcf4'; LEG = '#3e3a64'; LEATHER = '#9a5a3a'; GOLD = '#ffd060'; MAGMA = '#ff7a1a'; HOT = '#ffd24a'
-INSIDE = '#200a0c'
-S = 1.95
+INSIDE = '#200a0c'; MAW = '#b8381a'
+S = 2.34
 HIP = 0.85
 TORSO_C, TORSO_R = (0, 0, 0.95), (1.4, 1.12, 1.18)
 HEAD_C, HEAD_R = (0, -0.1, 2.95), (1.36, 1.2, 1.24)
@@ -65,8 +65,8 @@ def build(root, p):
     walk = p.get('walk'); hit = p.get('hit', 0.0); mood = p.get('face', 'idle'); hot = p.get('hot', 0.0); taut = p.get('taut', 0.0)
     ph = (walk or 0) * math.tau; amp = 1.0 if walk is not None else 0.0
     sw = math.sin(ph) * amp
-    iron = mat(IRON, 0.4, metal=0.45, tex=0.3, ground=0.1); iron_d = mat(IRON_D, 0.45, metal=0.4, tex=0.3, ground=0.1)
-    steel = mat(STEEL, 0.3, metal=0.5, tex=0.1, ground=0); leg = mat(LEG, 0.55, tex=0.2, ground=0.2)
+    iron = mat(IRON, 0.4, metal=0.45, tex=0.3, ground=0.3); iron_d = mat(IRON_D, 0.45, metal=0.4, tex=0.3, ground=0.3)
+    steel = mat(STEEL, 0.3, metal=0.5, tex=0.1, ground=0); leg = mat(LEG, 0.55, tex=0.2, ground=0.35)
     gold = mat(GOLD, 0.3, metal=0.75, tex=0, ground=0); magma = glow(MAGMA, 2.4 + hot * 1.5, base='#ff6a1a')
     fire = glow(HOT if hot else MAGMA, 3.0 + hot * 2.0)
 
@@ -183,19 +183,21 @@ def build(root, p):
         elif mood == 'dazed':
             hf.ink = glow(MAGMA, 2.5); hf.dizzy(x, 0.12, 0.25, 0.27, turns=2.0 + 0.3 * side, sclera=INSIDE); hf.ink = flat('#2a1430', 0.7, spec=0.05)
         else:
-            lid, tilt, look = dict(idle=(0.2, 0.55, (0, 0)), shout=(0.0, 0.45, (0, 0.3)), leap=(0.0, 0.3, (0, -0.3)), charge=(0.35, 0.75, (0, 0)), roar=(0.0, 0.2, (0, 0.4)))[mood]
-            hf.eye(x, 0.12, 0.28, 0.3, lid=lid, tilt=tilt, look=look, **eye)
-        hf.brow(x, 0.55, 0.22, {'dazed': -0.2, 'hit': -0.3, 'glee': -0.1, 'roar': 0.6}.get(mood, 0.5), 0.12, None, arch=0.0)
+            # the scowl: heavy slanted lids, a squint from below, V brows (roar keeps its wide-eyed fury)
+            lid, tilt, lower, look = dict(idle=(0.36, 0.8, 0.12, (0, 0)), grin=(0.32, 0.75, 0.18, (0, 0)), shout=(0.2, 0.75, 0.0, (0, 0.3)),
+                                          leap=(0.28, 0.7, 0.1, (0, -0.3)), charge=(0.4, 0.85, 0.1, (0, 0)), roar=(0.0, 0.2, 0.0, (0, 0.4)))[mood]
+            hf.eye(x, 0.12, 0.28, 0.3, lid=lid, tilt=tilt, lower=lower, look=look, **eye)
+        hf.brow(x, 0.53, 0.26, {'dazed': -0.2, 'hit': -0.3, 'glee': -0.1, 'roar': 0.6}.get(mood, 0.8), 0.16, None, arch=0.0)
     hf.ink = flat('#2a1430', 0.7, spec=0.05)
     mfire = glow(MAGMA, 2.6 + hot)
-    if mood in ('idle', 'leap', 'glee'):
-        hf.mouth(0, -0.36, 0.42, 0.2, 'open', teeth=True, tongue=False, curve=0.5, inside=INSIDE)
-        hf.shape(ellipse(0, -0.5, 0.26, 0.06), mfire, 'mouth_fire')
+    if mood in ('idle', 'leap', 'grin'):                                  # a wide, toothy, fanged grin
+        hf.mouth(0, -0.3, 0.52 if mood == 'grin' else 0.48, 0.3, 'open', fangs=2, teeth=True, tongue=False, curve=0.7, inside=MAW)
+        hf.shape(ellipse(0, -0.52, 0.28, 0.07), mfire, 'mouth_fire')
     elif mood in ('shout', 'roar'):
-        hf.mouth(0, -0.3, 0.36 + hot * 0.06, 0.34 + hot * 0.06, 'open', fangs=2, tongue=False, curve=0.1, inside=INSIDE)
+        hf.mouth(0, -0.3, 0.38 + hot * 0.06, 0.36 + hot * 0.06, 'open', fangs=2, teeth=True, tongue=False, curve=0.1, inside=MAW)
         hf.shape(ellipse(0, -0.48, 0.22, 0.12), mfire, 'mouth_fire')
     elif mood == 'charge':
-        hf.mouth(0, -0.34, 0.42, 0.16, 'open', teeth=True, tongue=False, curve=-0.25, inside=INSIDE)
+        hf.mouth(0, -0.32, 0.46, 0.2, 'open', fangs=2, teeth=True, tongue=False, curve=-0.25, inside=MAW)
     elif mood == 'dazed':
         hf.mouth(0, -0.38, 0.2, 0.18, 'o', inside=INSIDE)
     else:

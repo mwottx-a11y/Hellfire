@@ -4,7 +4,7 @@ armoured cowl under a spiked gold crown; an ermine collar, a big violet cape, ro
 heart-gem in his breastplate and an oversized rune-lit greatsword.
 
 Frames
-  idle          standing tall and smug, sword held upright at his right side.
+  idle          standing tall, scowling over a sharp-toothed grin, sword held upright at his right side.
   walk0..walk3  strutting stride, cape swaying, sword carried on the shoulder. Suggested speed: about 7 frames per second.
   windup        sword wound back high over the right shoulder in both hands, torso coiled, snarling: every sword
                 attack (dash-slash, sword wave volley) starts here.
@@ -32,7 +32,7 @@ import math
 from lib import *
 from mathutils import Matrix
 
-SPEC = dict(id='azhkar', span=130, density=1.7, look='toon', samples=40)
+SPEC = dict(id='azhkar', span=156, density=1.7, look='toon', samples=40, toon=dict(bands=((0.0, 0.44), (0.32, 0.84), (0.9, 1.08), (1.26, 1.3))))
 
 FRAMES = [('idle', dict())]
 FRAMES += [(f'walk{i}', dict(walk=i / 4)) for i in range(4)]
@@ -42,7 +42,7 @@ WALK = ['walk0', 'walk1', 'walk2', 'walk3']
 
 ARMOUR = '#6c5aaa'; ARMOUR_L = '#a08ee0'; ARMOUR_D = '#3e3470'; CAPE = '#8a2ad0'; CAPE_D = '#5a1c96'; GOLD = '#ffd060'
 ASH = '#f4ecf6'; VIOLET = '#b848f0'; BLADE = '#dcd4f4'; LEATHER = '#5a3a4a'; SOCKET = '#1c0a26'; FUR = '#fffaf4'
-S = 1.9
+S = 2.28
 HIP = 0.95
 HEAD_R = (1.12, 1.0, 1.06)
 
@@ -125,14 +125,14 @@ def _pose(p):
 
 def build(root, p):
     P = _pose(p); hit = P['hit']; mood = P['mood']
-    M = dict(armour=mat(ARMOUR, 0.4, metal=0.35, tex=0.2, ground=0.1), armour_l=mat(ARMOUR_L, 0.35, metal=0.35, tex=0.1, ground=0),
-             armour_d=mat(ARMOUR_D, 0.45, metal=0.3, tex=0.2, ground=0.1), cape=mat(CAPE, 0.6, sheen=0.5, tex=0.1, ground=0.1),
-             cape_d=mat(CAPE_D, 0.65, sheen=0.4, tex=0.1, ground=0.1), gold=mat(GOLD, 0.3, metal=0.75, tex=0, ground=0),
+    M = dict(armour=mat(ARMOUR, 0.4, metal=0.35, tex=0.2, ground=0.3), armour_l=mat(ARMOUR_L, 0.35, metal=0.35, tex=0.1, ground=0),
+             armour_d=mat(ARMOUR_D, 0.45, metal=0.3, tex=0.2, ground=0.3), cape=mat(CAPE, 0.6, sheen=0.5, tex=0.1, ground=0.3),
+             cape_d=mat(CAPE_D, 0.65, sheen=0.4, tex=0.1, ground=0.3), gold=mat(GOLD, 0.3, metal=0.75, tex=0, ground=0),
              ash=mat(ASH, 0.5, spec=0.3, tex=0, ground=0), leather=mat(LEATHER, 0.6, tex=0.1, ground=0),
              blade=mat(BLADE, 0.3, metal=0.5, tex=0, ground=0), gem=glow(VIOLET, 2.6, base='#9040d0'), rune=glow(VIOLET, 2.4, base='#a050e0'))
     A, AL, AD, gold = M['armour'], M['armour_l'], M['armour_d'], M['gold']
 
-    g = node('g', root, (0, 0, P['lift']), (0, 0, 0), (S * (1 + 0.06 * hit), S * (1 + 0.06 * hit), S * (1 - 0.09 * hit)))
+    g = node('g', root, (0, 0, P['lift'] * 1.2), (0, 0, 0), (S * (1 + 0.06 * hit), S * (1 + 0.06 * hit), S * (1 - 0.09 * hit)))
     hip = _v((0, P['by'], HIP + P['bz']))
     Rb = Euler((P['lean'], 0, P['twist'])).to_matrix()
     W = lambda v: hip + Rb @ _v(v)
@@ -201,23 +201,22 @@ def build(root, p):
             f.closed(side * 0.4, 0.02, 0.19, 0.19, '>' if side < 0 else '<', width=0.085)
         f.ink = flat('#2a1430', 0.7, spec=0.05)
     else:
-        lid, tilt, look = dict(idle=(0.28, 0.5, (0, 0)), snarl=(0.15, 0.7, (0, 0.2)), grit=(0.3, 0.8, (0.3, -0.3)), channel=(0.0, 0.2, (0, 0.3)),
-                               tired=(0.45, -0.3, (0, -0.5)), roar=(0.0, 0.5, (0, 0.5)))[mood]
+        # the scowl: heavy slanted lids, a squint from below (recover stays spent, roar wide with fury)
+        lid, tilt, lower, look = dict(idle=(0.36, 0.72, 0.14, (0, 0)), snarl=(0.26, 0.8, 0.1, (0, 0.2)), grit=(0.34, 0.85, 0.12, (0.3, -0.3)),
+                                      channel=(0.26, 0.7, 0.12, (0, 0.3)), tired=(0.45, -0.3, 0.0, (0, -0.5)), roar=(0.0, 0.5, 0.0, (0, 0.5)))[mood]
         for side in (-1, 1):
             f.eye(side * 0.4, 0.02, 0.26, 0.25, iris=VIOLET, iris2='#f0c8ff', glowing=0.9, pupil='#fff0ff', sclera=SOCKET, shade=None,
-                  lid=lid, tilt=tilt, look=look, iris_size=0.8, pupil_size=0.3, lash=0.0, shine=3.0)
+                  lid=lid, tilt=tilt, lower=lower, look=look, iris_size=0.8, pupil_size=0.3, lash=0.0, shine=3.0)
     for side in (-1, 1):
-        ang = dict(idle=0.6, snarl=0.8, grit=0.85, channel=0.4, tired=-0.25, roar=0.7, hit=-0.3)[mood]
-        f.brow(side * 0.4, 0.42, 0.2, ang, 0.085, '#3a2050', arch=0.0)
+        ang = dict(idle=0.85, snarl=0.9, grit=0.9, channel=0.8, tired=-0.25, roar=0.7, hit=-0.3)[mood]
+        f.brow(side * 0.4, 0.4, 0.22, ang, 0.1 if mood not in ('tired', 'hit') else 0.085, '#3a2050', arch=0.0)
     f.stroke([(0.62, -0.2), (0.7, -0.35), (0.64, -0.45), (0.72, -0.6)], 0.035, flat('#9a88b0', 0.6), 'crack', taper=(1, 1, 0.8, 0.3))
-    if mood == 'idle':
-        f.mouth(0.05, -0.42, 0.24, 0.1, 'open', fangs=1, curve=0.9, inside='#3a1040')
+    if mood in ('idle', 'channel'):                                       # a wide, sharp-toothed tyrant's grin
+        f.mouth(0.04, -0.4, 0.32, 0.16, 'open', fangs=2, teeth=True, tongue=False, curve=0.85, inside='#3a1040')
     elif mood in ('snarl', 'roar'):
-        f.mouth(0, -0.38, 0.28, 0.26 if mood == 'roar' else 0.18, 'open', fangs=2, curve=0.2, inside='#3a1040')
+        f.mouth(0, -0.38, 0.3, 0.26 if mood == 'roar' else 0.2, 'open', fangs=2, teeth=True, tongue=False, curve=0.2, inside='#3a1040')
     elif mood == 'grit':
         f.mouth(0, -0.4, 0.3, 0.14, 'open', teeth=True, tongue=False, curve=-0.2, inside='#3a1040')
-    elif mood == 'channel':
-        f.mouth(0, -0.42, 0.18, 0.08, 'smile', width=0.055)
     elif mood == 'tired':
         f.mouth(0, -0.42, 0.12, 0.15, 'o', inside='#3a1040')
     else:

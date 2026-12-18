@@ -6,10 +6,12 @@ down her back and a great spiked halo standing behind her head.
 The model floats (hem well above the floor); the game adds the bob.
 
 Frames
-  idle      hovering: lower arms open with palms up, upper arms raised in a blessing, humming.
-  windup    drawing breath: lower hands cup a kindling light at her chest, upper arms rise overhead, eyes shut,
+  idle      hovering: lower arms open with palms up, upper arms raised in a blessing, scowling over a sharp-toothed
+            smirk.
+  windup    drawing breath: lower hands cup a kindling light at her chest, upper arms rise overhead, eyes narrowed,
             head tilted back, halo spikes lengthening. Reads as "about to cast".
-  cast0     the song, beat A: upper arms flung wide and high, lower arms thrust forward, all four palms alight, singing.
+  cast0     the song, beat A: upper arms flung wide and high, lower arms thrust forward, all four palms alight, singing
+            a fanged howl under a scowl.
   cast1     the song, beat B: upper arms thrown forward over her head, lower arms swept wide. Alternate cast0/cast1
             at about 4 frames per second for the whole 'cast' state.
   recover   spent: head bowed, droopy-eyed, all four arms hanging, halo dimmed with its spikes drawn in.
@@ -29,7 +31,7 @@ rings / smoke, beams and bullets.
 import math
 from lib import *
 
-SPEC = dict(id='seraphine', span=146, density=1.7, target_z=7.62, look='toon', samples=40)
+SPEC = dict(id='seraphine', span=176, density=1.7, target_z=9.14, look='toon', samples=40, toon=dict(bands=((0.0, 0.44), (0.32, 0.84), (0.9, 1.08), (1.26, 1.3))))
 
 FRAMES = [('idle', dict(pose='idle')), ('windup', dict(pose='windup')), ('cast0', dict(pose='cast0')),
           ('cast1', dict(pose='cast1')), ('recover', dict(pose='recover')), ('roar', dict(pose='roar')), ('hit', dict(pose='hit'))]
@@ -38,7 +40,7 @@ WALK = []
 
 ROBE = '#1f9ab4'; ROBE_D = '#16708e'; HOOD = '#1a6c90'; PALE = '#e4fff8'; GOLD = '#ffd66a'; ECTO = '#62f0e2'
 BROW = '#164050'; INSIDE = '#0c3040'
-S = 2.05
+S = 2.46
 V = Vector
 # per pose: lean, head pitch, halo power, palms lit, face, upper hand, lower hand (for the +X side; mirrored)
 POSES = {
@@ -57,7 +59,7 @@ def build(root, p):
     pose = p['pose']
     lean, pitch, power, lit, mood, up_h, lo_h = POSES[pose]
     hit = 1.0 if pose == 'hit' else 0.0
-    robe = mat(ROBE, 0.5, sheen=0.5, tex=0.15, ground=0); robe_d = mat(ROBE_D, 0.55, sheen=0.4, tex=0.15, ground=0)
+    robe = mat(ROBE, 0.5, sheen=0.5, tex=0.15, ground=0.35); robe_d = mat(ROBE_D, 0.55, sheen=0.4, tex=0.15, ground=0.35)
     hood = mat(HOOD, 0.5, sheen=0.5, tex=0.15, ground=0); pale = mat(PALE, 0.5, spec=0.3, emit=PALE, estr=0.3, tex=0, ground=0)
     gold = mat(GOLD, 0.3, metal=0.75, tex=0, ground=0); ecto = glow(ECTO, 2.4, base='#3ad8cc')
 
@@ -124,24 +126,23 @@ def build(root, p):
         if mood == 'hit':
             f.closed(x, 0.06, 0.2, 0.22, '>' if side < 0 else '<', width=0.08)
             f.brow(x, 0.46, 0.13, -0.3, 0.07, BROW, arch=0.0)
-        elif mood == 'breath':
-            f.closed(x, 0.04, 0.22, 0.2, 'u', width=0.075)
-            f.stroke([(x + side * 0.2, 0.06), (x + side * 0.3, 0.14)], 0.04, res=1)          # lashes on the shut eye
-            f.brow(x, 0.42, 0.13, -0.15, 0.065, BROW, arch=0.15)
         else:
-            lid, tilt, look, brow = dict(hum=(0.25, -0.2, (0, 0), -0.1), sing=(0.05, -0.1, (0, 0.2), -0.2), tired=(0.5, -0.4, (0, -0.5), -0.35),
-                                         roar=(0.1, 0.65, (0, 0), 0.7))[mood]
-            f.eye(x, 0.04, 0.26, 0.31, lid=lid, tilt=tilt, look=look, **iris)
-            f.brow(x, 0.46 - lid * 0.2, 0.13, brow, 0.065, BROW, arch=0.15)
-    f.blush(-0.6, -0.3, 0.15, 0.08, color='#ff9ab8'); f.blush(0.6, -0.3, 0.15, 0.08, color='#ff9ab8')
+            # the scowl: heavy slanted lids, a squint from below, V brows (recover stays droopy, roar wide with fury)
+            lid, tilt, lower, look = dict(hum=(0.36, 0.7, 0.12, (0, 0)), breath=(0.3, 0.65, 0.1, (0, 0.25)), sing=(0.26, 0.7, 0.1, (0, 0.15)),
+                                                tired=(0.5, -0.4, 0.0, (0, -0.5)), roar=(0.1, 0.65, 0.0, (0, 0)))[mood]
+            f.eye(x, 0.04, 0.26, 0.31, lid=lid, tilt=tilt, lower=lower, look=look, **iris)
+            if mood == 'tired':
+                f.brow(x, 0.46 - lid * 0.2, 0.13, -0.35, 0.065, BROW, arch=0.15)
+            else:
+                f.brow(x, 0.4, 0.16, 0.75 if mood != 'roar' else 0.7, 0.085, BROW, arch=0.0)
+    if mood in ('hit', 'tired'):
+        f.blush(-0.6, -0.3, 0.15, 0.08, color='#ff9ab8'); f.blush(0.6, -0.3, 0.15, 0.08, color='#ff9ab8')
     f.shape(ellipse(0.5, -0.5, 0.025, 0.025, n=10), flat('#3a1a3a', 0.6), 'beauty_mark')
-    if mood == 'hum':
-        f.mouth(0, -0.36, 0.12, 0.08, 'cat', width=0.045)
-    elif mood == 'breath':
-        f.mouth(0, -0.36, 0.07, 0.1, 'o', tongue=False, inside=INSIDE)
-    elif mood == 'sing':
-        f.mouth(0, -0.32, 0.15, 0.28, 'o', tongue=False, inside=INSIDE)
-        f.shape(ellipse(0, -0.48, 0.09, 0.07), glow(ECTO, 3.0), 'note')
+    if mood in ('hum', 'breath'):                                         # a thin, sharp-toothed smirk
+        f.mouth(0.03, -0.36, 0.3, 0.17, 'open', fangs=2, teeth=True, tongue=False, curve=0.8, inside=INSIDE)
+    elif mood == 'sing':                                                  # the song as a fanged howl
+        f.mouth(0, -0.28, 0.27, 0.4, 'open', fangs=2, teeth=True, tongue=False, curve=0.15, inside=INSIDE)
+        f.shape(ellipse(0, -0.5, 0.1, 0.08), glow(ECTO, 3.0), 'note')
     elif mood == 'tired':
         f.mouth(0, -0.4, 0.12, 0.08, 'wavy', width=0.045)
     elif mood == 'roar':
