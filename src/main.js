@@ -21,7 +21,7 @@ import { drawPromptRing, drawAlert } from './props.js';
 import { ui } from './ui.js';
 import { initLayout } from './layout.js';
 import { audio } from './audio.js';
-import { updateGore, flushGore, drawGoreDrops, drawGib, goreLights, drawScreenGore, gibs } from './gore.js';
+import { updateGore, flushGore, drawGoreDrops, drawGhosts, drawGib, goreLights, drawScreenGore, gibs } from './gore.js';
 import * as boonsMod from './boons.js';
 import * as combatMod from './combat.js';
 import * as enemiesMod from './enemies.js';
@@ -268,6 +268,7 @@ function render(fade) {
   for (const e of G.enemies) if (!e.dead) { applyBillboard(c, e.x, e.y); drawEnemyBar(c, e); }
   applyCamera(c);
   drawLabels(c);
+  drawGhosts(c);
   drawTexts(c);
   resetTransform(c);
   const lowHp = G.run && !p.dead ? clamp(1 - (p.hp / p.stats.maxHp) / 0.3, 0, 1) : 0;

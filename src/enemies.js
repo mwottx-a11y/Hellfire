@@ -546,8 +546,14 @@ export function drawEnemy(c, e) {
   }
   if (e.leech) { c.globalCompositeOperation = 'lighter'; drawGlow(c, e.x, e.y - e.r, 10 + 3 * Math.sin(t * 10), '#ff3355', 0.8); c.globalCompositeOperation = 'source-over'; }
   if (e.stun > 0 && !frozen) {
-    c.fillStyle = '#ffe14a';
-    for (let i = 0; i < 3; i++) { const a = t * 7 + (i / 3) * TAU; c.beginPath(); c.arc(e.x + Math.cos(a) * 10, top + Math.sin(a) * 3.5, 2, 0, TAU); c.fill(); }
+    // cartoon stars circling the head
+    c.fillStyle = '#ffe14a'; c.strokeStyle = '#2a1408'; c.lineWidth = 1; c.lineJoin = 'round';
+    for (let i = 0; i < 3; i++) {
+      const a = t * 6 + (i / 3) * TAU, sx = e.x + Math.cos(a) * 12, sy = top + Math.sin(a) * 4, r = 3.6 + Math.sin(a) * 0.8, rot = t * 5 + i;
+      c.beginPath();
+      for (let k = 0; k < 10; k++) { const rr = k % 2 ? r * 0.45 : r, q = rot + (k / 10) * TAU; c.lineTo(sx + Math.cos(q) * rr, sy + Math.sin(q) * rr); }
+      c.closePath(); c.fill(); c.stroke();
+    }
   }
 }
 

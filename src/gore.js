@@ -193,13 +193,13 @@ function gibImage(kind, b, tint) {
 
 // --------------------------------------------------------------------------------------- live pieces
 const GRAV = 1150;
-const drops = [], gibs = [], stamps = [], hots = [], wets = [], screens = [];
+const drops = [], gibs = [], stamps = [], hots = [], wets = [], screens = [], ghosts = [];
 let dropMax = 260, gibMax = 70, splatSfxT = 0, wordT = 0, streakN = 0, streakT = -9, streakShown = 0, streakText = null;
 const feet = { t: 0, b: null, x: 0, y: 0, side: 1, acc: 0 };
 export { gibs };
 
 export function clearGore() {
-  drops.length = 0; gibs.length = 0; stamps.length = 0; hots.length = 0; wets.length = 0; screens.length = 0;
+  drops.length = 0; gibs.length = 0; stamps.length = 0; hots.length = 0; wets.length = 0; screens.length = 0; ghosts.length = 0;
   feet.t = 0;
 }
 
@@ -265,6 +265,10 @@ const gibTint = (e) => (e.type === 'knight' ? '#8aa4ac' : e.type === 'exec' || e
 
 /** A kill: a pool under the body, a burst of droplets, and the bits. Overkill and big foes burst harder. */
 export function goreKill(e, o = {}) {
+  // a little ghost slips out and floats off, whatever the gore setting
+  if (!e.boss && !e.minion && e.type !== 'dummy' && chance(0.45) && ghosts.length < 10) {
+    ghosts.push({ x: isoX(e.x, e.y), y: isoY(e.x, e.y) - e.r * 1.6, s: clamp(e.r / 14, 0.8, 1.5), t: 0, max: rand(1.2, 1.6), ph: rand(TAU), tint: bloodOf(e).h });
+  }
   const L = level();
   if (L === 'off') return;
   const b = bloodOf(e), [, kinds] = foeOf(e);
@@ -446,6 +450,8 @@ export function updateGore(dt) {
   for (let i = 0; i < hots.length; i++) { const h = hots[i]; h.t -= dt; if (h.t > 0) hots[w++] = h; }
   hots.length = w;
   for (let i = 0; i < screens.length; i++) screens[i].t += dt;
+  w = 0; for (let i = 0; i < ghosts.length; i++) { const g = ghosts[i]; g.t += dt; if (g.t < g.max) ghosts[w++] = g; }
+  ghosts.length = w;
   w = 0; for (let i = 0; i < screens.length; i++) if (screens[i].t < screens[i].max) screens[w++] = screens[i];
   screens.length = w;
   if (L === 'off') return;
@@ -598,6 +604,29 @@ export function drawGoreDrops(c) {
     c.lineWidth = d.s * 1.3;
     c.beginPath(); c.moveTo(sx, sy); c.lineTo(sx - vx * 0.02, sy - vy * 0.02); c.stroke();
   }
+}
+
+/** Ghosts leaving the slain (screen space; call under applyCamera). */
+export function drawGhosts(c) {
+  for (const g of ghosts) {
+    const k = g.t / g.max, a = (k < 0.15 ? k / 0.15 : 1) * (1 - Math.max(0, (k - 0.55) / 0.45)) * 0.85;
+    const x = g.x + Math.sin(g.t * 5 + g.ph) * 5, y = g.y - g.t * 42, s = g.s * (0.7 + Math.min(1, k * 4) * 0.3);
+    c.globalAlpha = a;
+    c.beginPath();
+    c.moveTo(x - 7 * s, y + 6 * s);
+    c.bezierCurveTo(x - 8 * s, y - 13 * s, x + 8 * s, y - 13 * s, x + 7 * s, y + 6 * s);
+    for (let i = 3; i >= 0; i--) c.quadraticCurveTo(x + (i * 3.5 - 3.5) * s, y + (i % 2 ? 9 : 3.5) * s + Math.sin(g.t * 9 + i) * s, x + (i * 3.5 - 7) * s, y + 6 * s);
+    c.closePath();
+    c.fillStyle = '#f4f0ff'; c.fill();
+    c.strokeStyle = g.tint; c.lineWidth = 1.2; c.stroke();
+    c.fillStyle = '#1a1020';
+    c.beginPath(); c.ellipse(x - 2.6 * s, y - 3 * s, 1.2 * s, 1.7 * s, 0, 0, TAU); c.ellipse(x + 2.6 * s, y - 3 * s, 1.2 * s, 1.7 * s, 0, 0, TAU); c.fill();
+    c.beginPath(); c.ellipse(x, y + 1.2 * s, 1.1 * s, 1.4 * s, 0, 0, TAU); c.fill();
+    // and a halo, a little askew
+    c.strokeStyle = '#ffe08a'; c.lineWidth = 1.4;
+    c.beginPath(); c.ellipse(x + 1 * s, y - 13 * s, 5 * s, 1.6 * s, -0.15, 0, TAU); c.stroke();
+  }
+  c.globalAlpha = 1;
 }
 
 /** One gib, from the depth-sorted pass (call under applyBillboard for g.x, g.y). */
