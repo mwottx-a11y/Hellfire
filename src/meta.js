@@ -81,7 +81,7 @@ function fresh() {
     glass: 0, up: {}, weapons: ['blade'], weapon: 'blade',
     runs: 0, wins: 0, bestTime: 0, kills: 0, deepest: 0,
     penance: 0, maxPenance: 0,
-    settings: { music: 0.6, sfx: 0.8, haptics: true, quality: 'auto' },
+    settings: { music: 0.6, sfx: 0.8, haptics: true, quality: 'auto', gore: 'full' },
     seen: {}, talk: 0,
     mementos: ['thimble'], memento: 'thimble', oaths: {},
     stats: { kills: 0, bossKills: {}, bossMeets: {}, boonsBy: {}, flawless: 0, wraths: 0, deaths: 0, weaponsUsed: {}, winsPen: 0 },

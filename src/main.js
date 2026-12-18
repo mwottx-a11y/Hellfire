@@ -21,6 +21,7 @@ import { drawPromptRing, drawAlert } from './props.js';
 import { ui } from './ui.js';
 import { initLayout } from './layout.js';
 import { audio } from './audio.js';
+import { updateGore, flushGore, drawGoreDrops, drawGib, goreLights, drawScreenGore, gibs } from './gore.js';
 import * as boonsMod from './boons.js';
 import * as combatMod from './combat.js';
 import * as enemiesMod from './enemies.js';
@@ -134,6 +135,7 @@ function step(realDt) {
     tickCombatTimers(dt);
     updateRun(dt);
     updateParticles(dt);
+    updateGore(dt);
     updateEffects(dt);
     updateTexts(dt);
     updateTempLights(dt);
@@ -204,6 +206,7 @@ function render(fade) {
   beginLights();
   drawAbyss(c, room, G.real);
   applyCamera(c);
+  flushGore();
   drawFloor(c, room);
   // flat on the floor
   applyGround(c);
@@ -224,6 +227,7 @@ function render(fade) {
   for (const e of G.enemies) if (!e.dead) push(e.x, e.y, 3, e);
   for (const k of G.pickups) push(k.x, k.y, 4, k);
   for (const pr of G.projectiles) push(pr.x, pr.y + 4, 5, pr);
+  for (const g of gibs) push(g.x, g.y, 7, g);
   push(p.x, p.y, 6, p);
   // sort only the live part of the pooled list
   const live = list.slice(0, listN).sort(byDepth);
@@ -240,6 +244,7 @@ function render(fade) {
       case 4: applyBillboard(c, o.x, o.y); drawPickup(c, o); break;
       case 5: applyBillboard(c, o.x, o.y, PROJ_LIFT); drawProjectile(c, o); break;
       case 6: applyBillboard(c, o.x, o.y); drawPlayer(c); break;
+      case 7: applyBillboard(c, o.x, o.y); drawGib(c, o); break;
     }
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   }
@@ -247,6 +252,7 @@ function render(fade) {
   applyCamera(c);
   drawParticles(c);
   c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  drawGoreDrops(c);
 
   // lighting
   addRoomLights(room, t);
@@ -255,6 +261,7 @@ function render(fade) {
   for (const e of G.enemies) if (!e.dead && !(e.spawnT > 0)) light(...up(e.x, e.y, e.r), e.boss ? 240 : e.r * 4.2 + 30, e.boss || e.elite ? e.color : null, e.boss ? 0.9 : 0.55);
   for (const pr of G.projectiles) light(...up(pr.x, pr.y, PROJ_LIFT), 70, pr.color || null, 0.6);
   for (const tg of G.telegraphs) { if (tg.shape === 'line') continue; light(tg.x, tg.y, (tg.r || 60) * 1.5, null, 0.5); }
+  goreLights();
   renderLighting(B.ambient, B.ambientA);
 
   // unlit overlays
@@ -265,6 +272,7 @@ function render(fade) {
   resetTransform(c);
   const lowHp = G.run && !p.dead ? clamp(1 - (p.hp / p.stats.maxHp) / 0.3, 0, 1) : 0;
   renderPost(lowHp, null);
+  drawScreenGore(c);
   drawPointers(c);
   if (fade > 0.001) { c.globalAlpha = Math.min(1, fade * 1.15); c.fillStyle = '#050206'; c.fillRect(0, 0, canvas.width, canvas.height); c.globalAlpha = 1; }
 }

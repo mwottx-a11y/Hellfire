@@ -870,6 +870,8 @@ function drawPools(c, room, rng) {
   const gc = poolGrid(room, 8);
   room.poolClip = typeof Path2D === 'function' ? new Path2D() : null;
   if (room.poolClip) contourFill(room.poolClip, gc, th);
+  // and everything outside it (even-odd), so splatter painted later stays off the surface
+  if (room.poolClip) { room.poolOut = new Path2D(); room.poolOut.rect(-1e4, -1e4, 3e4, 3e4); contourFill(room.poolOut, gc, th); }
 }
 
 function rr(c, x, y, w, h, r) {

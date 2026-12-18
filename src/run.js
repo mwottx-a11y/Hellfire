@@ -13,6 +13,7 @@ import { drawRewardOrb, drawPedestal, drawFountain, drawPyre, drawReliquary, dra
 import { flag, hasNewTalk, talkTo, nextMemory, grantMemory, bossQuote, bossDeathLine, onBossMet, onBossDown, prologue } from './story.js';
 import { anyOathReady } from './oaths.js';
 import { audio } from './audio.js';
+import { clearGore } from './gore.js';
 import { ui } from './ui.js';
 import { resetHeld } from './input.js';
 
@@ -62,7 +63,7 @@ function yardDps() {
 export function enterHub(reason) {
   G.mode = 'hub';
   G.run = null; G.boss = null; G.uiOpen = false; G.paused = false;
-  clearCombat(); clearParticles(); G.interactables.length = 0;
+  clearCombat(); clearParticles(); clearGore(); G.interactables.length = 0;
   resetHeld();
   const room = makeRoom({ biome: 'hub', kind: 'hub', seed: 4242, doors: 1 });
   G.room = room;
@@ -240,7 +241,7 @@ function genExits(spec) {
 
 function loadRoom(spec) {
   const run = G.run;
-  clearCombat(); clearParticles(); G.interactables.length = 0;
+  clearCombat(); clearParticles(); clearGore(); G.interactables.length = 0;
   run.spec = spec;
   run.exits = genExits(spec);
   run.rooms++;

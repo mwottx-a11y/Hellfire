@@ -938,6 +938,9 @@ def('hit', 0.7, (V) => { nz(V, 'lowpass', 2600, 300, 0.09, 1); tone(V, 'square',
 def('hitHeavy', 0.9, (V) => { nz(V, 'lowpass', 2000, 180, 0.17, 1); tone(V, 'sine', 125, 36, 0.28, 1); tone(V, 'square', 150, 45, 0.14, 0.4); nz(V, 'bandpass', 3000, 1200, 0.05, 0.4); }, C1);
 def('crit', 0.7, (V) => { nz(V, 'lowpass', 3000, 300, 0.09, 0.9); tone(V, 'sine', 140, 50, 0.12, 0.7); fm(V, 3300, 1.5, 2, 0.28, 0.5); tone(V, 'sine', 4400, 5600, 0.14, 0.25); nz(V, 'highpass', 7000, 0, 0.12, 0.3); }, { vary: 1, rev: 0.15 });
 def('kill', 0.65, (V) => { nz(V, 'bandpass', 1400, 300, 0.2, 1, { q: 0.9 }); tone(V, 'sawtooth', 540, 85, 0.28, 0.45); tone(V, 'square', 270, 60, 0.22, 0.25, { at: 0.03 }); }, { vary: 1, rev: 0.1 });
+def('squelch', 0.6, (V) => { nz(V, 'bandpass', 700, 160, 0.2, 1, { q: 3 }); tone(V, 'sine', 340, 80, 0.15, 0.8); tone(V, 'triangle', 160, 460, 0.08, 0.35, { at: 0.06 }); }, { vary: 1, rev: 0.08 });
+def('pop', 0.7, (V) => { tone(V, 'sine', 260, 1500, 0.05, 0.8); nz(V, 'lowpass', 2600, 140, 0.26, 1, { at: 0.03 }); tone(V, 'square', 110, 38, 0.2, 0.35, { at: 0.03 }); nz(V, 'bandpass', 500, 140, 0.3, 0.6, { q: 2.5, at: 0.06 }); }, { vary: 1, rev: 0.15 });
+def('splat', 0.4, (V) => { nz(V, 'lowpass', 1400, 180, 0.07, 1); tone(V, 'sine', 230, 70, 0.06, 0.6); }, { vary: 1 });
 def('armorBreak', 0.55, (V) => { nz(V, 'highpass', 3200, 0, 0.2, 0.8); fm(V, 1700, 2.76, 3, 0.3, 0.7); fm(V, 2550, 1.93, 2, 0.2, 0.4, { at: 0.02 }); for (let i = 0; i < 5; i++) tone(V, 'sine', rnd(3000, 6500), 0, 0.06, 0.3, { at: 0.03 + i * 0.03 }); tone(V, 'sine', 160, 60, 0.1, 0.7); }, { vary: 1, rev: 0.15 });
 // — player state —
 def('playerHurt', 0.85, (V) => { tone(V, 'sine', 155, 42, 0.28, 1); nz(V, 'lowpass', 1500, 200, 0.14, 0.8); tone(V, 'square', 233, 220, 0.17, 0.3); tone(V, 'square', 247, 233, 0.17, 0.3); }, { vary: 1, duck: 0.3, prio: 1 });

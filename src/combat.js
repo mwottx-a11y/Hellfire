@@ -8,6 +8,7 @@ import { audio } from './audio.js';
 import { vibrate } from './input.js';
 import { addWrath } from './wrath.js';
 import { memento } from './meta.js';
+import { goreHit, goreKill, gorePlayerHurt } from './gore.js';
 
 export const BURN_DPS = 5;         // per stack
 export const MAX_BURN = 8;
@@ -229,6 +230,7 @@ export function damageEnemy(e, amount, o = {}) {
     }
     hitstop(crit ? 0.055 : o.heavy ? 0.06 : 0.022);
     shake(crit ? 5 : o.heavy ? 6 : 2);
+    goreHit(e, dmg, o, crit);
     if (crit && has('duo_moon') && moonCd <= 0) { moonCd = 1; healPlayer(1); }
   }
   if (e.hp <= 0) { killEnemy(e, o); return dmg; }
@@ -340,6 +342,7 @@ export function killEnemy(e, o = {}) {
   flashLight(e.x, e.y, 150, col, 0.25, 0.8);
   shake(e.elite ? 7 : 3);
   if (e.elite || e.boss) hitstop(0.09);
+  goreKill(e, o);
   // loot
   if (run && !e.noLoot) {
     const c = e.cinders ? randInt(e.cinders[0], e.cinders[1]) : 0;
@@ -386,6 +389,7 @@ export function damagePlayer(amount, o = {}) {
   audio.sfx('playerHurt');
   vibrate(40);
   sparks(...up(p.x, p.y, 16), 10, '#ff4d5e', 300);
+  gorePlayerHurt(p, dmg, o);
   if (o.x !== undefined) {
     const a = Math.atan2(p.y - o.y, p.x - o.x);
     p.kx += Math.cos(a) * 260; p.ky += Math.sin(a) * 260;

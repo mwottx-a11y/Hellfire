@@ -522,6 +522,7 @@ export const ui = {
         <div class="slider"><label>Music</label><input id="s-music" type="range" min="0" max="100" value="${Math.round(m.settings.music * 100)}"></div>
         <div class="slider"><label>Sound</label><input id="s-sfx" type="range" min="0" max="100" value="${Math.round(m.settings.sfx * 100)}"></div>
         <div class="slider"><label>Haptics</label><button class="btn small ghost" id="s-hap">${m.settings.haptics ? 'On' : 'Off'}</button><label style="margin-left:14px">Quality</label><button class="btn small ghost" id="s-q">${m.settings.quality}</button></div>
+        <div class="slider"><label>Gore</label><button class="btn small ghost" id="s-gore">${m.settings.gore || 'full'}</button></div>
         <div class="slider touch-only"><label>Controls</label><button class="btn small ghost" id="s-layout">Move &amp; resize buttons</button></div>
         ${!run ? '<div class="p-foot" style="padding-bottom:0"><button class="btn small danger" id="wipe">Erase all progress</button></div>' : ''}
       </div>
@@ -533,6 +534,7 @@ export const ui = {
     mus.addEventListener('change', saveMeta); sfx.addEventListener('change', () => { saveMeta(); audio.sfx('coin'); });
     on(root.querySelector('#s-hap'), (e) => { m.settings.haptics = !m.settings.haptics; e.currentTarget.textContent = m.settings.haptics ? 'On' : 'Off'; saveMeta(); });
     on(root.querySelector('#s-q'), (e) => { const o = ['auto', 'high', 'low']; m.settings.quality = o[(o.indexOf(m.settings.quality) + 1) % 3]; e.currentTarget.textContent = m.settings.quality; saveMeta(); hooks.onQuality && hooks.onQuality(); });
+    on(root.querySelector('#s-gore'), (e) => { const o = ['full', 'mild', 'off']; m.settings.gore = o[(o.indexOf(m.settings.gore || 'full') + 1) % 3]; e.currentTarget.textContent = m.settings.gore; saveMeta(); });
     on(root.querySelector('#s-layout'), () => {
       close(true);
       G.uiOpen = true; G.paused = true;       // the game stays frozen underneath while the buttons are arranged
