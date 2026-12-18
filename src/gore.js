@@ -192,7 +192,7 @@ function gibImage(kind, b, tint) {
 }
 
 // --------------------------------------------------------------------------------------- live pieces
-const GRAV = 1150;
+const GRAV = 1150, LOOSE_MAX = 36;
 const drops = [], gibs = [], stamps = [], hots = [], wets = [], screens = [], ghosts = [];
 let dropMax = 260, gibMax = 70, splatSfxT = 0, wordT = 0, streakN = 0, streakT = -9, streakShown = 0, streakText = null;
 const feet = { t: 0, b: null, x: 0, y: 0, side: 1, acc: 0 };
@@ -232,7 +232,7 @@ function hot(x, y, r, b, dur) {
 function wet(x, y, r, b) {
   if (b.dry || r < 6) return;
   if (wets.length > 40) wets.shift();
-  wets.push({ x, y, r, b, t: G.time });
+  wets.push({ x, y, r, b, t: G.time, amt: 3, dashT: 0 });
 }
 function splat(x, y, r, b, ang = null, power = 1) {
   stamps.push({ k: 0, x, y, r, b, ang, power, seed: (Math.random() * 1e6) | 0 });
@@ -439,12 +439,20 @@ export function updateGore(dt) {
         g.vz = 0;
         const k = Math.max(0, 1 - 7 * dt);
         g.vx *= k; g.vy *= k; g.vr *= k;
-        if (g.vx * g.vx + g.vy * g.vy < 80) { g.rest += dt; if (g.rest > 0.45) { bake(g); continue; } }
+        if (g.vx * g.vx + g.vy * g.vy < 80) g.rest += dt;
       }
     }
     gibs[w++] = g;
   }
   gibs.length = w;
+  // settled bits stay loose (a dash can kick them) until there are too many; then the oldest join the floor
+  let loose = 0;
+  for (let i = gibs.length - 1; i >= 0; i--) if (gibs[i].rest > 0.45) loose++;
+  if (loose > LOOSE_MAX) {
+    w = 0;
+    for (let i = 0; i < gibs.length; i++) { const g = gibs[i]; if (loose > LOOSE_MAX && g.rest > 0.45) { bake(g); loose--; } else gibs[w++] = g; }
+    gibs.length = w;
+  }
   // fresh fluids light the floor around them
   w = 0;
   for (let i = 0; i < hots.length; i++) { const h = hots[i]; h.t -= dt; if (h.t > 0) hots[w++] = h; }
@@ -463,8 +471,9 @@ export function updateGore(dt) {
     e.goreT = rand(0.18, 0.4) + (e.hp / e.maxHp) * 0.8;
     drop(e.x + rand(-e.r, e.r) * 0.5, e.y + rand(-e.r, e.r) * 0.3, e.r * (e.flying ? 1.6 : 0.9), rand(-20, 20), rand(-20, 20), 0, e.boss ? 2.4 : 1.5, bloodOf(e));
   }
-  // footprints: step in something fresh and Wick tracks it about for a while
   const p = G.player;
+  if (p && p.state === 'dash' && !p.dead) dashThrough(p, room, L);
+  // footprints: step in something fresh and Wick tracks it about for a while
   if (p && !p.dead && !p.flying) {
     for (let i = wets.length - 1; i >= 0; i--) {
       const s = wets[i];
@@ -484,6 +493,40 @@ export function updateGore(dt) {
         if (!inHazard(room, p.x, p.y)) stamps.push({ k: 2, x: p.x - Math.sin(a) * 4.2 * feet.side, y: p.y + Math.cos(a) * 4.2 * feet.side, b: feet.b, ang: a, power: Math.min(1, feet.t / 2) });
       }
     }
+  }
+}
+
+/** A dash ploughs through the mess: loose bits get kicked ahead, fresh pools splash forward and leave a drag smear. */
+function dashThrough(p, room, L) {
+  const a = p.dashDir, ca = Math.cos(a), sa = Math.sin(a);
+  for (const g of gibs) {
+    if (g.fall || g.sink || g.z > 24 || (g.kickT || 0) > G.time) continue;
+    const dx = g.x - p.x, dy = g.y - p.y, d2 = dx * dx + dy * dy;
+    if (d2 > 58 * 58) continue;
+    g.kickT = G.time + 0.3;
+    // ploughed ahead if Wick ran right over it, merely bumped by the rush of air if it lay nearby;
+    // either way mostly along the dash, splayed to whichever side of the path the bit lay on
+    const hit = d2 < 34 * 34, side = Math.sign(dx * -sa + dy * ca) || (Math.random() < 0.5 ? -1 : 1);
+    const ka = a + side * rand(0.15, hit ? 0.7 : 1.1), sp = hit ? rand(260, 440) : rand(70, 140);
+    g.vx = Math.cos(ka) * sp; g.vy = Math.sin(ka) * sp; g.vz = hit ? rand(180, 330) : rand(60, 130); g.vr = rand(-18, 18);
+    g.rest = 0; if (g.wet) { g.bleed = 0.35; g.trail = 0; }
+    if (splatSfxT <= 0 && L === 'full') { splatSfxT = 0.06; audio.sfx('splat', { volume: 0.45 }); }
+  }
+  for (const s of wets) {
+    if (s.amt <= 0 || G.time - s.t > 30 || s.dashT > G.time) continue;
+    const dx = p.x - s.x, dy = p.y - s.y;
+    if (dx * dx + dy * dy > (s.r + 6) * (s.r + 6)) continue;
+    s.dashT = G.time + 0.4; s.amt--;
+    const k = s.amt / 3 + 0.34;      // each pass through the same pool throws up less
+    const n = Math.round((5 + s.r / 3) * k * (L === 'mild' ? 0.45 : 1));
+    for (let i = 0; i < n; i++) {
+      const da = a + rand(-0.45, 0.45), sp = rand(180, 380);
+      drop(p.x + rand(-4, 4), p.y + rand(-4, 4), rand(2, 7), Math.cos(da) * sp, Math.sin(da) * sp, rand(60, 200), rand(1.1, 2) * Math.min(1.4, 0.6 + s.r / 30), s.b);
+    }
+    // the drag starts inside the pool and runs out across clean floor
+    const sx = s.x + ca * s.r * 0.35 + (p.x - s.x) * 0.3, sy = s.y + sa * s.r * 0.35 + (p.y - s.y) * 0.3;
+    stamps.push({ k: 4, x: sx, y: sy, ang: a, len: (s.r * 0.9 + 34) * k, w: Math.min(10, 4 + s.r * 0.2), b: s.b, seed: (Math.random() * 1e6) | 0 });
+    if (L === 'full') audio.sfx('squelch', { volume: 0.5, pitch: 1.2 });
   }
 }
 
@@ -549,6 +592,29 @@ function paintDrop(c, s) {
   c.beginPath(); c.ellipse(s.x - Math.cos(s.ang) * r * 0.15, s.y - Math.sin(s.ang) * r * 0.15, r * 0.7 * (1 + st * 0.8), r * 0.55, s.ang, 0, TAU); c.fill();
   if (st > 0.8) { c.fillStyle = s.b.d; c.beginPath(); c.arc(s.x + Math.cos(s.ang) * r * (2.4 + st), s.y + Math.sin(s.ang) * r * (2.4 + st), r * 0.35, 0, TAU); c.fill(); }
 }
+function paintSmear(c, s) {
+  // a drag mark: a tapering streak along the dash with a few thin claw-lines either side
+  let seed = s.seed || 1;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const ca = Math.cos(s.ang), sa = Math.sin(s.ang), nx = -sa, ny = ca, L = s.len, W = s.w;
+  for (const pass of [0, 1]) {
+    const wk = pass ? 0.55 : 1;
+    c.fillStyle = pass ? s.b.c : s.b.d;
+    c.globalAlpha = pass ? 0.85 : 0.9;
+    c.beginPath();
+    c.moveTo(s.x + nx * W * wk, s.y + ny * W * wk);
+    c.quadraticCurveTo(s.x + ca * L * 0.5 + nx * W * 0.8 * wk, s.y + sa * L * 0.5 + ny * W * 0.8 * wk, s.x + ca * L, s.y + sa * L);
+    c.quadraticCurveTo(s.x + ca * L * 0.5 - nx * W * 0.8 * wk, s.y + sa * L * 0.5 - ny * W * 0.8 * wk, s.x - nx * W * wk, s.y - ny * W * wk);
+    c.closePath(); c.fill();
+  }
+  c.globalAlpha = 0.8; c.strokeStyle = s.b.d; c.lineCap = 'round';
+  for (let i = 0; i < 4; i++) {
+    const off = (rnd() - 0.5) * W * 2.6, l = L * (0.5 + rnd() * 0.6), lw = 0.6 + rnd() * 1.1;
+    c.lineWidth = lw;
+    c.beginPath(); c.moveTo(s.x + nx * off, s.y + ny * off); c.lineTo(s.x + nx * off * 0.7 + ca * l, s.y + ny * off * 0.7 + sa * l); c.stroke();
+  }
+  c.globalAlpha = 1;
+}
 function paintFoot(c, s) {
   // a little rounded sole and a heel, Wick-sized, fading as the feet dry
   const ca = Math.cos(s.ang), sa = Math.sin(s.ang);
@@ -584,6 +650,7 @@ export function flushGore() {
       onFloor();
     } else if (s.k === 0) paintSplat(c, s);
     else if (s.k === 1) paintDrop(c, s);
+    else if (s.k === 4) paintSmear(c, s);
     else paintFoot(c, s);
   }
   c.restore();
@@ -632,6 +699,7 @@ export function drawGhosts(c) {
 /** One gib, from the depth-sorted pass (call under applyBillboard for g.x, g.y). */
 export function drawGib(c, g) {
   if (g.z > 2 && !g.fall) shadow(c, g.x, g.y, 3.5 * g.s, 1.5 * g.s, 0.3);
+  else if (!g.fall && !g.sink) { c.fillStyle = 'rgba(0,0,0,0.28)'; c.beginPath(); c.ellipse(g.x, g.y + 1.5, 4.5 * g.s, 1.8 * g.s, 0, 0, TAU); c.fill(); }
   c.globalAlpha = g.fall ? clamp(g.fall / 0.7, 0, 1) : g.sink ? clamp(g.sink / 0.6, 0, 1) : 1;
   c.translate(g.x, g.y - g.z);
   c.rotate(g.rot);
