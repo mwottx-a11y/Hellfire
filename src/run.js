@@ -2,14 +2,16 @@
 import { G, T, hooks } from './state.js';
 import { TAU, rand, randInt, chance, pick, weighted, shuffle, dist, clamp } from './util.js';
 import { fx, sparks, embers, shake, flash, slowmo, hitstop, floatText, clearParticles, flashLight, light, up, snapCamera } from './gfx.js';
-import { makeRoom, BIOMES, updateFlow, randomFloorPoint, nearestFloor, tileAt, FLOOR } from './world.js';
+import { makeRoom, BIOMES, updateFlow, randomFloorPoint, nearestFloor, tileAt, FLOOR, hubPos } from './world.js';
 import { createPlayer, recalcStats } from './player.js';
-import { clearCombat, healPlayer, explosion, later, spawnPickup } from './combat.js';
+import { clearCombat, healPlayer, explosion, later, spawnPickup, luckyCinders } from './combat.js';
 import { spawnEnemy, ENEMIES } from './enemies.js';
 import { spawnBoss, BOSSES } from './bosses.js';
 import { PATRONS, BOONS, RUNES, pickPatron, rollBoonChoices, rollKindlingChoices, rollRuneChoices, grantBoon, randomQuote } from './boons.js';
-import { rank, saveMeta, penanceMods, WEAPONS, UPGRADES, nextCost } from './meta.js';
-import { drawRewardOrb, drawPedestal, drawFountain, drawPyre, drawReliquary, drawArmory, drawKeeper, drawPeddler } from './props.js';
+import { rank, saveMeta, penanceMods, WEAPONS, UPGRADES, nextCost, MEMENTOS, memento } from './meta.js';
+import { drawRewardOrb, drawPedestal, drawFountain, drawPyre, drawReliquary, drawKeeper, drawPeddler, drawIlsa, drawOndine, drawForge, drawLectern, drawOathstone, drawShrine } from './props.js';
+import { flag, hasNewTalk, talkTo, nextMemory, grantMemory, bossQuote, bossDeathLine, onBossMet, onBossDown, prologue } from './story.js';
+import { anyOathReady } from './oaths.js';
 import { audio } from './audio.js';
 import { ui } from './ui.js';
 import { resetHeld } from './input.js';
@@ -46,28 +48,16 @@ export function updateTransition(realDt) {
 // ---------------------------------------------------------------------------------------------
 // Hub
 // ---------------------------------------------------------------------------------------------
-const KEEPER_LINES = {
-  first: [
-    "There you are, little Wick. Burned down to the nub and still smouldering. Good.",
-    "The Ashen King stole the First Flame and sealed it below. Three realms lie between you and it.",
-    "The Exiled Flames will find you on the way down. They hate him more than they love you. Take their gifts anyway.",
-  ],
-  death: [
-    "Snuffed again? Hush. Every candle gutters. I relit you, didn't I?",
-    "You went deeper that time. I could hear the Vaults complaining.",
-    "Dying is just walking home the short way, child. Now spend that soulglass and go again.",
-    "Don't scowl at me. Scowl at whoever killed you. Then go kill them back.",
-    "The pyre remembers you. It always will. That's rather the point of it.",
-    "Mm. You smell of someone else's fire. Did Morrow get her hooks in you?",
-    "I've swept up a great many heroes, Wick. You're the first one that keeps un-sweeping.",
-    "The Reliquary's hungry and your pockets are jingling. Just saying.",
-  ],
-  win: [
-    "You did it. You actually — oh, don't look so pleased. He'll rekindle. Kings always do.",
-    "The Flame is home, for a night. Go again, and make him earn his next throne.",
-    "Take a Penance at the gate if you're feeling proud. The dark has more teeth than you've seen.",
-  ],
-};
+/** Damage per second dealt to the training dummies over the last few seconds (0 when idle). */
+function yardDps() {
+  const y = G.yard;
+  if (!y || !y.log.length) return 0;
+  const now = G.time;
+  while (y.log.length && now - y.log[0][0] > 4) y.log.shift();
+  if (!y.log.length) return 0;
+  const span = Math.max(1, now - y.log[0][0]);
+  return Math.round(y.log.reduce((a, b) => a + b[1], 0) / span);
+}
 
 export function enterHub(reason) {
   G.mode = 'hub';
@@ -82,39 +72,65 @@ export function enterHub(reason) {
   p.aim = -Math.PI / 2;
   snapCamera(p.x, p.y);
   const solid = (x, y, r) => room.props.push({ kind: 'collider', x, y, r, solid: true, sortY: -1e9 });
-  // pyre
-  G.interactables.push({ kind: 'pyre', x: room.cx, y: room.cy, r: 0, disabled: true, draw: drawPyre, sortY: room.cy + 8 });
+  const add = (o) => { G.interactables.push(o); return o; };
+  const at = (k) => hubPos(room, k);
+  let q;
+  // the pyre, and Mother Soot beside it
+  add({ kind: 'pyre', x: room.cx, y: room.cy, r: 0, disabled: true, draw: drawPyre, sortY: room.cy + 8 });
   solid(room.cx, room.cy, 30);
-  // keeper
-  const kx = room.cx + 74, ky = room.cy + 34;
-  G.interactables.push({
-    kind: 'keeper', x: kx, y: ky, r: 54, ring: 22, label: 'Talk', title: 'Mother Soot', titleY: 58, draw: drawKeeper, sortY: ky,
-    use() {
-      const m = G.meta;
-      const set = !m.seen.intro ? KEEPER_LINES.first : (m.lastResult === 'win' && !m.seen.winTalk) ? KEEPER_LINES.win : KEEPER_LINES.death;
-      if (set === KEEPER_LINES.first) { m.seen.intro = true; ui.talk('Mother Soot', 'keeper', set); }
-      else if (set === KEEPER_LINES.win) { m.seen.winTalk = true; ui.talk('Mother Soot', 'keeper', set); }
-      else { ui.talk('Mother Soot', 'keeper', [set[m.talk % set.length]]); m.talk++; }
-      saveMeta();
-    },
-  });
-  solid(kx, ky - 4, 12);
-  // reliquary + armory
-  const rx = room.cx - 3.2 * T, ry = room.y0 + 2.1 * T;
-  G.interactables.push({ kind: 'reliquary', x: rx, y: ry, r: 62, ring: 34, label: 'Reliquary', title: 'Reliquary', titleY: 92, draw: drawReliquary, sortY: ry, use() { ui.reliquary(); } });
-  solid(rx, ry - 2, 22);
-  const ax = room.cx + 3.2 * T, ay = room.y0 + 2.1 * T;
-  G.interactables.push({ kind: 'armory', x: ax, y: ay, r: 62, ring: 36, label: 'Armory', title: 'Armory', titleY: 86, draw: drawArmory, sortY: ay, use() { ui.armory(); } });
-  solid(ax, ay - 2, 24);
-  G.interactables.push({ kind: 'gatelabel', x: gate.x, y: gate.y, r: 0, disabled: true, title: 'The Gate Below', titleY: 134 });
+  q = at('keeper');
+  add({ kind: 'keeper', x: q.x, y: q.y, r: 54, ring: 22, label: 'Talk', title: 'Mother Soot', titleY: 58, draw: drawKeeper, sortY: q.y, alert: () => hasNewTalk('keeper'), use() { talkTo('keeper'); } });
+  solid(q.x, q.y - 4, 12);
+  // the Reliquary
+  q = at('reliquary');
+  add({ kind: 'reliquary', x: q.x, y: q.y, r: 62, ring: 34, label: 'Reliquary', title: 'Reliquary', titleY: 92, draw: drawReliquary, sortY: q.y, use() { ui.reliquary(); } });
+  solid(q.x, q.y - 2, 22);
+  // the forge (weapons), lit once Ilsa is free, and Ilsa herself
+  const ilsa = flag('ilsa');
+  q = at('forge');
+  add({ kind: 'armory', x: q.x, y: q.y, r: 74, ring: 42, label: ilsa ? 'Forge' : 'Armory', title: ilsa ? 'The Forge' : 'Armory', titleY: 98, lit: ilsa, draw: drawForge, sortY: q.y + 18, use() { ui.armory(); } });
+  solid(q.x - 6, q.y + 6, 36);
+  if (ilsa) {
+    q = at('ilsa');
+    add({ kind: 'ilsa', x: q.x, y: q.y, r: 52, ring: 22, label: 'Talk', title: 'Ilsa', titleY: 66, draw: drawIlsa, sortY: q.y, alert: () => hasNewTalk('ilsa'), use() { talkTo('ilsa'); } });
+    solid(q.x, q.y - 4, 13);
+  }
+  // the training yard: three dummies that can't die and a running damage-per-second tally
+  q = at('yard');
+  G.yard = { log: [] };
+  add({ kind: 'yard', x: q.x, y: q.y, r: 0, disabled: true, titleY: 76, get title() { const d = yardDps(); return d ? `Training Yard · ${d} DPS` : 'Training Yard'; } });
+  for (const [dx, dy] of [[-0.95, -0.85], [1.05, -0.35], [-0.2, 1.05]]) {
+    const d = spawnEnemy('dummy', q.x + dx * T, q.y + dy * T, { delay: 0 });
+    d.dummy = true; d.facing = Math.PI * 0.75;
+    solid(d.x, d.y, 13);
+  }
+  // the Chronicle, and Ondine who keeps it
+  const ondine = flag('ondine');
+  q = at('chronicle');
+  add({ kind: 'chronicle', x: q.x, y: q.y, r: 56, ring: 26, label: 'Chronicle', title: 'Chronicle', titleY: 72, lit: ondine, draw: drawLectern, sortY: q.y, alert: () => (G.meta.story.newMem || 0) > 0, use() { ui.chronicle(); } });
+  solid(q.x, q.y - 2, 16);
+  if (ondine) {
+    q = at('ondine');
+    add({ kind: 'ondine', x: q.x, y: q.y, r: 50, ring: 22, label: 'Talk', title: 'Ondine', titleY: 64, draw: drawOndine, sortY: q.y, alert: () => hasNewTalk('ondine'), use() { talkTo('ondine'); } });
+    solid(q.x, q.y - 4, 12);
+  }
+  // the Oathstone and the Shrine of Mementos
+  q = at('oath');
+  add({ kind: 'oath', x: q.x, y: q.y, r: 56, ring: 28, label: 'Oathstone', title: 'Oathstone', titleY: 80, draw: drawOathstone, sortY: q.y, alert: anyOathReady, use() { ui.oaths(); } });
+  solid(q.x, q.y - 2, 17);
+  q = at('shrine');
+  add({ kind: 'shrine', x: q.x, y: q.y, r: 60, ring: 30, label: 'Mementos', title: 'Shrine', titleY: 76, draw: drawShrine, sortY: q.y, memento: () => MEMENTOS[G.meta.memento],
+    alert: () => G.meta.mementos.length > (G.meta.story.mementoSeen || 1), use() { ui.shrine(); } });
+  solid(q.x, q.y - 4, 26);
+  add({ kind: 'gatelabel', x: gate.x, y: gate.y, r: 0, disabled: true, title: 'The Gate Below', titleY: 134 });
   audio.music('hub'); audio.setIntensity(0);
   ui.showHud(true);
   ui.updateHud();
-  if (reason === 'boot' && !G.meta.seen.intro) later(0.6, () => { ui.toast('Speak with Mother Soot', 'She tends the pyre'); });
+  if (reason === 'boot') later(0.5, () => prologue(() => { if (hasNewTalk('keeper') && !G.meta.story.seen.k_intro) later(0.4, () => ui.toast('Speak with Mother Soot', 'She tends the pyre')); }));
   else if (reason === 'abandon') {
     // nudge toward the meta loop when something is affordable
     const can = UPGRADES.some((u) => { const c = nextCost(u.id); return c !== null && G.meta.glass >= c; });
-    if (can) later(1.0, () => ui.toast('You have soulglass to spend', 'The Reliquary waits by the north wall', 3600));
+    if (can) later(1.0, () => ui.toast('You have soulglass to spend', 'The Reliquary waits by the west wall', 3600));
   }
 }
 
@@ -138,11 +154,15 @@ export function startRun() {
     secondWind: rank('second'), rerolls: rank('fated'), bonusHp: 0,
     hpScale: 1, dmgScale: 1, speedScale: 1, penance: m.penance || 0, pen,
     phase: 'intro', phaseT: 0, enc: null, spec: null, exits: [], won: false, rooms: 0, flowT: 0,
+    memento: m.memento, wrath: 0, wrathLock: 0, wrathActive: 0, wraths: 0, memOffered: -1, ward: false,
   };
+  m.stats.weaponsUsed[m.weapon] = (m.stats.weaponsUsed[m.weapon] || 0) + 1;
+  const token = MEMENTOS[m.memento];
+  const firstPatron = token && token.patron ? token.patron : pickPatron();
   G.mode = 'run';
   saveMeta();
   transition(() => {
-    loadRoom({ kind: 'combat', reward: { type: 'boon', patron: pickPatron() } });
+    loadRoom({ kind: 'combat', reward: { type: 'boon', patron: firstPatron } });
     recalcStats(true);
     ui.banner(BIOMES.vaults.name, BIOMES.vaults.sub);
     ui.updateHud();
@@ -167,6 +187,7 @@ function rewardLook(r) {
     case 'anvil': return { icon: 'anvil', color: '#cfd6e6', label: 'Anvil Rune' };
     case 'shop': return { icon: 'shop', color: '#ffd54a', label: 'Peddler' };
     case 'boss': return { icon: 'boss', color: '#ff5a3c', label: 'Guardian' };
+    case 'memory': return { icon: 'memory', color: '#ffe9b0', label: 'Ember of Memory' };
     default: return { icon: 'key', color: '#e8c27a', label: '' };
   }
 }
@@ -205,6 +226,14 @@ function genExits(spec) {
     reward.elite = elite;
     out.push({ kind: elite ? 'elite' : 'combat', reward });
   }
+  // once per realm, an Ember of Memory may wait behind one of the doors (always by the fourth chamber)
+  const mem = nextMemory(b);
+  if (mem && run.memOffered !== b && i >= 1 && i <= 3 && (i === 3 || chance(0.45))) {
+    run.memOffered = b;
+    let k = out.findIndex((x) => x.reward.type !== 'boon');
+    if (k < 0) k = out.length - 1;
+    out[k] = { kind: 'combat', reward: { type: 'memory', id: mem } };
+  }
   return shuffle(out);
 }
 
@@ -220,6 +249,7 @@ function loadRoom(spec) {
   run.dmgScale = (1 + 0.035 * depth) * [0.8, 1.15, 1.45][b] * run.pen.dmg;
   run.speedScale = run.pen.speed;
   run.roomDmgTaken = 0;
+  run.ward = memento('key');
   const room = makeRoom({ biome: BIOME_ORDER[b], kind: spec.kind, seed: (Math.random() * 1e9) | 0, doors: Math.max(run.exits.length, spec.kind === 'final' ? 0 : 1) });
   G.room = room;
   room.doors.forEach((d, k) => {
@@ -363,6 +393,7 @@ function roomCleared() {
   // every cleared chamber pays a little soulglass, so even a short descent buys progress
   const b = G.run.biome;
   later(0.7, () => addGlass([4, 5, 7][b] * (G.run.spec.kind === 'elite' ? 2 : 1)));
+  if (G.run.roomDmgTaken === 0 && G.run.spec.kind !== 'shop') G.meta.stats.flawless++;
   if (G.run.roomDmgTaken === 0 && G.run.spec.kind !== 'shop') later(0.4, () => { floatText(...up(p.x, p.y, 70), 'FLAWLESS', '#ffd166', 16, { dur: 1.2 }); for (let i = 0; i < 6; i++) spawnPickup('cinder', p.x, p.y, 1); });
 }
 
@@ -413,8 +444,13 @@ function giveReward(r, done) {
       ui.runeChoice(ids, (id) => { run.runes.push(id); run.anvils++; audio.sfx('anvil'); finish(); });
       break;
     }
-    case 'cinders': run.cinders += r.amount; run.cindersEarned += r.amount; audio.sfx('purchase'); floatText(...up(p.x, p.y, 60), '+' + r.amount + ' cinders', '#ffb347', 17, { dur: 1.2 }); finish(); break;
+    case 'cinders': { const v = luckyCinders(r.amount); run.cinders += v; run.cindersEarned += v; audio.sfx('purchase'); floatText(...up(p.x, p.y, 60), '+' + v + ' cinders', '#ffb347', 17, { dur: 1.2 }); finish(); break; }
     case 'glass': addGlass(r.amount); finish(); break;
+    case 'memory': grantMemory(r.id, () => {
+      healPlayer(Math.round(p.stats.maxHp * 0.25)); addGlass(12);
+      floatText(...up(p.x, p.y, 80), 'REMEMBERED', '#ffe9b0', 17, { dur: 1.4 });
+      finish();
+    }); break;
     case 'heart': run.bonusHp += 25; recalcStats(); healPlayer(25); audio.sfx('levelUp'); floatText(...up(p.x, p.y, 74), '+25 MAX HEALTH', '#ff7a8a', 16, { dur: 1.3 }); finish(); break;
     default: finish();
   }
@@ -468,7 +504,8 @@ function startBossIntro() {
   audio.sfx('bossRoar');
   audio.music(run.biome === 2 ? 'finalboss' : 'boss', { fade: 0.4 }); audio.setIntensity(1);
   shake(10);
-  ui.bossIntro(BOSSES[id]);
+  onBossMet(id);
+  ui.bossIntro(Object.assign({}, BOSSES[id], { quote: bossQuote(id, BOSSES[id].quote) }));
   ui.updateHud();
 }
 
@@ -485,6 +522,8 @@ hooks.onEnemyKilled = (e) => {
     G.telegraphs.length = 0;
     for (const o of G.enemies) if (!o.dead && o !== e) later(rand(0.1, 0.5), () => { if (!o.dead) { o.noLoot = true; o.hp = 0; o.dead = true; fx.blast(...up(o.x, o.y, o.r), o.r * 2, o.color, 0.3); sparks(...up(o.x, o.y, o.r), 8, o.color, 260); } });
     for (let i = 0; i < 9; i++) later(0.15 + i * 0.16, () => explosion(e.x + rand(-60, 60), e.y - rand(0, 80), rand(50, 90), i % 2 ? e.color : '#ffffff', i > 6));
+    const last = bossDeathLine(e.type);
+    if (last) later(0.9, () => ui.toast(e.name, '“' + last + '”', 3800));
     ui.updateHud();
   }
 };
@@ -495,17 +534,20 @@ function bossCleared() {
   addGlass([35, 55, 120][run.biome]);
   healPlayer(Math.round(p.stats.maxHp * 0.3));
   ui.updateHud();
+  const id = BOSS_OF[run.biome];
   if (run.spec.kind === 'final') {
     run.won = true;
     audio.music('victory');
     const m = G.meta;
     m.wins++; m.lastResult = 'win'; m.seen.winTalk = false;
+    if (run.penance >= 1) m.stats.winsPen++;
     if (!m.bestTime || run.time < m.bestTime) m.bestTime = run.time;
     m.maxPenance = Math.max(m.maxPenance || 0, Math.min(10, run.penance + 1));
     saveMeta();
-    later(1.6, () => ui.victory(runStats()));
+    later(1.6, () => onBossDown(id, () => later(0.3, () => ui.victory(runStats()))));
   } else {
     audio.music(MUSIC_OF[run.biome]); audio.setIntensity(0);
+    later(1.2, () => onBossDown(id, () => {}));
   }
 }
 
@@ -516,6 +558,7 @@ hooks.onPlayerDeath = () => {
   const p = G.player;
   embers(...up(p.x, p.y, 16), 30, '#ff8a3a', { speed: 200, up: 80, size: 7 });
   G.meta.lastResult = 'death';
+  G.meta.stats.deaths++;
   saveMeta();
   setTimeout(() => { if (G.run === run) ui.death(runStats()); }, 1900);
 };
@@ -583,14 +626,7 @@ function setupShop(room) {
   // the peddler
   const px = room.cx, py = room.y0 + T * 1.3;
   room.props.push({ kind: 'collider', x: px, y: py - 4, r: 14, solid: true, sortY: -1e9 });
-  const lines = [
-    'Everything has a price, spark. Yours is very reasonable.',
-    "Don't touch what you can't afford. Actually, touch it. Then afford it.",
-    'The big one behind that door? Bad for business. Do kill it.',
-    'Cinders in, miracles out. I love honest work.',
-    "I'd wish you luck, but I sell that.",
-  ];
-  G.interactables.push({ kind: 'peddler', x: px, y: py, r: 46, ring: 24, sortY: py, draw: drawPeddler, label: 'Talk', use() { ui.talk('Vex, the Coin-Eyed', 'peddler', [pick(lines)]); } });
+  G.interactables.push({ kind: 'peddler', x: px, y: py, r: 46, ring: 24, sortY: py, draw: drawPeddler, label: 'Talk', use() { talkTo('peddler'); } });
 }
 
 hooks.startRun = startRun;

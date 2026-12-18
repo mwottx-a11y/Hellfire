@@ -5,13 +5,16 @@ import { TAU, clamp, lerp, rand, damp, angDiff, angTo, dist, dist2, chance, pick
 import { input, consume } from './input.js';
 import { fx, sparks, embers, smoke, shake, hitstop, flashLight, drawGlow, drawFlame, shadow, light, particle, P_GLOW, P_SMOKE, worldToScreen, floatText, isoAngle, velAngle, groundAngle, up, PROJ_LIFT, ISO_X, ISO_Y } from './gfx.js';
 import { has, val, hasRune, slotPatron } from './boons.js';
-import { rank } from './meta.js';
+import { rank, WEAPONS } from './meta.js';
 import { moveEntity, inHazard, resolveCircle } from './world.js';
 import {
   damageEnemy, damagePlayer, healPlayer, forArc, breakProps, nearestEnemy, aoe, explosion, lightningStrike, addBurn, addChill, addDoom, addRend,
   spawnProjectile, spawnZone, later, stun,
 } from './combat.js';
 import { audio } from './audio.js';
+import { ARSENAL } from './arsenal.js';
+import { doWrath, updateWrath, WRATH_MAX } from './wrath.js';
+import { memento } from './meta.js';
 
 const BLADE = [
   { dur: 0.25, hitAt: 0.07, dmg: 20, range: 84, arc: 2.1, lunge: 26, knock: 130, dir: 1 },
@@ -25,7 +28,7 @@ export function createPlayer(x, y) {
   const p = {
     x, y, r: 13, vx: 0, vy: 0, kx: 0, ky: 0,
     aim: -Math.PI / 2, moveAng: -Math.PI / 2, moving: false,
-    state: 'idle', stateT: 0, atk: null, combo: 0, comboT: 0, struck: false,
+    state: 'idle', stateT: 0, dsT: 0, lift: 0, frenzy: 0, atk: null, combo: 0, comboT: 0, struck: false,
     hp: 100, stats: {}, invuln: 0, hurtT: 0, dead: false, deadT: 0,
     dashCharges: 1, dashRegen: 0, dashLock: 0, dashDir: 0, dashHit: null, dashTrail: 0, dashFrom: null,
     castCharges: 2, castRegen: 0, specialCd: 0,
@@ -44,35 +47,41 @@ export function recalcStats(fill) {
   if (!p) return;
   const s = p.stats;
   const oldMax = s.maxHp || 0;
-  s.maxHp = 100 + rank('vigor') * 10 + Math.round(val('b_vigor')) + ((G.run && G.run.bonusHp) || 0);
-  s.dmg = 1 + rank('might') * 0.05;
+  s.maxHp = 100 + rank('vigor') * 10 + Math.round(val('b_vigor')) + ((G.run && G.run.bonusHp) || 0) + (memento('thimble') ? 20 : 0);
+  s.dmg = (1 + rank('might') * 0.05) * (memento('crown') ? 1.1 : 1);
   s.crit = 0.05 + rank('keen') * 0.03 + val('d_keen') / 100 + (hasRune('r_crit') ? 0.15 : 0);
   s.critMult = 1.6 + val('d_calm') / 100;
   s.speed = 236 * (1 + val('s_quick') / 100);
-  s.atkSpeed = 1 + val('s_quick') / 100 + (hasRune('r_fury') ? 0.25 : 0) + (hasRune('r_flurry') ? 0.3 : 0);
+  s.atkSpeed = 1 + val('s_quick') / 100 + (hasRune('r_fury') ? 0.25 : 0) + (hasRune('r_flurry') ? 0.3 : 0) + (hasRune('r_hm_light') ? 0.3 : 0);
+  s.castRegen = 3.4 / (memento('shell') ? 1.35 : 1);
+  s.wrathRate = (1 + val('s_thunder') / 100) * (memento('note') ? 1.3 : 1);
   s.dashMax = 1 + rank('swift');
   s.castMax = 2 + rank('reservoir');
-  s.specialCd = (G.run && G.run.weapon === 'chakram' ? 7 : 3) * (hasRune('r_swift') ? 0.65 : 1);
+  const w = weapon();
+  s.specialCd = (ARSENAL[w] ? ARSENAL[w].specialCd : w === 'chakram' ? 7 : 3) * (hasRune('r_swift') ? 0.65 : 1);
   if (fill) { p.hp = s.maxHp; p.dashCharges = s.dashMax; p.castCharges = s.castMax; }
   else if (s.maxHp > oldMax) p.hp += s.maxHp - oldMax;
   p.hp = Math.min(p.hp, s.maxHp);
 }
 
-const weapon = () => (G.run ? G.run.weapon : (G.meta ? G.meta.weapon : 'blade'));
+const weapon = () => (G.run ? G.run.weapon : (G.meta && WEAPONS[G.meta.weapon] ? G.meta.weapon : 'blade'));
+/** Dash Strike: an attack begun just after a dash hits half again as hard. */
+export const dsMul = () => { const a = G.player && G.player.atk; return a && a.ds ? 1.5 : 1; };
 
-function slotMult(slot) {
+export function slotMult(slot) {
   const p = G.player;
   let m = p.stats.dmg;
   if (slot === 'attack') {
     m *= 1 + (val('f_attack') + val('i_attack') + val('b_attack')) / 100;
     if (hasRune('r_heavy')) m *= 1.25;
+    if (memento('whetstone')) m *= 1.15;
   } else if (slot === 'special') m *= 1 + (val('f_special') + val('i_special') + val('b_special')) / 100;
   if (has('b_supper') && p.hp < p.stats.maxHp * 0.4) m *= 1 + val('b_supper') / 100;
   return m;
 }
 
 /** Choose where to aim: mouse if active, else the best nearby enemy, else the movement direction. */
-function getAim(range) {
+export function getAim(range) {
   const p = G.player;
   if (input.aimActive) {
     const [sx, sy] = worldToScreen(...up(p.x, p.y, 16));
@@ -96,10 +105,10 @@ function getAim(range) {
   return p.moving ? p.moveAng : p.aim;
 }
 
-function strike(slot, base, range, arc, knock, heavy, angle) {
+export function strike(slot, base, range, arc, knock, heavy, angle) {
   const p = G.player;
   const um = p.umbral > 0;
-  const mult = slotMult(slot) * (um ? 1 + val('d_dash') / 100 : 1);
+  const mult = slotMult(slot) * (um ? 1 + val('d_dash') / 100 : 1) * (slot === 'attack' ? dsMul() : 1);
   let n = 0;
   forArc(p.x, p.y, angle, range, arc, (e) => {
     const a = angTo(p.x, p.y, e.x, e.y);
@@ -116,7 +125,9 @@ function strike(slot, base, range, arc, knock, heavy, angle) {
 function startAttack() {
   const p = G.player, w = weapon(), sp = p.stats.atkSpeed;
   p.state = 'attack'; p.stateT = 0; p.struck = false;
-  if (w === 'blade') {
+  const ds = p.dsT > 0; p.dsT = 0;
+  if (ARSENAL[w]) ARSENAL[w].start(p, sp);
+  else if (w === 'blade') {
     const d = BLADE[p.combo];
     const wide = hasRune('r_wide') ? 1.25 : 1;
     p.aim = getAim(d.range * wide + 150);
@@ -133,12 +144,21 @@ function startAttack() {
     p.atk = { dur: 0.3 / sp, hitAt: 0.06 / sp, lunge: 0, step: 0, dir: 1 };
   }
   p.swingDir = p.atk.dir;
+  if (ds) {
+    p.atk.ds = true;
+    p.atk.lunge = (p.atk.lunge || 0) + 34;
+    const col = slotColor('dash', '#ffb35a');
+    fx.ring(...up(p.x, p.y, 14), 6, 46, col, 0.2, 3);
+    sparks(...up(p.x, p.y, 14), 6, col, 220, { dir: p.aim, spread: 0.8 });
+    audio.sfx('dashStrike', { volume: 0.7 });
+  }
 }
 
 function attackHit() {
   const p = G.player, a = p.atk, w = weapon();
   p.struck = true;
-  if (w === 'blade') {
+  if (ARSENAL[w]) ARSENAL[w].hit(p);
+  else if (w === 'blade') {
     const col = slotColor('attack', '#ffb35a');
     if (a.heavy) { fx.thrust(...up(p.x, p.y, 14), p.aim, a.range + 16, col, 0.22, 20); fx.slash(...up(p.x, p.y, 14), p.aim, a.range, a.arc, col, 0.2, a.dir, 0.5); }
     else fx.slash(...up(p.x, p.y, 14), p.aim, a.range, a.arc, col, 0.2, a.dir);
@@ -147,7 +167,7 @@ function attackHit() {
     if (a.heavy && hasRune('r_wave')) {
       spawnProjectile({
         team: 'player', x: p.x + Math.cos(p.aim) * 40, y: p.y + Math.sin(p.aim) * 40, angle: p.aim, speed: 560, r: 30, life: 0.55, pierce: true,
-        dmg: 30 * slotMult('attack'), kind: 'attack', slot: 'attack', color: col, knock: 160, draw: drawWave,
+        dmg: 30 * slotMult('attack') * dsMul(), kind: 'attack', slot: 'attack', color: col, knock: 160, draw: drawWave,
       });
     }
     if (a.heavy) shake(n ? 5 : 2);
@@ -172,7 +192,7 @@ function throwChakram(angle, scale) {
   const big = hasRune('r_big');
   spawnProjectile({
     team: 'player', x: p.x + Math.cos(angle) * 18, y: p.y + Math.sin(angle) * 18, angle, speed: 690, r: big ? 22 : 14, life: 5,
-    pierce: true, ghost: true, dmg: 15 * scale * (big ? 1.4 : 1), color: slotColor('attack', '#ffb35a'), back: false, travelled: 0, spin: rand(TAU), breaks: true,
+    pierce: true, ghost: true, dmg: 15 * scale * (big ? 1.4 : 1) * dsMul(), color: slotColor('attack', '#ffb35a'), back: false, travelled: 0, spin: rand(TAU), breaks: true,
     update(pr, dt) {
       pr.spin += dt * 24;
       const pl = G.player;
@@ -207,7 +227,8 @@ function startSpecial() {
   const p = G.player, w = weapon();
   p.specialCd = p.stats.specialCd;
   const col = slotColor('special', '#ff7a2a');
-  if (w === 'blade') {
+  if (ARSENAL[w]) ARSENAL[w].special(p);
+  else if (w === 'blade') {
     p.state = 'special'; p.stateT = 0; p.struck = false;
     p.atk = { dur: 0.44, hitAt: 0.09, second: hasRune('r_spin') ? 0.27 : 0, col };
     audio.sfx('swing3'); audio.sfx('fireWhoosh', { volume: 0.7 });
@@ -228,7 +249,8 @@ function startSpecial() {
 
 function specialUpdate(dt) {
   const p = G.player, a = p.atk, w = weapon();
-  if (w === 'blade') {
+  if (ARSENAL[w]) { if (ARSENAL[w].specialUpdate) ARSENAL[w].specialUpdate(p, dt); }
+  else if (w === 'blade') {
     const big = hasRune('r_spin');
     const R = big ? 142 : 106;
     const doHit = () => {
@@ -293,7 +315,7 @@ function updateOrbit(dt) {
 function doCast() {
   const p = G.player;
   p.castCharges--;
-  if (p.castRegen <= 0) p.castRegen = 3.4;
+  if (p.castRegen <= 0) p.castRegen = p.stats.castRegen;
   p.aim = getAim(600);
   const patron = slotPatron('cast');
   const x = p.x + Math.cos(p.aim) * 16, y = p.y + Math.sin(p.aim) * 16;
@@ -389,6 +411,7 @@ function startDash() {
 function endDash() {
   const p = G.player;
   p.state = 'idle'; p.stateT = 0;
+  p.dsT = 0.3;
   const patron = slotPatron('dash');
   const m = p.stats.dmg;
   if (patron === 'storm') lightningStrike(p.x, p.y, val('s_dash') * m, 84);
@@ -401,7 +424,7 @@ function endDash() {
   } else if (patron === 'shadow') { p.umbral = 2.2; }
 }
 
-function addGhost(color) {
+export function addGhost(color) {
   const p = G.player;
   const x = p.x, y = p.y, flip = Math.cos(p.aim) >= 0 ? 1 : -1;
   if (spriteReady('wick')) {
@@ -419,10 +442,11 @@ export function updatePlayer(dt) {
   const p = G.player, room = G.room, s = p.stats;
   if (!p) return;
   if (p.dead) { p.deadT += dt; updateCape(p, dt); return; }
-  p.invuln -= dt; p.hurtT -= dt; p.specialCd -= dt; p.dashLock -= dt; p.umbral -= dt; p.lock -= dt;
+  p.invuln -= dt; p.hurtT -= dt; p.specialCd -= dt; p.dashLock -= dt; p.umbral -= dt; p.lock -= dt; p.dsT -= dt;
+  if (p.state !== 'special') p.lift = 0;
   // recharge
   if (p.dashCharges < s.dashMax) { p.dashRegen += dt; if (p.dashRegen >= 0.72) { p.dashRegen = 0; p.dashCharges++; if (hooks.onHud) hooks.onHud(); } } else p.dashRegen = 0;
-  if (p.castCharges < s.castMax) { p.castRegen -= dt; if (p.castRegen <= 0) { p.castCharges++; p.castRegen = p.castCharges < s.castMax ? 3.4 : 0; if (hooks.onHud) hooks.onHud(); } }
+  if (p.castCharges < s.castMax) { p.castRegen -= dt; if (p.castRegen <= 0) { p.castCharges++; p.castRegen = p.castCharges < s.castMax ? s.castRegen : 0; if (hooks.onHud) hooks.onHud(); } }
   if (p.comboT > 0) { p.comboT -= dt; if (p.comboT <= 0) p.combo = 0; }
 
   // scripted walk (entering a room)
@@ -455,7 +479,8 @@ export function updatePlayer(dt) {
   if (G.uiOpen) { p.state = p.state === 'dash' ? 'dash' : 'idle'; }
 
   // --- dash ---
-  if (canAct && input.buf.dash > 0 && p.dashCharges >= 1 && p.dashLock <= 0 && p.state !== 'dash' && !(p.state === 'special' && weapon() === 'fists')) {
+  const A = ARSENAL[weapon()];
+  if (canAct && input.buf.dash > 0 && p.dashCharges >= 1 && p.dashLock <= 0 && p.state !== 'dash' && !(p.state === 'special' && (weapon() === 'fists' || (A && A.lockDash)))) {
     consume('dash'); startDash();
   }
   // --- cast ---
@@ -465,6 +490,8 @@ export function updatePlayer(dt) {
   if (canAct && input.buf.special > 0 && p.state !== 'dash' && p.state !== 'special') {
     if (p.specialCd <= 0 && !(weapon() === 'chakram' && p.orbit)) { consume('special'); startSpecial(); }
   }
+  // --- wrath ---
+  if (canAct && input.buf.wrath > 0) { consume('wrath'); if (G.run && G.run.wrath >= WRATH_MAX && p.state !== 'dash') doWrath(); else audio.sfx('uiDeny', { volume: 0.4 }); }
   // --- attack ---
   if (canAct && p.state === 'idle' && (input.attack || input.buf.attack > 0) && !p.prompt) { consume('attack'); startAttack(); }
 
@@ -495,6 +522,14 @@ export function updatePlayer(dt) {
     }
     if (p.stateT >= dur) endDash();
     speedMul = 0;
+  } else if (p.state === 'attack' && A && A.update) {
+    // weapons with their own attack timing (the bow is drawn while the button is held)
+    const held = canAct && input.attack;
+    speedMul = A.atkMove;
+    if (A.update(p, dt, held)) {
+      p.state = 'idle'; p.stateT = 0;
+      if (canAct && input.attack && !p.prompt) startAttack();
+    }
   } else if (p.state === 'attack') {
     const a = p.atk;
     // lunge toward the aim direction early in the swing, unless already on top of the target
@@ -504,20 +539,21 @@ export function updatePlayer(dt) {
       if (!close) { const sp = a.lunge / (a.dur * 0.45); moveEntity(room, p, Math.cos(p.aim) * sp * dt, Math.sin(p.aim) * sp * dt); }
     }
     if (!p.struck && p.stateT >= a.hitAt) attackHit();
-    speedMul = weapon() === 'chakram' ? 0.6 : 0.22;
+    speedMul = A ? A.atkMove : weapon() === 'chakram' ? 0.6 : 0.22;
     if (p.stateT >= a.dur) {
       const w = weapon();
-      const len = w === 'blade' ? 3 : w === 'fists' ? 5 : 1;
+      const len = A ? A.comboLen : w === 'blade' ? 3 : w === 'fists' ? 5 : 1;
       p.combo = (p.combo + 1) % len; p.comboT = 0.5;
       p.state = 'idle'; p.stateT = 0;
-      if (canAct && (input.attack || input.buf.attack > 0) && !p.prompt) { consume('attack'); startAttack(); speedMul = 0.22; }
+      if (canAct && (input.attack || input.buf.attack > 0) && !p.prompt) { consume('attack'); startAttack(); speedMul = A ? A.atkMove : 0.22; }
     }
   } else if (p.state === 'special') {
     specialUpdate(dt);
-    speedMul = weapon() === 'fists' ? 0 : 0.55;
-    if (p.stateT >= p.atk.dur + (weapon() === 'fists' ? 0.08 : 0)) { p.state = 'idle'; p.stateT = 0; }
+    speedMul = A ? A.specMove : weapon() === 'fists' ? 0 : 0.55;
+    if (p.stateT >= p.atk.dur + (weapon() === 'fists' ? 0.08 : 0)) { p.state = 'idle'; p.stateT = 0; p.lift = 0; }
   }
   updateOrbit(dt);
+  updateWrath(dt);
 
   // --- movement ---
   const tvx = mx * s.speed * speedMul, tvy = my * s.speed * speedMul;
@@ -528,7 +564,7 @@ export function updatePlayer(dt) {
   if (p.state !== 'dash') moveEntity(room, p, (p.vx + p.kx) * dt, (p.vy + p.ky) * dt);
   // idle facing follows targets so the hero always "looks" at danger
   if (p.state === 'idle' && canAct) {
-    const want = getAim(weapon() === 'chakram' ? 430 : 240);
+    const want = getAim(A ? A.aimRange : weapon() === 'chakram' ? 430 : 240);
     p.aim += angDiff(p.aim, want) * damp(16, dt);
   }
   const spd = Math.hypot(p.vx, p.vy);
@@ -611,7 +647,9 @@ export function drawPlayer(c) {
     c.globalAlpha = 1 - k;
     y += k * 6;
   } else if (p.invuln > 0 && p.state !== 'dash' && !hurt && Math.sin(t * 40) > 0.2) c.globalAlpha = 0.55;
-  shadow(c, x, y + 1, 13, 5.5, 0.4);
+  const lift = p.lift || 0;
+  shadow(c, x, y + 1, 13 * (1 - lift / 200), 5.5 * (1 - lift / 200), 0.4);
+  if (lift) { c.save(); c.translate(0, -lift); }
   // aura when empowered
   if (p.umbral > 0) { c.globalCompositeOperation = 'lighter'; drawGlow(c, x, y - 18, 34, '#b06bff', 0.45 + 0.15 * Math.sin(t * 14)); c.globalCompositeOperation = 'source-over'; }
   // weapon behind the body when it points up/away
@@ -697,6 +735,7 @@ export function drawPlayer(c) {
   drawFlame(c, 0, 0, 9 * hpK, (15 + Math.sin(t * 11) * 1.5) * hpK * (p.state === 'dash' ? 1.5 : 1), t, hurt ? ['#fff', '#fff', '#fff'] : ['#ff5a1a', '#ffb347', '#fff3c4'], 1.3);
   c.restore();
   if (!behind) drawWeapon(c, p, w, wAng, C);
+  if (lift) c.restore();
   c.globalAlpha = 1;
   p.aim = worldAim; p.dashDir = worldDash;
 }
@@ -721,7 +760,8 @@ function weaponAngle(p, w) {
 function drawWeapon(c, p, w, ang, C) {
   const t = G.time;
   const by = p.y - (Math.abs(Math.sin(p.runPhase)) * 2.2 * Math.min(1, Math.hypot(p.vx, p.vy) / 200));
-  if (w === 'blade') {
+  if (ARSENAL[w]) ARSENAL[w].draw(c, p, C, by);
+  else if (w === 'blade') {
     const hx = p.x + Math.cos(p.aim) * 6 + Math.cos(ang) * 6, hy = by - 17 + Math.sin(p.aim) * 3 + Math.sin(ang) * 4;
     const col = slotColor('attack', '#ffb35a');
     c.save(); c.translate(hx, hy); c.rotate(ang);

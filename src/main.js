@@ -17,7 +17,7 @@ import {
   updatePickups, drawPickup, updateDelayed, tickCombatTimers,
 } from './combat.js';
 import { enterHub, updateRun, updateTransition } from './run.js';
-import { drawPromptRing } from './props.js';
+import { drawPromptRing, drawAlert } from './props.js';
 import { ui } from './ui.js';
 import { initLayout } from './layout.js';
 import { audio } from './audio.js';
@@ -308,6 +308,7 @@ function drawLabels(c) {
     c.globalAlpha = near ? 1 : 0.78;
     c.lineWidth = 3; c.strokeStyle = 'rgba(8,4,10,0.85)'; c.strokeText(it.title.toUpperCase(), x, y);
     c.fillStyle = near ? '#fff3de' : '#e8c27a'; c.fillText(it.title.toUpperCase(), x, y);
+    if (it.alert && it.alert()) { c.globalAlpha = 1; drawAlert(c, x, y - 18, G.real); c.font = "700 10px Cinzel, serif"; c.textAlign = 'center'; c.textBaseline = 'middle'; }
   }
   c.globalAlpha = 1;
 }

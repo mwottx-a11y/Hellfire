@@ -112,6 +112,15 @@ export const BOONS = {
   duo_bite: { patron: 'frost', patron2: 'blood', slot: 'duo', name: 'Frostbite', vals: [1, 1, 1, 1], desc: 'Chilled foes are always Rent.' },
   duo_black: { patron: 'storm', patron2: 'shadow', slot: 'duo', name: 'Black Lightning', vals: [25, 25, 25, 25], desc: 'Your lightning can strike Critically, with +{v}% Critical chance.' },
   duo_boil: { patron: 'fire', patron2: 'blood', slot: 'duo', name: 'Boiling Blood', vals: [100, 100, 100, 100], desc: 'Burn deals +{v}% damage to Rent foes.' },
+  // ------------------------------------------------ Wrath blessings
+  s_thunder: { patron: 'storm', slot: 'passive', name: 'Thunderhead', vals: [25, 35, 50, 70], desc: 'Your Wrath fills {v}% faster.' },
+  b_bloodlust: { patron: 'blood', slot: 'passive', name: 'Bloodlust', vals: [10, 15, 21, 28], desc: 'Unleashing your Wrath restores {v} health.' },
+  // ------------------------------------------------ Legendary (offered once you carry two of that patron's boons)
+  f_sun: { patron: 'fire', slot: 'passive', legend: true, name: 'Sunfall', vals: [110, 110, 110, 110], desc: 'A foe brought to 8 Burn erupts in a pillar of fire for {v} damage around it.' },
+  s_eye: { patron: 'storm', slot: 'passive', legend: true, name: 'Eye of the Storm', vals: [35, 35, 35, 35], desc: 'Your lightning has a {v}% chance to strike the same foe again.' },
+  i_zero: { patron: 'frost', slot: 'passive', legend: true, name: 'Absolute Zero', vals: [30, 30, 30, 30], desc: 'Frozen foes below {v}% health shatter at once.' },
+  d_reaper: { patron: 'shadow', slot: 'passive', legend: true, name: "Reaper's Due", vals: [40, 40, 40, 40], desc: 'Doom deals +{v}% damage, and passes to the nearest foe when it kills.' },
+  b_gorge: { patron: 'blood', slot: 'passive', legend: true, name: 'Gorge', vals: [3, 3, 3, 3], desc: 'Every foe you slay restores {v} health.' },
 };
 for (const id in BOONS) BOONS[id].id = id;
 
@@ -129,6 +138,18 @@ export const RUNES = {
   r_reach: { weapon: 'fists', name: 'Long Arm', desc: 'Blows reach 40% farther and lunge harder.' },
   r_flurry: { weapon: 'fists', name: 'Flurry', desc: 'Attack 30% faster.' },
   r_meteor: { weapon: 'fists', name: 'Meteor Fist', desc: 'Rising Ember deals +80% damage and ends in an explosion.' },
+  r_sp_reach: { weapon: 'spear', name: 'Long Reach', desc: 'Thrusts reach 30% farther.' },
+  r_sp_sweep: { weapon: 'spear', name: 'Wheel Sweep', desc: 'Your third strike becomes a sweep all around you (+15% damage).' },
+  r_sp_trio: { weapon: 'spear', name: 'Trident Hurl', desc: 'Hurl throws two more spears in a fan (60% damage each).' },
+  r_sp_pin: { weapon: 'spear', name: 'Pinning Hurl', desc: 'Hurled spears pin foes in place, and their blast is 50% larger.' },
+  r_bw_split: { weapon: 'bow', name: 'Split Shot', desc: 'Every shot splits into three (side arrows deal 50%).' },
+  r_bw_pierce: { weapon: 'bow', name: 'Heartseeker', desc: 'Every shot pierces and deals +15% damage.' },
+  r_bw_rain: { weapon: 'bow', name: 'Ember Rain', desc: 'Volley instead calls a rain of burning arrows on your target.' },
+  r_bw_quick: { weapon: 'bow', name: 'Quickdraw', desc: 'Draw 35% faster.' },
+  r_hm_after: { weapon: 'hammer', name: 'Aftershock', desc: 'Every blow sends a second, wider shockwave a moment later.' },
+  r_hm_leap: { weapon: 'hammer', name: 'Meteor Leap', desc: 'Skyfall lands 40% wider and leaves the ground burning.' },
+  r_hm_light: { weapon: 'hammer', name: 'Featherweight', desc: 'Swing 30% faster.' },
+  r_hm_stun: { weapon: 'hammer', name: 'Concussion', desc: 'Your blows stun the foes they strike.' },
   r_crit: { weapon: null, name: 'Honed', desc: '+15% Critical chance with all strikes.' },
   r_heavy: { weapon: null, name: 'Weighted', desc: 'Attacks deal +25% damage and hit much harder.' },
   r_swift: { weapon: null, name: 'Featherlight', desc: 'Your Special recharges 35% faster.' },
@@ -165,8 +186,9 @@ export function ownedPatrons() {
 // ---------------------------------------------------------------------------------------------
 // Offers
 // ---------------------------------------------------------------------------------------------
-function rollRarity(bonus = 0) {
-  const luck = (G.meta ? G.meta.up.fortune || 0 : 0) * 0.05 + bonus;
+function rollRarity(bonus = 0, patron) {
+  const tok = G.run && G.run.memento && MEMENTO_PATRON[G.run.memento] === patron ? 0.18 : 0;
+  const luck = (G.meta ? G.meta.up.fortune || 0 : 0) * 0.05 + bonus + tok;
   const r = Math.random();
   if (r < 0.03 + luck * 0.25) return 2;
   if (r < 0.15 + luck) return 1;
@@ -189,16 +211,18 @@ export function rollBoonChoices(patron, rarityBonus = 0) {
     }
     if (b.patron !== patron) continue;
     if (b.slot !== 'passive' && run.slots[b.slot]) continue;       // slot already taken
+    if (b.legend) { if (ownedFrom(patron) >= 2) pool.push([id, 1.4]); continue; }
     pool.push([id, b.slot === 'passive' ? 1 : 2.2]);
   }
   while (out.length < 3 && pool.length) {
     const id = weighted(pool);
     pool.splice(pool.findIndex((p) => p[0] === id), 1);
-    out.push({ id, rarity: BOONS[id].slot === 'duo' ? 3 : rollRarity(rarityBonus), lvl: 1, kind: 'new' });
+    const B = BOONS[id];
+    out.push({ id, rarity: B.slot === 'duo' || B.legend ? 3 : rollRarity(rarityBonus, patron), lvl: 1, kind: 'new' });
   }
   // fill with upgrades of boons already owned from this patron
   if (out.length < 3) {
-    const ups = shuffle(Object.keys(run.boons).filter((id) => BOONS[id].patron === patron && BOONS[id].slot !== 'duo'));
+    const ups = shuffle(Object.keys(run.boons).filter((id) => BOONS[id].patron === patron && BOONS[id].slot !== 'duo' && !BOONS[id].legend));
     for (const id of ups) {
       if (out.length >= 3) break;
       const cur = run.boons[id];
@@ -212,7 +236,7 @@ export function rollBoonChoices(patron, rarityBonus = 0) {
 /** Choices for a Kindling reward: +1 level (or two) to boons you already own. */
 export function rollKindlingChoices() {
   const run = G.run;
-  const ids = shuffle(Object.keys(run.boons).filter((id) => BOONS[id].slot !== 'duo' && BOONS[id].vals[0] !== BOONS[id].vals[3]));
+  const ids = shuffle(Object.keys(run.boons).filter((id) => BOONS[id].slot !== 'duo' && !BOONS[id].legend && BOONS[id].vals[0] !== BOONS[id].vals[3]));
   return ids.slice(0, 3).map((id) => ({ id, rarity: run.boons[id].rarity, lvl: run.boons[id].lvl + 1, kind: 'upgrade' }));
 }
 
@@ -224,9 +248,18 @@ export function rollRuneChoices() {
   return ids.slice(0, 3);
 }
 
+const MEMENTO_PATRON = { coal: 'fire', spark: 'storm', tear: 'frost', needle: 'shadow', tooth: 'blood' };
+export const mementoPatron = (id) => MEMENTO_PATRON[id] || null;
+const ownedFrom = (patron) => Object.keys(G.run.boons).filter((id) => BOONS[id].patron === patron || BOONS[id].patron2 === patron).length;
+
 export function grantBoon(choice) {
   const run = G.run;
   const b = BOONS[choice.id];
+  if (!run.boons[choice.id] && G.meta && G.meta.stats) {
+    const by = G.meta.stats.boonsBy;
+    by[b.patron] = (by[b.patron] || 0) + 1;
+    if (b.patron2) by[b.patron2] = (by[b.patron2] || 0) + 1;
+  }
   run.boons[choice.id] = { rarity: choice.rarity, lvl: choice.lvl };
   if (SLOTS.includes(b.slot)) run.slots[b.slot] = choice.id;
 }

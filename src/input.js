@@ -8,7 +8,7 @@ export const input = {
   mx: 0, my: 0,             // movement vector on the ground (world space), length 0..1
   jx: 0, jy: 0,             // the same as pushed on the stick or keys (screen space)
   attack: false,            // held
-  buf: { attack: 0, special: 0, dash: 0, cast: 0, interact: 0 },   // buffered presses (seconds remaining)
+  buf: { attack: 0, special: 0, dash: 0, cast: 0, interact: 0, wrath: 0 },   // buffered presses (seconds remaining)
   pause: false,
   aimActive: false, aimX: 0, aimY: 0,   // mouse aim (screen px), desktop only
   touch: false,
@@ -107,6 +107,7 @@ export function initInput() {
     else if (k === ' ' || k === 'shift') { press('dash'); e.preventDefault(); }
     else if (k === 'l' || k === 'q' || k === 'c') press('cast');
     else if (k === 'e' || k === 'enter' || k === 'f') press('interact');
+    else if (k === 'r' || k === 'v') press('wrath');
     else if (k === 'escape' || k === 'p') input.pause = true;
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
   });

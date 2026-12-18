@@ -343,7 +343,17 @@ function* execBrain(e) {
 // ---------------------------------------------------------------------------------------------
 // Definitions
 // ---------------------------------------------------------------------------------------------
+function* dummyBrain(e) { for (;;) yield; }
+/** A straw-and-iron practice dummy for the Hearth's training yard: it cannot die and keeps a damage-per-second tally. */
+function dummyHurt(e, dmg) {
+  e.hp = e.maxHp; e.kx = e.ky = 0;
+  const now = G.time, y = G.yard || (G.yard = { log: [] });
+  y.log.push([now, dmg]);
+  e.wob = 1;
+  audio.sfx('dummyHit', { volume: 0.5 });
+}
 export const ENEMIES = {
+  dummy: { name: 'Practice Dummy', hp: 1e9, r: 15, speed: 0, mass: 999, cost: 99, color: '#e8c27a', body: '#6a4a30', cinders: [0, 0], brain: dummyBrain, draw: drawDummy, onHurt: dummyHurt },
   imp: { name: 'Cinderling', hp: 46, r: 12, speed: 150, mass: 0.8, cost: 1, color: '#ff7a2a', body: '#4a1e1c', cinders: [0, 2], brain: impBrain, draw: drawImp, interruptible: true },
   wisp: { name: 'Ash Wisp', hp: 36, r: 12, speed: 100, mass: 0.7, cost: 1.5, color: '#ffb347', body: '#d9d0c0', cinders: [1, 2], flying: true, brain: wispBrain, draw: drawWisp, interruptible: true },
   hound: { name: 'Slag Hound', hp: 82, r: 15, speed: 135, mass: 1.2, cost: 2.5, color: '#ff5a1a', body: '#2c2228', cinders: [1, 3], brain: houndBrain, draw: drawHound },
@@ -406,7 +416,9 @@ export function updateEnemies(dt) {
       if (e.dead) continue;
     }
     e.flash -= dt; e.stateT += dt; e.anim += dt * slow;
+    if (e.wob > 0) e.wob = Math.max(0, e.wob - dt * 2.2);
     // knockback
+    if (e.dummy) e.kx = e.ky = 0;
     if (e.kx || e.ky) {
       moveEntity(room, e, e.kx * dt, e.ky * dt);
       const k = Math.max(0, 1 - 7 * dt); e.kx *= k; e.ky *= k;
@@ -536,6 +548,11 @@ export function drawEnemy(c, e) {
 // hooks for the effects that stay live on top of the sprite. Bosses register theirs from bosses.js.
 export const SPR = {
   imp: { rate: 1.75 },
+  dummy: {
+    dir: (e) => (e.sprDir = dirIndex(Math.PI * 0.75, e.sprDir)),
+    frame: (e) => { const k = G.time - (e.lastHit || -9); return k < 0.1 ? 'hit' : k < 0.22 ? 'hit2' : 'idle'; },
+    pre(c, e) { if (e.wob > 0) c.rotate(Math.sin(e.wob * 22) * e.wob * 0.16); },
+  },
   wisp: {
     bob: 3, bobRate: 3,
     pre(c, e, fr, dir, t, o, y) {     // the fire that wreathes the skull stays live, behind the sprite
@@ -655,6 +672,17 @@ export function drawEnemyBar(c, e) {
 }
 
 // Each draw function works in local space: origin at the feet, +y down.
+function drawDummy(c, e, C, t) {
+  if (e.wob > 0) c.rotate(Math.sin(e.wob * 22) * e.wob * 0.16);
+  c.fillStyle = C('#4a3020'); c.fillRect(-2.5, -18, 5, 20);
+  c.fillStyle = C('#c8a060'); c.beginPath(); c.ellipse(0, -28, 11, 13, 0, 0, TAU); c.fill();
+  c.strokeStyle = C('#0b0710'); c.lineWidth = 1.4; c.stroke();
+  c.strokeStyle = C('#8a6a3a'); c.lineWidth = 1; for (let k = -1; k <= 1; k++) { c.beginPath(); c.moveTo(-10, -28 + k * 6); c.lineTo(10, -28 + k * 6); c.stroke(); }
+  c.fillStyle = C('#6a6a76'); c.fillRect(-13, -34, 26, 4);
+  c.fillStyle = C('#c8a060'); c.beginPath(); c.arc(0, -46, 7, 0, TAU); c.fill(); c.stroke();
+  c.strokeStyle = C('#ff4d5e'); c.lineWidth = 1.5; c.beginPath(); c.arc(0, -28, 4, 0, TAU); c.stroke(); c.beginPath(); c.arc(0, -28, 8, 0, TAU); c.stroke();
+}
+
 function drawImp(c, e, C, t) {
   const fl = Math.cos(e.facing) >= 0 ? 1 : -1;
   const hop = e.moving ? Math.abs(Math.sin(e.anim * 11)) * 5 : 0;

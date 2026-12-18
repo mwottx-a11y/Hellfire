@@ -3,11 +3,14 @@ import { G, hooks } from './state.js';
 import { clamp, fmtTime } from './util.js';
 import { iconURL, portraitURL } from './icons.js';
 import { BOONS, RUNES, PATRONS, RARITY, RARITY_COLOR, SLOT_NAME, SLOTS, fmt, calcVal, slotPatron } from './boons.js';
-import { UPGRADES, WEAPONS, rank, nextCost, buyUpgrade, buyWeapon, saveMeta, penanceMods, savesPersist, wipeMeta } from './meta.js';
+import { UPGRADES, WEAPONS, MEMENTOS, rank, nextCost, buyUpgrade, buyWeapon, saveMeta, penanceMods, savesPersist, wipeMeta, weaponLocked } from './meta.js';
+import { MEMORIES, REALM_NAMES, hasMemory, victoryLine } from './story.js';
+import { OATHS, oathDone, oathReady, oathProgress, claimOath, rewardText } from './oaths.js';
 import { audio } from './audio.js';
 import { resetHeld, clearInput } from './input.js';
 import { editLayout } from './layout.js';
 import { BIOMES } from './world.js';
+import { WRATH_MAX, WRATHS, wrathPatron } from './wrath.js';
 
 const $ = (id) => document.getElementById(id);
 let el = {};
@@ -47,7 +50,8 @@ export const ui = {
       hud: $('hud'), controls: $('controls'), overlay: $('overlay'), hpFill: $('hp-fill'), hpGhost: $('hp-ghost'), hpText: $('hp-text'), hp: $('hp'),
       pips: $('pips'), chips: $('chips'), room: $('room-label'), boss: $('boss'), bossName: $('boss-name'), bossFill: $('boss-fill'), bossGhost: $('boss-ghost'),
       cinders: $('cur-cinders'), glass: $('cur-glass'), prompt: $('prompt'), keys: $('keys'), banner: $('banner'), bossintro: $('bossintro'), toast: $('toast'), title: $('title'),
-      bAttack: $('btn-attack'), bDash: $('btn-dash'), bSpecial: $('btn-special'), bCast: $('btn-cast'),
+      bAttack: $('btn-attack'), bDash: $('btn-dash'), bSpecial: $('btn-special'), bCast: $('btn-cast'), bWrath: $('btn-wrath'),
+      wrathBar: $('wrath-bar'), wrathFill: $('wrath-fill'),
     };
     el.cinders.querySelector('img').src = iconURL('cinders', 20);
     el.glass.querySelector('img').src = iconURL('soulglass', 20);
@@ -64,6 +68,13 @@ export const ui = {
     on(el.chips, () => { if (G.run && !G.uiOpen) ui.pause(); }, null);
     window.addEventListener('keydown', (e) => { if (panelKeys && !e.repeat) panelKeys(e); });
     hooks.onHud = () => ui.updateHud();
+    hooks.onWrath = (W) => ui.wrathBanner(W);
+    hooks.onWrathReady = () => {
+      if (!(G.meta.stats.wraths > 0) && !G.meta.settings.wrathTip) {
+        G.meta.settings.wrathTip = true; saveMeta();
+        ui.toast('WRATH IS READY', document.body.classList.contains('touch') ? 'Tap the blazing button to unleash it' : 'Press R to unleash it', 3600);
+      }
+    };
   },
 
   showHud(v) { el.hud.classList.toggle('hidden', !v); el.controls.classList.toggle('hidden', !v); el.keys.classList.toggle('hidden', document.body.classList.contains('touch')); },
@@ -152,12 +163,33 @@ export const ui = {
     const cd = clamp(p.specialCd / (p.stats.specialCd || 1), 0, 1);
     const cdR = Math.round(cd * 40) / 40;
     if (last.cd !== cdR) { if (last.cd > 0 && cdR === 0) { el.bSpecial.classList.remove('ready-flash'); void el.bSpecial.offsetWidth; el.bSpecial.classList.add('ready-flash'); } last.cd = cdR; el.bSpecial.style.setProperty('--cd', cdR); el.bSpecial.classList.toggle('empty', cdR > 0); }
-    const castK = p.castCharges < p.stats.castMax && p.castCharges < 1 ? clamp(p.castRegen / 3.4, 0, 1) : 0;
+    const castK = p.castCharges < p.stats.castMax && p.castCharges < 1 ? clamp(p.castRegen / (p.stats.castRegen || 3.4), 0, 1) : 0;
     const castR = Math.round(castK * 30) / 30;
     if (last.castR !== castR) { last.castR = castR; el.bCast.style.setProperty('--cd', castR); }
     const dashK = p.dashCharges < 1 ? clamp(1 - p.dashRegen / 0.72, 0, 1) : 0;
     const dashR = Math.round(dashK * 20) / 20;
     if (last.dashR !== dashR) { last.dashR = dashR; el.bDash.style.setProperty('--cd', dashR); }
+    // wrath meter (button on touch, thin bar under the health bar everywhere)
+    const run = G.run;
+    const wk = run ? clamp((run.wrath || 0) / WRATH_MAX, 0, 1) : 0;
+    const wR = Math.round(wk * 60) / 60;
+    const wp = run ? wrathPatron() : 'none';
+    if (last.wR !== wR) {
+      last.wR = wR;
+      el.bWrath.style.setProperty('--cd', wR);
+      el.wrathFill.style.transform = `scaleX(${wR})`;
+      const full = wR >= 1;
+      el.bWrath.classList.toggle('full', full); el.wrathBar.classList.toggle('full', full);
+    }
+    if (last.wp !== wp) {
+      last.wp = wp;
+      const col = WRATHS[wp].color;
+      el.bWrath.style.setProperty('--c', col); el.wrathBar.style.setProperty('--c', col);
+      el.bWrath.querySelector('img').src = iconURL(wp === 'none' ? 'wrath' : wp, 36, { color: col, glow: false });
+      el.wrathBar.querySelector('span').textContent = 'R · ' + WRATHS[wp].name.toUpperCase();
+    }
+    const wOn = !!run;
+    if (last.wOn !== wOn) { last.wOn = wOn; el.wrathBar.classList.toggle('off', !wOn); }
     const boss = G.boss && !G.boss.dead ? G.boss : null;
     if (boss) {
       const k = Math.round(clamp(boss.hp / boss.maxHp, 0, 1) * 500) / 500;
@@ -191,6 +223,14 @@ export const ui = {
     restart(el.banner);
     clearTimeout(ui._bt); ui._bt = setTimeout(() => el.banner.classList.add('hidden'), 3200);
   },
+  wrathBanner(W) {
+    const b = $('wrathban');
+    b.style.setProperty('--c', W.color);
+    b.querySelector('.wb-name').textContent = W.name.toUpperCase();
+    b.querySelector('.wb-title').textContent = W.title;
+    restart(b);
+    clearTimeout(ui._wt); ui._wt = setTimeout(() => b.classList.add('hidden'), 1500);
+  },
   bossIntro(def) {
     el.bossintro.querySelector('.bi-name').textContent = def.name.toUpperCase();
     el.bossintro.querySelector('.bi-title').textContent = def.title;
@@ -205,12 +245,12 @@ export const ui = {
       const b = BOONS[ch.id], P = PATRONS[b.patron];
       const col = b.slot === 'duo' ? '#ffe9b0' : P.color;
       const rc = RARITY_COLOR[ch.rarity];
-      let tag = `<span>${SLOT_NAME[b.slot]}</span><span class="rar">${b.slot === 'duo' ? 'Pact' : RARITY[ch.rarity]}</span>`;
+      let tag = `<span>${b.legend ? 'Legendary' : SLOT_NAME[b.slot]}</span><span class="rar">${b.slot === 'duo' ? 'Pact' : b.legend ? 'Unique' : RARITY[ch.rarity]}</span>`;
       const cur = G.run.boons[ch.id];
       if (ch.kind === 'upgrade') tag += `<span class="up">Lv ${cur.lvl} → ${ch.lvl}</span>`;
       else if (ch.kind === 'rarity') tag += `<span class="up">${RARITY[cur.rarity]} → ${RARITY[ch.rarity]}</span>`;
       else if (b.slot === 'duo') tag += `<span class="up">${PATRONS[b.patron].name} + ${PATRONS[b.patron2].name}</span>`;
-      return `<button class="card" data-i="${i}" style="--c:${col};--rc:${rc}">
+      return `<button class="card${b.legend ? ' legend' : ''}" data-i="${i}" style="--c:${col};--rc:${b.legend ? '#ffd66a' : rc}">
         <div class="ic"><img alt="" src="${iconURL(boonIcon(b), 36, { color: col, glow: false })}"></div>
         <div class="tx"><div class="nm">${esc(b.name)}</div><div class="tags">${tag}</div><div class="ds">${fmt(ch.id, ch.rarity, ch.lvl)}</div></div>
         <span class="key">${i + 1}</span></button>`;
@@ -255,14 +295,15 @@ export const ui = {
   },
 
   // -------------------------------------------------------------------------------- Dialogue
-  talk(name, portrait, lines) {
+  talk(name, portrait, lines, onDone) {
     let i = 0;
     const render = () => {
       const root = open(`<div class="panel" style="--c:#ffd9a0">
-        <div class="p-head"><img class="portrait" alt="" src="${portraitURL(portrait, 148, 184)}"><div class="grow"><h2>${esc(name)}</h2></div></div>
+        <div class="p-head"><img class="portrait" alt="" src="${portraitURL(portrait, 148, 184)}"><div class="grow"><h2>${esc(name)}</h2>${lines.length > 1 ? `<div class="sub">${i + 1} / ${lines.length}</div>` : ''}</div></div>
         <div class="p-body"><div class="talk">${esc(lines[i])}</div></div>
         <div class="p-foot"><button class="btn" id="next">${i < lines.length - 1 ? 'Go on' : 'Farewell'}</button></div></div>`, { quiet: i > 0 });
-      const next = () => { i++; if (i >= lines.length) close(); else render(); };
+      audio.sfx('talk', { volume: 0.7 });
+      const next = () => { i++; if (i >= lines.length) { close(); if (onDone) onDone(); } else render(); };
       on(root.querySelector('#next'), next);
       panelKeys = (e) => { if (['Enter', ' ', 'e', 'E', 'Escape'].includes(e.key)) { e.preventDefault(); next(); } };
     };
@@ -300,11 +341,12 @@ export const ui = {
     const render = (quiet) => {
       const m = G.meta;
       const rows = Object.values(WEAPONS).map((w) => {
-        const owned = m.weapons.includes(w.id), sel = m.weapon === w.id, can = m.glass >= w.cost;
+        const owned = m.weapons.includes(w.id), sel = m.weapon === w.id, can = m.glass >= w.cost, locked = !owned && weaponLocked(w.id);
         const btn = sel ? '<div class="cost" style="color:#8ff0a8">EQUIPPED</div>' : owned ? `<button class="btn small" data-eq="${w.id}">Equip</button>`
+          : locked ? '<div class="cost no" style="text-align:right;font-size:11px;line-height:1.2">FREE THE<br>CHAINSMITH</div>'
           : `<button class="btn small ${can ? '' : 'ghost'}" data-buy="${w.id}" ${can ? '' : 'disabled'}><span class="cost" style="color:${can ? '#2a1050' : ''}"><img alt="" src="${iconURL('soulglass', 18)}">${w.cost}</span></button>`;
         return `<div class="row ${sel ? 'sel' : ''}"><img class="ic" alt="" src="${iconURL(owned ? w.icon : 'lock', 40)}">
-          <div class="tx"><div class="nm">${esc(w.name)} <span style="font-weight:400;color:#a8998f;font-size:12px">· ${esc(w.sub)}</span></div><div class="ds">${esc(w.desc)}</div><div class="ds" style="color:#d8a070">${esc(w.special)}</div></div>${btn}</div>`;
+          <div class="tx"><div class="nm">${esc(w.name)} <span style="font-weight:400;color:#a8998f;font-size:12px">· ${esc(w.sub)}</span></div><div class="ds">${esc(w.desc)}</div><div class="ds" style="color:#d8a070">${esc(w.special)}</div>${locked ? '<div class="ds" style="color:#ff9a4a">Ilsa can forge this once she is free. She is held in the Cinder Vaults.</div>' : ''}</div>${btn}</div>`;
       }).join('');
       const root = open(`<div class="panel" style="--c:#ffb35a">
         <div class="p-head"><img class="hicon" alt="" src="${iconURL('swords', 44)}"><div class="grow"><h2>The Armory</h2><div class="sub">Choose your weapon</div></div><div class="purse"><img alt="" src="${iconURL('soulglass', 24)}">${m.glass}</div></div>
@@ -322,6 +364,8 @@ export const ui = {
     const render = (quiet) => {
       const m = G.meta, w = WEAPONS[m.weapon];
       const pm = penanceMods(m.penance || 0);
+      const M = MEMENTOS[m.memento];
+      const mrow = M ? `<div class="row" style="margin-top:7px"><img class="ic" alt="" src="${iconURL(M.icon, 40, { color: M.color })}"><div class="tx"><div class="nm">${esc(M.name)}</div><div class="ds">${esc(M.desc)}${m.mementos.length > 1 ? ' <i style="color:#a8998f">Change it at the Shrine.</i>' : ''}</div></div></div>` : '';
       const pen = (m.maxPenance || 0) > 0 ? `<div class="sec center">Penance</div>
         <div class="pen"><button class="btn small ghost" id="pm">−</button><b>${m.penance || 0}</b><button class="btn small ghost" id="pp">+</button></div>
         <p class="note">${m.penance ? `Foes have +${Math.round((pm.hp - 1) * 100)}% health and hit ${Math.round((pm.dmg - 1) * 100)}% harder. Soulglass +${Math.round((pm.glass - 1) * 100)}%.` : 'A harder descent for greater reward. Unlocked up to ' + m.maxPenance + '.'}</p>` : '';
@@ -329,8 +373,9 @@ export const ui = {
         <div class="p-head"><img class="hicon" alt="" src="${iconURL('boss', 44)}"><div class="grow"><h2>The Gate Below</h2><div class="sub">Three realms. One flame.</div></div></div>
         <div class="p-body">
           <div class="row sel"><img class="ic" alt="" src="${iconURL(w.icon, 40)}"><div class="tx"><div class="nm">${esc(w.name)}</div><div class="ds">${esc(w.desc)}</div></div></div>
+          ${mrow}
           ${pen}
-          <div class="stats" style="margin-top:12px"><div>Descents <b>${m.runs}</b></div><div>Victories <b>${m.wins}</b></div><div>Foes slain <b>${m.kills}</b></div><div>Best time <b>${m.bestTime ? fmtTime(m.bestTime) : '—'}</b></div></div>
+          <div class="stats" style="margin-top:12px"><div>Descents <b>${m.runs}</b></div><div>Victories <b>${m.wins}</b></div><div>Foes slain <b>${m.stats.kills}</b></div><div>Best time <b>${m.bestTime ? fmtTime(m.bestTime) : '—'}</b></div></div>
         </div>
         <div class="p-foot"><button class="btn ghost" id="x">Not yet</button><button class="btn" id="go">Descend</button></div></div>`, { quiet });
       on(root.querySelector('#x'), () => close());
@@ -338,6 +383,118 @@ export const ui = {
       on(root.querySelector('#pm'), () => { m.penance = Math.max(0, (m.penance || 0) - 1); saveMeta(); render(true); });
       on(root.querySelector('#pp'), () => { m.penance = Math.min(m.maxPenance || 0, (m.penance || 0) + 1); saveMeta(); render(true); });
       panelKeys = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'Enter' || e.key.toLowerCase() === 'e') { close(true); audio.sfx('boonGet'); hooks.startRun(); } };
+    };
+    render();
+  },
+
+  // -------------------------------------------------------------------------------- Story
+  /** A full-width narrative card. o: { kicker, title, lines, portrait, color, button, onDone, cls } */
+  storyCard(o) {
+    const lines = o.lines.map((l, i) => `<p style="animation-delay:${0.35 + i * 0.9}s">${esc(l)}</p>`).join('');
+    const root = open(`<div class="panel story ${o.cls || ''}" style="--c:${o.color || '#ffe9b0'}">
+      ${o.portrait ? `<img class="st-portrait" alt="" src="${portraitURL(o.portrait, 148, 184)}">` : ''}
+      <div class="st-kicker">${esc(o.kicker || '')}</div><h2 class="st-title">${esc(o.title)}</h2><div class="st-line"></div>
+      <div class="st-body">${lines}</div>
+      <div class="p-foot"><button class="btn" id="next" style="animation-delay:${0.5 + o.lines.length * 0.9}s">${esc(o.button || 'Continue')}</button></div></div>`, { quiet: true });
+    let done = false;
+    const go = () => { if (done) return; done = true; close(); if (o.onDone) o.onDone(); };
+    // a tap anywhere first reveals every line, then the button closes
+    root.addEventListener('click', () => root.classList.add('all'));
+    on(root.querySelector('#next'), go);
+    panelKeys = (e) => { if (['Enter', ' ', 'e', 'E', 'Escape'].includes(e.key)) { e.preventDefault(); if (!root.classList.contains('all')) root.classList.add('all'); else go(); } };
+  },
+  memory(mem, n, total, done) {
+    ui.storyCard({ kicker: `Ember of Memory · ${n} of ${total}`, title: mem.title, lines: mem.lines, portrait: mem.portrait, color: '#ffe9b0', cls: 'memory', button: 'Remember', onDone: done });
+  },
+
+  // -------------------------------------------------------------------------------- Chronicle (Ondine's lectern)
+  chronicle() {
+    const m = G.meta, st = m.stats, s = m.story;
+    const fresh = s.newMem || 0;
+    s.newMem = 0; saveMeta();
+    const realms = [0, 1, 2].map((r) => {
+      const rows = MEMORIES.filter((x) => x.realm === r).map((x, k) => {
+        const got = hasMemory(x.id);
+        const isNew = got && s.mem.indexOf(x.id) >= s.mem.length - fresh;
+        const hint = x.boss ? 'Its Guardian holds this one.' : `Waits somewhere in ${REALM_NAMES[r]}.`;
+        return got ? `<button class="row mem" data-mem="${x.id}"><img class="ic" alt="" src="${iconURL('memory', 40)}"><div class="tx"><div class="nm">${esc(x.title)}${isNew ? ' <span class="new">NEW</span>' : ''}</div><div class="ds">${esc(x.lines[0])}</div></div></button>`
+          : `<div class="row" style="opacity:.55"><img class="ic" alt="" src="${iconURL('lock', 40)}"><div class="tx"><div class="nm">Unremembered</div><div class="ds">${esc(hint)}</div></div></div>`;
+      }).join('');
+      return `<div class="sec">${esc(REALM_NAMES[r].replace(/^the /, ''))}</div><div class="rows">${rows}</div>`;
+    }).join('');
+    const bk = (id) => st.bossKills[id] || 0;
+    const records = `<div class="sec">Records</div><div class="stats">
+      <div>Descents <b>${m.runs}</b></div><div>Victories <b>${m.wins}</b></div>
+      <div>Foes slain <b>${st.kills}</b></div><div>Wraths <b>${st.wraths}</b></div>
+      <div>Flawless chambers <b>${st.flawless}</b></div><div>Best time <b>${m.bestTime ? fmtTime(m.bestTime) : '—'}</b></div>
+      <div>Gorvak felled <b>${bk('gorvak')}</b></div><div>Seraphine felled <b>${bk('seraphine')}</b></div>
+      <div>Azhkar felled <b>${bk('azhkar')}</b></div><div>Highest Penance <b>${m.maxPenance ? m.maxPenance - 1 : 0}</b></div></div>`;
+    const root = open(`<div class="panel" style="--c:#7ff0e8">
+      <div class="p-head"><img class="hicon" alt="" src="${iconURL('book', 44)}"><div class="grow"><h2>The Chronicle</h2><div class="sub">${s.mem.length} of ${MEMORIES.length} embers remembered</div></div></div>
+      <div class="p-body scroll">${realms}${records}</div>
+      <div class="p-foot"><button class="btn ghost" id="x">Close</button></div></div>`);
+    root.querySelectorAll('[data-mem]').forEach((b) => on(b, () => {
+      const x = MEMORIES.find((q) => q.id === b.dataset.mem);
+      close(true);
+      ui.storyCard({ kicker: 'Ember of Memory', title: x.title, lines: x.lines, portrait: x.portrait, color: '#ffe9b0', cls: 'memory', button: 'Back', onDone: () => ui.chronicle() });
+      el.overlay.firstElementChild.classList.add('all');
+    }, 'uiSelect'));
+    on(root.querySelector('#x'), () => close());
+    panelKeys = (e) => { if (e.key === 'Escape') close(); };
+  },
+
+  // -------------------------------------------------------------------------------- Oathstone
+  oaths() {
+    const render = (quiet) => {
+      const m = G.meta;
+      const list = OATHS.slice().sort((a, b) => (oathReady(b) - oathReady(a)) || (oathDone(a) - oathDone(b)));
+      const rows = list.map((o) => {
+        const done = oathDone(o), ready = oathReady(o), p = oathProgress(o);
+        const bar = `<div class="ob"><i style="width:${Math.round((p / o.goal) * 100)}%"></i><span>${p} / ${o.goal}</span></div>`;
+        const right = done ? '<div class="cost" style="color:#8ff0a8">KEPT</div>' : ready ? `<button class="btn small" data-claim="${o.id}">Claim</button>` : '';
+        const icColor = o.icon in { fire: 1, storm: 1, frost: 1, shadow: 1, blood: 1 } ? undefined : '#e8c27a';
+        return `<div class="row ${ready ? 'sel' : ''}" style="${done ? 'opacity:.55' : ''}"><img class="ic" alt="" src="${iconURL(o.icon, 40, { color: icColor })}">
+          <div class="tx"><div class="nm">${esc(o.name)}</div><div class="ds">${esc(o.desc)} <span style="color:#b89cff">→ ${esc(rewardText(o))}</span></div>${done ? '' : bar}</div>${right}</div>`;
+      }).join('');
+      const kept = OATHS.filter(oathDone).length;
+      const root = open(`<div class="panel" style="--c:#e8c27a">
+        <div class="p-head"><img class="hicon" alt="" src="${iconURL('oath', 44)}"><div class="grow"><h2>The Oathstone</h2><div class="sub">${kept} of ${OATHS.length} oaths kept</div></div><div class="purse"><img alt="" src="${iconURL('soulglass', 24)}">${m.glass}</div></div>
+        <div class="p-body scroll"><div class="rows">${rows}</div></div>
+        <div class="p-foot"><button class="btn ghost" id="x">Close</button></div></div>`, { quiet });
+      root.querySelectorAll('[data-claim]').forEach((b) => on(b, () => {
+        const r = claimOath(b.dataset.claim);
+        if (!r) { audio.sfx('uiDeny'); return; }
+        audio.sfx('oath');
+        if (r.glass) audio.sfx('soulglass');
+        ui.toast('Oath kept', r.memento ? 'Memento: ' + MEMENTOS[r.memento].name + '. Carry it from the Shrine.' : '+' + r.glass + ' soulglass', 3400);
+        hooks.onMetaChange && hooks.onMetaChange();
+        ui.updateHud();
+        render(true);
+      }, null));
+      on(root.querySelector('#x'), () => close());
+      panelKeys = (e) => { if (e.key === 'Escape') close(); };
+    };
+    render();
+  },
+
+  // -------------------------------------------------------------------------------- Shrine of mementos
+  shrine() {
+    const render = (quiet) => {
+      const m = G.meta;
+      m.story.mementoSeen = m.mementos.length; saveMeta();
+      const rows = Object.values(MEMENTOS).map((M) => {
+        const own = m.mementos.includes(M.id), sel = m.memento === M.id;
+        const right = sel ? '<div class="cost" style="color:#8ff0a8">CARRIED</div>' : own ? `<button class="btn small" data-mo="${M.id}">Carry</button>` : '';
+        return own ? `<div class="row ${sel ? 'sel' : ''}"><img class="ic" alt="" src="${iconURL(M.icon, 40, { color: M.color })}"><div class="tx"><div class="nm">${esc(M.name)}</div><div class="ds">${esc(M.desc)}</div></div>${right}</div>`
+          : `<div class="row" style="opacity:.5"><img class="ic" alt="" src="${iconURL('lock', 40)}"><div class="tx"><div class="nm">Unknown memento</div><div class="ds">${esc(M.from)}</div></div></div>`;
+      }).join('');
+      const root = open(`<div class="panel" style="--c:#ffb35a">
+        <div class="p-head"><img class="hicon" alt="" src="${iconURL('memento', 44)}"><div class="grow"><h2>Shrine of Mementos</h2><div class="sub">Carry one keepsake below</div></div></div>
+        <div class="p-body scroll"><div class="rows">${rows}</div></div>
+        <div class="p-foot"><button class="btn ghost" id="x">Close</button></div></div>`, { quiet });
+      root.querySelectorAll('[data-mo]').forEach((b) => on(b, () => { m.memento = b.dataset.mo; saveMeta(); hooks.onMetaChange && hooks.onMetaChange(); render(true); }, 'uiSelect'));
+      on(root.querySelector('#x'), () => close());
+      panelKeys = (e) => { if (e.key === 'Escape') close(); };
     };
     render();
   },
@@ -407,7 +564,7 @@ export const ui = {
     const root = open(`<div class="panel" style="--c:#ffe9b0">
       <div class="p-body">
         <div class="big win">THE FLAME RETURNS</div>
-        <p class="lead">Azhkar falls. The First Flame burns in your hands — for now.</p>
+        <p class="lead">${esc(victoryLine())}</p>
         <div class="stats"><div>Time <b>${fmtTime(s.time)}</b></div><div>Foes slain <b>${s.kills}</b></div><div>Boons <b>${s.boons}</b></div><div>Damage dealt <b>${s.dmg}</b></div><div>Weapon <b>${esc(s.weapon)}</b></div><div>Penance <b>${s.penance}</b></div></div>
         <div class="glassgain"><img alt="" src="${iconURL('soulglass', 26)}">+${s.glass} soulglass</div>
         <p class="note">Penance ${Math.min(10, s.penance + 1)} is now open at the Gate: a harder descent, richer in soulglass.</p>

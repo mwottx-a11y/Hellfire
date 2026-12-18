@@ -6,6 +6,8 @@ import { has, val, slotPatron, PATRONS } from './boons.js';
 import { blocksProjectile, outOfRoom, tileAt, HAZARD } from './world.js';
 import { audio } from './audio.js';
 import { vibrate } from './input.js';
+import { addWrath } from './wrath.js';
+import { memento } from './meta.js';
 
 export const BURN_DPS = 5;         // per stack
 export const MAX_BURN = 8;
@@ -33,24 +35,34 @@ export function clearCombat() {
 export function addBurn(e, stacks = 1) {
   if (e.dead) return;
   if (!e.burn) e.burnTick = 0.5;
-  e.burn = Math.min(MAX_BURN, (e.burn || 0) + stacks);
+  const before = e.burn || 0;
+  e.burn = Math.min(MAX_BURN, before + stacks);
   e.burnT = 3.6;
+  if (e.burn >= MAX_BURN && before < MAX_BURN && has('f_sun') && !(e.sunT > G.time)) {
+    e.sunT = G.time + 2;
+    const d = val('f_sun'), x = e.x, y = e.y;
+    later(0.1, () => {
+      fx.beam(x, y, x, y, '#ffe0a0', 0.25, 26, 420);
+      explosion(x, y, 110, '#ff7a2a', true);
+      aoe(x, y, 110, d, { kind: 'aoe', color: '#ffd166', knock: 200 });
+    });
+  }
 }
-export function addChill(e, stacks = 1) {
+export function addChill(e, stacks = 1, quiet) {
   if (e.dead || e.frozen > 0) return;
   if (e.freezeImmune > 0) stacks *= 0.34;
   e.chill = (e.chill || 0) + stacks / (e.chillRes || 1);
   e.chillT = 2.4;
-  if (e.chill >= MAX_CHILL) freeze(e);
+  if (e.chill >= MAX_CHILL) freeze(e, quiet);
 }
-function freeze(e) {
+function freeze(e, quiet) {
   e.chill = 0;
   e.frozen = e.boss ? 0.9 : 1.9;
   e.freezeImmune = e.boss ? 7 : 4.5;
   audio.sfx('freeze');
   fx.ring(...up(e.x, e.y, e.r), 6, e.r + 34, '#bfeeff', 0.3, 4);
   sparks(...up(e.x, e.y, e.r), 10, '#dff6ff', 220);
-  floatText(...up(e.x, e.y, e.r * 2 + 18), 'FROZEN', '#bfeeff', 13);
+  if (!quiet) floatText(...up(e.x, e.y, e.r * 2 + 18), 'FROZEN', '#bfeeff', 13);
   if (has('duo_steam') && e.burn > 0) {
     const d = val('duo_steam');
     later(0.12, () => { explosion(e.x, e.y, 120, '#ffe6c8'); aoe(e.x, e.y, 120, d, { kind: 'aoe', color: '#ffd9b0' }); });
@@ -113,6 +125,7 @@ function triggerDoom(e) {
   let d = e.doom; e.doom = 0;
   if (e.dead) return;
   if (has('duo_pyre')) d *= 1 + val('duo_pyre') / 100;
+  if (has('d_reaper')) d *= 1 + val('d_reaper') / 100;
   audio.sfx('doom');
   fx.blast(...up(e.x, e.y, e.r), 40, '#b06bff', 0.3);
   fx.ring(...up(e.x, e.y, e.r), 4, 54, '#d8a8ff', 0.3, 4);
@@ -123,13 +136,17 @@ function triggerDoom(e) {
     for (const o of G.enemies) if (!o.dead && dist(o.x, o.y, e.x, e.y) < 95 + o.r) addBurn(o, 3);
   }
   damageEnemy(e, d, { kind: 'doom', color: '#d8a8ff', noProc: true });
+  if (e.dead && has('d_reaper')) {
+    const n = nearestEnemy(e.x, e.y, 320);
+    if (n) { fx.bolt(...up(e.x, e.y, e.r), ...up(n.x, n.y, n.r), '#d8a8ff', 0.2, 2, 8); addDoom(n, d * 0.6); }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
 // Damage to enemies
 // ---------------------------------------------------------------------------------------------
-let moonCd = 0, hitSfxT = 0;
-export function tickCombatTimers(dt) { moonCd -= dt; hitSfxT -= dt; }
+let moonCd = 0, hitSfxT = 0, frenzyCd = 0;
+export function tickCombatTimers(dt) { moonCd -= dt; hitSfxT -= dt; frenzyCd -= dt; }
 
 /**
  * o: { kind:'attack'|'special'|'cast'|'dash'|'dot'|'bolt'|'aoe'|'doom', slot, angle, knock, crit (force), critBonus,
@@ -153,11 +170,14 @@ export function damageEnemy(e, amount, o = {}) {
   }
   let dmg = amount;
   if (isRent(e)) dmg *= 1.2;
+  if (e.boss && memento('crown')) dmg *= 1.15;
+  if (direct && p && p.frenzy > 0) dmg *= 1.4;
   if (e.frozen > 0) dmg *= 1.25 + val('i_brittle') / 100;
   if (e.burn > 0 && kind !== 'dot') dmg *= 1 + val('f_heart') / 100;
   if (direct && o.angle !== undefined && has('d_back') && Math.abs(angDiff(e.facing, o.angle)) < 1.0) dmg *= 1 + val('d_back') / 100;
   if (kind === 'bolt') {
     dmg *= 1 + val('s_over') / 100;
+    if (has('s_eye') && !o.echo && chance(val('s_eye') / 100)) later(0.14, () => { if (!e.dead) { fx.strike(e.x, e.y); audio.sfx('lightning', { volume: 0.4, pitch: 1.2 }); damageEnemy(e, amount, Object.assign({}, o, { echo: true })); } });
     if (e.chill > 0 && has('duo_snow')) { dmg *= 1 + val('duo_snow') / 100; addChill(e, 1.5); }
     if (has('duo_wild')) addBurn(e, 1);
   }
@@ -187,7 +207,8 @@ export function damageEnemy(e, amount, o = {}) {
   } else e.hp -= dmg;
   e.flash = 0.075;
   e.lastHit = G.time;
-  if (G.run) G.run.dmgDealt += dmg;
+  if (G.run && !e.dummy) { G.run.dmgDealt += dmg; addWrath(dmg * (kind === 'dot' ? 0.025 : 0.055)); }
+  if (direct && p && p.frenzy > 0 && frenzyCd <= 0) { frenzyCd = 0.25; healPlayer(1, true); }
   // knockback
   if (!armored && o.knock && o.angle !== undefined && !e.boss && !(e.frozen > 0)) {
     const k = o.knock / (e.mass || 1);
@@ -211,6 +232,12 @@ export function damageEnemy(e, amount, o = {}) {
     if (crit && has('duo_moon') && moonCd <= 0) { moonCd = 1; healPlayer(1); }
   }
   if (e.hp <= 0) { killEnemy(e, o); return dmg; }
+  if (e.frozen > 0 && !e.boss && has('i_zero') && e.hp < e.maxHp * val('i_zero') / 100) {
+    audio.sfx('shatter');
+    floatText(...up(e.x, e.y, e.r * 2 + 22), 'SHATTERED', '#dff6ff', 13);
+    debris(...up(e.x, e.y, e.r), 10, '#cfefff', 280);
+    e.hp = 0; killEnemy(e, o); return dmg;
+  }
   if (!o.noProc && o.slot) procSlot(o.slot, e, o);
   if (e.onHurt) e.onHurt(e, dmg, o);
   return dmg;
@@ -295,7 +322,11 @@ export function killEnemy(e, o = {}) {
   e.dead = true;
   const p = G.player;
   const run = G.run;
-  if (run) { run.kills++; }
+  if (run) {
+    run.kills++;
+    const st = G.meta.stats; st.kills = (st.kills || 0) + 1;
+    if (has('b_gorge')) healPlayer(Math.round(val('b_gorge')), true);
+  }
   const col = e.color || '#ff7a2a';
   if (e.frozen > 0) thaw(e, true);
   if (e.doomT > 0) e.doomT = 0;
@@ -332,8 +363,19 @@ export function damagePlayer(amount, o = {}) {
   const p = G.player;
   if (!p || p.dead || p.invuln > 0 || G.debug.god && !o.force) return false;
   if (G.mode !== 'run') return false;
+  if (G.run && G.run.ward) {
+    // the Warden's Key turns aside the first blow in each chamber
+    G.run.ward = false;
+    p.invuln = 0.75;
+    audio.sfx('shieldBlock'); audio.sfx('anvil', { volume: 0.4 });
+    fx.ring(...up(p.x, p.y, 16), 8, 50, '#e8c27a', 0.3, 4);
+    sparks(...up(p.x, p.y, 16), 10, '#ffe9b0', 260);
+    floatText(...up(p.x, p.y, 56), 'WARDED', '#e8c27a', 14);
+    return true;
+  }
   let dmg = amount * (1 - val('i_comfort') / 100);
   dmg = Math.max(1, Math.round(dmg));
+  addWrath(dmg * 0.8);
   p.hp -= dmg;
   p.invuln = o.hazard ? 0.55 : 0.75;
   p.hurtT = 0.25;
@@ -585,6 +627,12 @@ export function drawZones(c) {
 // ---------------------------------------------------------------------------------------------
 // Pickups (cinders burst out of enemies, then home in on the player)
 // ---------------------------------------------------------------------------------------------
+/** Vex's Lucky Coin: +35% cinders, rounded by chance so single cinders still count. */
+export function luckyCinders(n) {
+  if (!memento('coin')) return n;
+  const v = n * 1.35;
+  return Math.floor(v) + (Math.random() < v % 1 ? 1 : 0);
+}
 export function spawnPickup(kind, x, y, value = 1) {
   if (G.pickups.length > 120) { collect(G.pickups[0]); G.pickups[0].dead = true; }
   const a = rand(TAU), s = rand(60, 220);
@@ -593,7 +641,7 @@ export function spawnPickup(kind, x, y, value = 1) {
 function collect(k) {
   const run = G.run;
   if (!run) return;
-  if (k.kind === 'cinder') { run.cinders += k.value; run.cindersEarned += k.value; audio.sfx('coin', { pitch: rand(0.9, 1.25), volume: 0.55 }); }
+  if (k.kind === 'cinder') { const v = luckyCinders(k.value); run.cinders += v; run.cindersEarned += v; audio.sfx('coin', { pitch: rand(0.9, 1.25), volume: 0.55 }); }
   else if (k.kind === 'heal') healPlayer(k.value);
   if (hooks.onHud) hooks.onHud();
 }

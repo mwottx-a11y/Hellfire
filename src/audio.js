@@ -1010,6 +1010,32 @@ def('bossDeath', 0.9, (V) => {
 def('lavaSizzle', 0.36, (V) => { nz(V, 'highpass', 5200, 0, 0.5, 0.8, { att: 0.03, hold: 0.2, trem: [31, 0.7] }); nz(V, 'bandpass', 2600, 1100, 0.5, 0.6, { q: 0.8, att: 0.02 }); tone(V, 'sine', 190, 420, 0.06, 0.4, { at: 0.08 }); tone(V, 'sine', 240, 520, 0.05, 0.3, { at: 0.23 }); }, C1);
 def('step', 0.2, (V) => { nz(V, 'lowpass', 600, 200, 0.045, 1); tone(V, 'sine', 95, 60, 0.04, 0.6); }, C1);
 
+// — expansion: new weapons, wrath, story —
+def('spear', 0.5, (V) => { nz(V, 'bandpass', 1400, 4200, 0.1, 1, { q: 2.4, att: 0.015 }); tone(V, 'triangle', 520, 1100, 0.07, 0.25, { att: 0.01 }); nz(V, 'highpass', 6000, 0, 0.05, 0.2, { at: 0.03 }); }, C1);
+def('spearHeavy', 0.7, (V) => { nz(V, 'bandpass', 500, 3600, 0.22, 1, { q: 1.6, att: 0.05 }); tone(V, 'sawtooth', 160, 420, 0.18, 0.3, { att: 0.04 }); fm(V, 1180, 2.2, 1.4, 0.2, 0.3, { at: 0.08 }); tone(V, 'sine', 120, 55, 0.18, 0.6, { at: 0.1 }); }, C1);
+def('bowDraw', 0.35, (V) => { nz(V, 'bandpass', 900, 2400, 0.38, 0.7, { q: 6, att: 0.25 }); tone(V, 'triangle', 140, 230, 0.4, 0.35, { att: 0.3, vib: [11, 6] }); }, C1);
+def('bowReady', 0.3, (V) => { tone(V, 'sine', 1760, 0, 0.18, 0.7); tone(V, 'sine', 2637, 0, 0.22, 0.5, { at: 0.04 }); }, { rev: 0.3 });
+def('bowShot', 0.55, (V) => { tone(V, 'triangle', 220, 110, 0.12, 0.8); fm(V, 330, 1.5, 2, 0.16, 0.4); nz(V, 'bandpass', 2600, 6500, 0.16, 0.9, { q: 2.2, att: 0.01 }); nz(V, 'highpass', 7000, 0, 0.1, 0.3, { at: 0.04 }); }, C1);
+def('bowPerfect', 0.5, (V) => { notes(V, 'sine', [88, 95], 0.05, 0.35, 0.5); fm(V, 3520, 2.01, 1.2, 0.4, 0.4, { at: 0.02 }); nz(V, 'highpass', 6000, 9000, 0.3, 0.3, { att: 0.05 }); }, { rev: 0.45, del: 0.2 });
+def('volley', 0.6, (V) => { for (let i = 0; i < 6; i++) { nz(V, 'bandpass', rnd(2400, 4200), rnd(5000, 7000), 0.12, 0.6, { q: 2, at: i * 0.03 }); tone(V, 'triangle', rnd(190, 240), 100, 0.1, 0.35, { at: i * 0.03 }); } }, { vary: 1, rev: 0.2 });
+def('arrowHit', 0.45, (V) => { nz(V, 'bandpass', 2200, 700, 0.06, 1, { q: 1.6 }); tone(V, 'sine', 300, 120, 0.06, 0.6); tone(V, 'triangle', 900, 700, 0.05, 0.25, { at: 0.01 }); }, C1);
+def('hammerLift', 0.5, (V) => { nz(V, 'bandpass', 180, 900, 0.3, 1, { q: 1, att: 0.22 }); tone(V, 'sine', 70, 120, 0.28, 0.4, { att: 0.2 }); }, C1);
+def('leap', 0.6, (V) => { nz(V, 'bandpass', 300, 2600, 0.35, 1, { q: 1.2, att: 0.15 }); tone(V, 'sawtooth', 90, 320, 0.4, 0.3, { att: 0.2 }); tone(V, 'sine', 160, 600, 0.35, 0.3, { att: 0.15 }); }, { vary: 1, rev: 0.2 });
+def('dashStrike', 0.6, (V) => { nz(V, 'bandpass', 4200, 900, 0.16, 1, { q: 1.8, att: 0.01 }); fm(V, 1480, 1.5, 2.2, 0.18, 0.5); tone(V, 'sine', 200, 70, 0.12, 0.7, { at: 0.03 }); }, C1);
+def('wrathReady', 0.5, (V) => { for (const m of [62, 69, 74]) tone(V, 'sawtooth', mtof(m), 0, 0.7, 0.18, { att: 0.15, hold: 0.15 }); notes(V, 'triangle', [74, 78, 81, 86], 0.06, 0.5, 0.5); fm(V, mtof(98), 3.5, 2, 0.8, 0.3, { at: 0.24 }); }, { rev: 0.5, del: 0.25 });
+def('wrath', 1, (V) => {
+  const d = dist(V, 3, 2200);
+  tone(V, 'sine', 160, 30, 1.2, 1, { hold: 0.1 }); nz(V, 'lowpass', 5000, 100, 1.1, 1, { hold: 0.05 });
+  for (const m of [38, 45, 50, 57]) tone(V, 'sawtooth', mtof(m), mtof(m) * 0.98, 1.3, 0.25, { to: d, att: 0.02, hold: 0.3 });
+  notes(V, 'triangle', [74, 81, 86, 93], 0.05, 0.9, 0.45, { at: 0.08 }); nz(V, 'highpass', 3000, 9000, 0.9, 0.4, { at: 0.05, att: 0.1 });
+}, { rev: 0.6, del: 0.25, duck: 0.5, prio: 1 });
+def('memory', 0.5, (V) => { for (const m of [64, 71, 76, 83, 88]) fm(V, mtof(m), 3.01, 1.2, 2.2, 0.32, { at: (m - 64) * 0.012, att: 0.08 }); tone(V, 'sine', mtof(52), 0, 2.4, 0.4, { att: 0.6, hold: 0.4 }); nz(V, 'bandpass', 2000, 7000, 2, 0.15, { q: 4, att: 0.8 }); }, { rev: 0.8, del: 0.35, duck: 0.4, prio: 1 });
+def('story', 0.45, (V) => { for (const m of [45, 52, 57, 60]) tone(V, 'triangle', mtof(m), 0, 2.6, 0.3, { att: 0.9, hold: 0.6, vib: [4, 2] }); fm(V, mtof(76), 3.5, 1.5, 1.6, 0.25, { at: 0.6 }); }, { rev: 0.8, del: 0.3, duck: 0.45 });
+def('rescue', 0.55, (V) => { notes(V, 'triangle', [62, 66, 69, 74, 78, 81], 0.08, 0.8, 0.45); for (const m of [50, 57, 62]) tone(V, 'sawtooth', mtof(m), 0, 1.4, 0.18, { att: 0.3, hold: 0.4 }); fm(V, mtof(93), 3.5, 2, 1.2, 0.3, { at: 0.5 }); nz(V, 'highpass', 6000, 0, 1, 0.2, { at: 0.4, att: 0.3 }); }, { rev: 0.7, del: 0.3, duck: 0.4, prio: 1 });
+def('oath', 0.5, (V) => { fm(V, 220, 2.61, 3, 1.2, 0.7); fm(V, 330, 1.71, 2, 0.9, 0.4, { at: 0.05 }); notes(V, 'triangle', [69, 76, 81], 0.1, 0.8, 0.4, { at: 0.12 }); tone(V, 'sine', 110, 55, 0.5, 0.7); }, { rev: 0.6, del: 0.2 });
+def('talk', 0.22, (V) => { tone(V, 'triangle', rnd(420, 520), rnd(380, 460), 0.06, 0.6); nz(V, 'bandpass', 1400, 900, 0.05, 0.3, { q: 3 }); }, C1);
+def('dummyHit', 0.45, (V) => { nz(V, 'lowpass', 1400, 300, 0.1, 1); tone(V, 'sine', 140, 70, 0.1, 0.8); nz(V, 'bandpass', 600, 300, 0.08, 0.5, { q: 4, at: 0.02 }); }, C1);
+
 const SFX_NAMES = Object.keys(SFX);
 
 // Build and start one sfx at time t. Returns its end time.

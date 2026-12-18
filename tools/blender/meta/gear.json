@@ -1,1 +1,1 @@
-{"id": "gear", "cell": 240, "ax": 120.0, "ay": 120.0, "scale": 2.6087, "frames": ["blade", "chakram", "fist"], "anchors": {}}
+{"id": "gear", "cell": 380, "ax": 190.0, "ay": 190.0, "scale": 2.6027, "frames": ["blade", "chakram", "fist", "spear", "bow", "hammer", "arrow"], "anchors": {"tip": {"spear": [[63.0, 0.0]], "arrow": [[8.0, 0.0]]}, "nockB": {"bow": [[-7.6, 23.0]]}, "nockT": {"bow": [[-7.6, -23.0]]}, "head": {"hammer": [[26.0, 0.0]]}}}

@@ -230,3 +230,183 @@ export function drawPromptRing(c, it, t) {
   c.beginPath(); c.arc(it.x, it.y, (it.ring || 26) * 1.15, 0, TAU); c.stroke();
   c.setLineDash([]);
 }
+
+// ------------------------------------------------------------------------------------------------ the expanded Hearth
+/** Draw a hub character from its rendered sheet, turning toward the player. Returns false if the sheet is missing. */
+function npcSprite(c, it, id, t, period) {
+  if (!spriteReady(id)) return false;
+  const dir = npcDir(it), fr = (t % period) < 1.2 ? 'idle1' : 'idle';
+  NPC_O.sy = 1 + Math.sin(t * 1.9 + it.x) * 0.012;
+  drawSprite(c, id, fr, dir, it.x, it.y, NPC_O);
+  it._fr = fr; it._dir = dir;
+  return true;
+}
+
+/** Ilsa the Chainsmith. */
+export function drawIlsa(c, it, t) {
+  shadow(c, it.x, it.y + 2, 17, 6.5, 0.42);
+  if (npcSprite(c, it, 'ilsa', t, 6.2)) {
+    const a = spriteAnchor('ilsa', 'head', it._fr, it._dir, NPC_AN);
+    if (a) { c.globalCompositeOperation = 'lighter'; drawGlow(c, it.x + a[0], it.y + a[1] - 4, 16, '#ff7a2a', 0.18); c.globalCompositeOperation = 'source-over'; }
+    light(...up(it.x, it.y, 30), 130, '#ff9a4a', 0.45);
+    return;
+  }
+  const x = it.x, y = it.y - Math.sin(t * 1.9) * 1;
+  // broad body: rust tunic under a soot apron
+  c.fillStyle = '#6a2e1e';
+  c.beginPath(); c.moveTo(x - 15, y + 1); c.quadraticCurveTo(x - 19, y - 24, x - 10, y - 34); c.lineTo(x + 10, y - 34); c.quadraticCurveTo(x + 19, y - 24, x + 15, y + 1); c.quadraticCurveTo(x, y + 5, x - 15, y + 1); c.closePath(); c.fill();
+  c.strokeStyle = '#0b0710'; c.lineWidth = 1.5; c.stroke();
+  c.fillStyle = '#26201e'; c.beginPath(); c.moveTo(x - 9, y - 26); c.lineTo(x + 9, y - 26); c.lineTo(x + 11, y + 1); c.lineTo(x - 11, y + 1); c.closePath(); c.fill();
+  // arms with shackle cuffs
+  c.fillStyle = '#c08060'; c.fillRect(x - 19, y - 28, 6, 16); c.fillRect(x + 13, y - 28, 6, 16);
+  c.fillStyle = '#5a5a66'; c.fillRect(x - 20, y - 16, 8, 4); c.fillRect(x + 12, y - 16, 8, 4);
+  // head, hair with an ember streak
+  c.fillStyle = '#c08060'; c.beginPath(); c.arc(x, y - 41, 8.5, 0, TAU); c.fill(); c.stroke();
+  c.fillStyle = '#2a1a16'; c.beginPath(); c.arc(x, y - 44, 9, Math.PI, TAU); c.fill();
+  c.fillStyle = '#ff7a2a'; c.fillRect(x + 2, y - 52, 3, 10);
+  // hammer over the shoulder
+  c.save(); c.translate(x + 14, y - 30); c.rotate(-0.7);
+  c.fillStyle = '#4a3020'; c.fillRect(-2, -26, 4, 30);
+  c.fillStyle = '#6a6a76'; c.fillRect(-9, -34, 18, 10); c.fillStyle = '#9a9aa6'; c.fillRect(-9, -34, 18, 3);
+  c.restore();
+  light(...up(x, y, 30), 130, '#ff9a4a', 0.45);
+}
+
+/** Ondine, the Last Voice. */
+export function drawOndine(c, it, t) {
+  shadow(c, it.x, it.y + 2, 13, 5.5, 0.38);
+  if (npcSprite(c, it, 'ondine', t, 5.4)) {
+    const a = spriteAnchor('ondine', 'lantern', it._fr, it._dir, NPC_AN);
+    if (a) { c.globalCompositeOperation = 'lighter'; drawGlow(c, it.x + a[0], it.y + a[1], 16, '#5cf0d8', 0.5 + 0.1 * Math.sin(t * 3)); c.globalCompositeOperation = 'source-over'; }
+    light(...up(it.x, it.y, 26), 150, '#5cf0d8', 0.6);
+    return;
+  }
+  const x = it.x, y = it.y - Math.sin(t * 1.6) * 1.2;
+  // surplice
+  c.fillStyle = '#d8d4c8';
+  c.beginPath(); c.moveTo(x - 12, y + 1); c.quadraticCurveTo(x - 14, y - 20, x - 7, y - 30); c.lineTo(x + 7, y - 30); c.quadraticCurveTo(x + 14, y - 20, x + 12, y + 1); c.quadraticCurveTo(x, y + 4, x - 12, y + 1); c.closePath(); c.fill();
+  c.strokeStyle = '#0b0710'; c.lineWidth = 1.4; c.stroke();
+  c.fillStyle = '#1e5a5a'; c.fillRect(x - 3, y - 30, 6, 30);
+  // head, wet teal hair
+  c.fillStyle = '#9ad8d0'; c.beginPath(); c.arc(x, y - 37, 7.5, 0, TAU); c.fill(); c.stroke();
+  c.fillStyle = '#2a7a7a'; c.beginPath(); c.moveTo(x - 9, y - 38); c.quadraticCurveTo(x - 8, y - 48, x, y - 46); c.quadraticCurveTo(x + 8, y - 48, x + 9, y - 38); c.lineTo(x + 10, y - 24); c.lineTo(x + 6, y - 32); c.lineTo(x - 6, y - 32); c.lineTo(x - 10, y - 24); c.closePath(); c.fill();
+  c.fillStyle = '#0b0710'; c.beginPath(); c.ellipse(x, y - 34, 1.6, 2, 0, 0, TAU); c.fill();
+  // conch lantern
+  const lx = x - 14, ly = y - 18;
+  c.strokeStyle = '#8a7a6a'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x - 9, y - 22); c.lineTo(lx, ly - 6); c.stroke();
+  c.fillStyle = '#f0d8c8'; c.beginPath(); c.ellipse(lx, ly, 5, 6.5, 0.3, 0, TAU); c.fill();
+  c.globalCompositeOperation = 'lighter'; drawGlow(c, lx, ly, 16, '#5cf0d8', 0.6 + 0.1 * Math.sin(t * 3)); c.globalCompositeOperation = 'source-over';
+  // a drifting note
+  const k = (t * 0.4) % 1;
+  c.globalAlpha = Math.sin(k * Math.PI) * 0.6; c.fillStyle = '#7ff0e8'; c.font = '700 11px serif'; c.textAlign = 'center';
+  c.fillText('\u266A', x + 10 + k * 8, y - 50 - k * 22); c.globalAlpha = 1;
+  light(...up(x, y, 26), 150, '#5cf0d8', 0.6);
+}
+
+/** Ilsa's forge: a stone hearth with an anvil before it. Cold until she is free. */
+export function drawForge(c, it, t) {
+  const x = it.x, y = it.y, lit = !!it.lit;
+  shadow(c, x, y + 4, 40, 13, 0.45);
+  // hearth: a squat stone arch
+  c.fillStyle = '#3a2e30';
+  c.beginPath(); c.moveTo(x - 34, y - 4); c.lineTo(x - 34, y - 52); c.quadraticCurveTo(x, y - 78, x + 34, y - 52); c.lineTo(x + 34, y - 4); c.closePath(); c.fill();
+  c.strokeStyle = '#0b0710'; c.lineWidth = 1.6; c.stroke();
+  c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 1;
+  for (let k = 0; k < 4; k++) { c.beginPath(); c.moveTo(x - 34, y - 14 - k * 11); c.lineTo(x - 22, y - 14 - k * 11); c.moveTo(x + 22, y - 14 - k * 11); c.lineTo(x + 34, y - 14 - k * 11); c.stroke(); }
+  // mouth
+  c.fillStyle = lit ? '#2a0e06' : '#120c0e';
+  c.beginPath(); c.moveTo(x - 20, y - 8); c.lineTo(x - 20, y - 38); c.quadraticCurveTo(x, y - 56, x + 20, y - 38); c.lineTo(x + 20, y - 8); c.closePath(); c.fill();
+  if (lit) {
+    c.globalCompositeOperation = 'lighter';
+    drawGlow(c, x, y - 26, 56, '#ff7a2a', 0.55 + 0.1 * Math.sin(t * 7));
+    c.globalCompositeOperation = 'source-over';
+    drawFlame(c, x - 7, y - 10, 13, 22 + Math.sin(t * 9) * 3, t, undefined, 1.3);
+    drawFlame(c, x + 7, y - 10, 12, 19 + Math.sin(t * 8 + 1) * 3, t, undefined, 3.1);
+    drawFlame(c, x, y - 10, 16, 28 + Math.sin(t * 7 + 2) * 3, t, undefined, 2.2);
+  } else {
+    c.fillStyle = 'rgba(255,120,60,0.18)'; c.beginPath(); c.ellipse(x, y - 12, 12, 4, 0, 0, TAU); c.fill();
+  }
+  // anvil in front
+  const ax = x - 4, ay = y + 20;
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(ax, ay + 2, 18, 6, 0, 0, TAU); c.fill();
+  c.fillStyle = '#3a3640'; c.fillRect(ax - 7, ay - 14, 14, 14);
+  c.fillStyle = '#5a5664'; c.beginPath(); c.moveTo(ax - 20, ay - 22); c.lineTo(ax + 14, ay - 22); c.lineTo(ax + 22, ay - 18); c.lineTo(ax + 14, ay - 14); c.lineTo(ax - 16, ay - 14); c.closePath(); c.fill();
+  c.fillStyle = '#8a8696'; c.fillRect(ax - 20, ay - 23, 34, 2.5);
+  if (lit) {
+    // the odd spark off the anvil
+    const k = (t * 1.3) % 1;
+    if (k < 0.3) { c.globalCompositeOperation = 'lighter'; for (let i = 0; i < 4; i++) drawGlow(c, ax + Math.cos(i * 1.7) * k * 40, ay - 24 - Math.sin(i * 1.3 + 0.5) * k * 30, 3, '#ffc04a', 1 - k / 0.3); c.globalCompositeOperation = 'source-over'; }
+    light(...up(x, y, 26), 260, '#ff7a2a', 0.9 + 0.08 * Math.sin(t * 9));
+  }
+}
+
+/** Ondine's lectern: the Chronicle of recovered memories. */
+export function drawLectern(c, it, t) {
+  const x = it.x, y = it.y, warm = !!it.lit;
+  shadow(c, x, y + 3, 18, 6, 0.4);
+  c.fillStyle = '#3a2418'; c.fillRect(x - 4, y - 30, 8, 32);
+  c.fillStyle = '#4a3020'; c.beginPath(); c.moveTo(x - 12, y + 2); c.lineTo(x + 12, y + 2); c.lineTo(x + 8, y - 3); c.lineTo(x - 8, y - 3); c.closePath(); c.fill();
+  // slanted desk + open book
+  c.fillStyle = '#5a3a24'; c.beginPath(); c.moveTo(x - 20, y - 30); c.lineTo(x + 20, y - 30); c.lineTo(x + 16, y - 42); c.lineTo(x - 16, y - 42); c.closePath(); c.fill();
+  c.fillStyle = '#efe3c8'; c.beginPath(); c.moveTo(x - 17, y - 33); c.lineTo(x, y - 31); c.lineTo(x, y - 43); c.lineTo(x - 14, y - 45); c.closePath(); c.fill();
+  c.fillStyle = '#e4d6b8'; c.beginPath(); c.moveTo(x + 17, y - 33); c.lineTo(x, y - 31); c.lineTo(x, y - 43); c.lineTo(x + 14, y - 45); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(60,40,30,0.5)'; c.lineWidth = 0.8;
+  for (let k = 0; k < 4; k++) { c.beginPath(); c.moveTo(x - 13, y - 42 + k * 2.5); c.lineTo(x - 3, y - 41 + k * 2.5); c.moveTo(x + 3, y - 41 + k * 2.5); c.lineTo(x + 13, y - 42 + k * 2.5); c.stroke(); }
+  c.globalCompositeOperation = 'lighter';
+  drawGlow(c, x, y - 44, 30, warm ? '#7ff0e8' : '#ffe9b0', 0.3 + 0.08 * Math.sin(t * 2));
+  c.globalCompositeOperation = 'source-over';
+  // candle
+  c.fillStyle = '#e8dcc8'; c.fillRect(x + 18, y - 44, 4, 10);
+  drawFlame(c, x + 20, y - 44, 5, 9, t, undefined, 1.7);
+  light(...up(x, y, 40), 150, warm ? '#7ff0e8' : '#ffd9a0', 0.55);
+}
+
+/** The Oathstone: a standing slab carved with promises. Glows when an oath can be claimed. */
+export function drawOathstone(c, it, t) {
+  const x = it.x, y = it.y, ready = !!(it.alert && it.alert());
+  shadow(c, x, y + 3, 22, 7, 0.45);
+  c.fillStyle = '#2e2830';
+  c.beginPath(); c.moveTo(x - 15, y + 2); c.lineTo(x - 17, y - 48); c.quadraticCurveTo(x - 2, y - 66, x + 15, y - 52); c.lineTo(x + 15, y + 2); c.closePath(); c.fill();
+  c.strokeStyle = '#0b0710'; c.lineWidth = 1.6; c.stroke();
+  c.fillStyle = '#3e3640'; c.beginPath(); c.moveTo(x - 17, y - 48); c.quadraticCurveTo(x - 2, y - 66, x + 15, y - 52); c.lineTo(x + 11, y - 48); c.quadraticCurveTo(x - 2, y - 58, x - 13, y - 45); c.closePath(); c.fill();
+  const glow = ready ? 0.7 + 0.3 * Math.sin(t * 5) : 0.35;
+  c.strokeStyle = rgba('#e8c27a', glow); c.lineWidth = 1.6;
+  for (let k = 0; k < 5; k++) {
+    const ry = y - 42 + k * 8;
+    c.beginPath(); c.moveTo(x - 9, ry); c.lineTo(x - 3, ry - 3); c.lineTo(x + 2, ry); c.lineTo(x + 8, ry - 2); c.stroke();
+  }
+  c.globalCompositeOperation = 'lighter'; drawGlow(c, x, y - 30, ready ? 46 : 26, '#e8c27a', ready ? 0.45 : 0.15); c.globalCompositeOperation = 'source-over';
+  light(...up(x, y, 30), ready ? 180 : 100, '#e8c27a', ready ? 0.8 : 0.35);
+}
+
+/** Shrine of Mementos: a low altar with the five exiles' candles and the carried keepsake above it. */
+const SHRINE_FLAMES = ['#ff7a2a', '#ffe14a', '#8fd8ff', '#b06bff', '#ff3355'];
+export function drawShrine(c, it, t) {
+  const x = it.x, y = it.y;
+  shadow(c, x, y + 3, 26, 8, 0.4);
+  c.fillStyle = '#3a2a30'; c.fillRect(x - 24, y - 16, 48, 18);
+  c.fillStyle = '#5a4048'; c.fillRect(x - 27, y - 20, 54, 5);
+  c.strokeStyle = 'rgba(255,179,90,0.4)'; c.lineWidth = 1; c.strokeRect(x - 20, y - 13, 40, 11);
+  SHRINE_FLAMES.forEach((col, i) => {
+    const cx = x - 20 + i * 10;
+    c.fillStyle = '#e8dcc8'; c.fillRect(cx - 1.6, y - 26, 3.2, 6);
+    drawFlame(c, cx, y - 26, 4.5, 8 + Math.sin(t * 6 + i) * 1.2, t, [col, col, '#ffffff'], i * 1.7);
+  });
+  const M = it.memento && it.memento();
+  if (M) {
+    const fy = y - 50 + Math.sin(t * 2) * 3;
+    c.globalCompositeOperation = 'lighter'; drawGlow(c, x, fy, 28, M.color, 0.5); c.globalCompositeOperation = 'source-over';
+    drawIcon(c, M.icon, x, fy, 24, { color: M.color, glow: false });
+  }
+  light(...up(x, y, 30), 160, '#ffb35a', 0.55);
+}
+
+/** A bouncing "!" over anyone with something new to say. */
+export function drawAlert(c, x, y, t, col = '#ffd66a') {
+  const b = Math.abs(Math.sin(t * 4)) * 4;
+  c.globalCompositeOperation = 'lighter'; drawGlow(c, x, y - b, 14, col, 0.5); c.globalCompositeOperation = 'source-over';
+  c.fillStyle = '#120a10'; c.beginPath(); c.arc(x, y - b, 8.5, 0, TAU); c.fill();
+  c.strokeStyle = col; c.lineWidth = 2; c.stroke();
+  c.fillStyle = col; c.font = '900 12px Cinzel, serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('!', x, y - b + 0.5);
+}

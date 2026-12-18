@@ -1,12 +1,12 @@
-// Player-arranged touch controls: where the four action buttons sit and how big they are, kept separately for
+// Player-arranged touch controls: where the five action buttons sit and how big they are, kept separately for
 // portrait and landscape. The movement stick follows automatically: it takes the half of the screen the attack
 // button is not on, so the whole layout can be mirrored for left-handed play just by dragging.
 import { G } from './state.js';
 import { saveMeta } from './meta.js';
 import { clamp } from './util.js';
 
-const ACTS = ['attack', 'dash', 'special', 'cast'];
-const BASE = { attack: 88, dash: 66, special: 62, cast: 62 };     // default diameters, matching style.css
+const ACTS = ['attack', 'dash', 'special', 'cast', 'wrath'];
+const BASE = { attack: 88, dash: 66, special: 62, cast: 62, wrath: 56 };     // default diameters, matching style.css
 const MIN_SCALE = 0.75, MAX_SCALE = 1.4, EDGE = 4;
 const btn = (a) => document.getElementById('btn-' + a);
 const orient = () => (window.innerHeight > window.innerWidth ? 'portrait' : 'landscape');
