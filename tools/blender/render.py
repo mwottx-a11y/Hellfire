@@ -3,6 +3,7 @@
   python render.py wick imp          full quality -> assets/sprites/<id>.webp + tools/blender/meta/<id>.json
   python render.py imp --preview     fast draft of every frame -> $HF_TMP/<id>_preview.png (nothing written to the repo)
   python render.py imp --frames idle,attack --preview
+  python render.py imp --preview --look=soft      try another look than the SPEC's ('classic', 'soft' or 'toon')
   python render.py --all             every character in chars/
   python render.py --props pillar_vaults urn_choir     props (modules in props/)
   python render.py --props --all     every prop
@@ -23,4 +24,4 @@ frames = opts['--frames'].split(',') if opts.get('--frames') else None
 for cid in args:
     pkg = 'chars' if os.path.exists(os.path.join(lib.HERE, 'chars', cid + '.py')) else 'props'
     mod = importlib.import_module(pkg + '.' + cid)
-    lib.render_character(mod, frames=frames, preview='--preview' in opts)
+    lib.render_character(mod, frames=frames, preview='--preview' in opts, look=opts.get('--look') or None)

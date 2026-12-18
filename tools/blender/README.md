@@ -15,7 +15,8 @@ A module defines three things (see `chars/wick.py` and `chars/imp.py`):
 
 * `SPEC = dict(id=..., span=..., density=...)` - `span` is the width and height of one cell in game pixels
   (1 Blender unit = 10 game pixels); `density` is sprite pixels per game pixel (2.2 for ordinary enemies,
-  about 1.7 for bosses). Optional: `scene=dict(rim='#hex', rim_strength=..)`, `bloom`, `outline`, `exposure`, `target_z`.
+  about 1.7 for bosses). Optional: `scene=dict(rim='#hex', rim_strength=..)`, `bloom`, `outline`, `exposure`, `target_z`,
+  `samples`, and `look='toon'` for the chibi look (with `toon=dict(...)` overrides); see [STYLE.md](STYLE.md).
 * `FRAMES = [(name, pose_dict), ...]` - one row of the sheet per entry.
 * `build(root, pose)` - creates the model for that pose, parented (directly or through nodes) to `root`.
 * `STATES` and `WALK` - which frame the game shows for each AI state, and the walk-cycle frames in order.
@@ -31,6 +32,8 @@ Conventions:
   inside the cell with a few pixels to spare, including glow. Do not translate the whole body far from the origin:
   the game moves the character, the sprite only poses it.
 * Lighting is symmetric and fixed in `lib.py`; do not add lights. Glowing parts use `glow()`; their bloom is automatic.
+* Characters are being restyled to the chibi look described in [STYLE.md](STYLE.md) (faces with `Face`, a 'hit' frame,
+  toon shading). `review.py` makes old-vs-new and soft-vs-toon review sheets.
 
 Primitives in `lib.py` (all take `parent, loc, rot, scale, smooth, subsurf, bevel, solidify`):
 `ball`, `box`, `lathe`, `tube`, `limb`, `spike`, `plate`, `surface`, `torus`, `cut` (boolean), plus `mat`, `glow`,
