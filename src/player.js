@@ -1,6 +1,6 @@
 // The hero ("Wick"): movement, three weapons, dash, cast, interaction and procedural character art.
 import { G, hooks } from './state.js';
-import { drawSprite, spriteReady, dirIndex, spriteAnchor } from './sprites.js';
+import { drawSprite, spriteReady, dirIndex, spriteAnchor, hasFrame } from './sprites.js';
 import { TAU, clamp, lerp, rand, damp, angDiff, angTo, dist, dist2, chance, pick } from './util.js';
 import { input, consume } from './input.js';
 import { fx, sparks, embers, smoke, shake, hitstop, flashLight, drawGlow, drawFlame, shadow, light, particle, P_GLOW, P_SMOKE, worldToScreen, floatText, isoAngle, velAngle, groundAngle, up, PROJ_LIFT, ISO_X, ISO_Y, kick, springSq, sqX, sqY } from './gfx.js';
@@ -665,10 +665,11 @@ export function drawPlayer(c) {
   let fpx = x, fpy = y - 44;          // where the head flame burns
   if (spriteReady('wick')) {
     const dir = p.sprDir = dirIndex(p.state === 'dash' ? worldDash : worldAim, p.sprDir);
-    const fr = p.state === 'dash' ? 'dash' : (p.state === 'attack' || p.state === 'special') ? 'attack'
+    const fr = hurt && hasFrame('wick', 'hit') && p.state !== 'dash' ? 'hit' : p.state === 'dash' ? 'dash' : (p.state === 'attack' || p.state === 'special') ? 'attack'
       : spd > 30 ? 'run' + (((Math.floor(p.runPhase / TAU * 6) % 6) + 6) % 6) : 'idle';
     const breathe = fr === 'idle' ? 1 + Math.sin(t * 2.6) * 0.016 : 1;
-    SPR_O.sy = breathe; SPR_O.tint = hurt ? '#ffffff' : p.umbral > 0 ? '#b06bff' : null; SPR_O.tintA = hurt ? 1 : 0.22;
+    const white = hurt && (fr !== 'hit' || p.hurtT > 0.17);
+    SPR_O.sy = breathe; SPR_O.tint = white ? '#ffffff' : p.umbral > 0 ? '#b06bff' : null; SPR_O.tintA = white ? 1 : 0.22;
     drawSprite(c, 'wick', fr, dir, x, y, SPR_O);
     const an = spriteAnchor('wick', 'flame', fr, dir, SPR_AN);
     if (an) { fpx = x + an[0]; fpy = y + an[1] * breathe + 2; }

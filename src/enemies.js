@@ -1,6 +1,6 @@
 // Enemy roster: generator-driven AI ("brains"), spawning, shared update loop and procedural art.
 import { G, T } from './state.js';
-import { drawSprite, spriteReady, dirIndex, spriteAnchor, entityFrame } from './sprites.js';
+import { drawSprite, spriteReady, dirIndex, spriteAnchor, entityFrame, hasFrame } from './sprites.js';
 import { TAU, clamp, lerp, rand, randInt, chance, pick, angDiff, angTo, angApproach, dist, compact, mix, damp } from './util.js';
 import { fx, sparks, embers, smoke, shake, drawGlow, drawFlame, shadow, flashLight, light, up, kick, springSq, sqX, sqY } from './gfx.js';
 import { moveEntity, lineClear, flowDir, inHazard, randomFloorPoint, resolveCircle, tileAt, FLOOR } from './world.js';
@@ -656,7 +656,9 @@ function drawEnemySprite(c, e, flash, frozen, t) {
   const cfg = SPR[id] || SPR.imp;
   if (cfg.skip && cfg.skip(e)) return false;
   const dir = cfg.dir ? cfg.dir(e, t) : (e.sprDir = dirIndex(e.facing, e.sprDir));
-  const fr = cfg.frame ? cfg.frame(e, t) : entityFrame(id, e, cfg.rate);
+  // a flinch face for a moment after each hit, unless it is winding up or striking (those poses are the tells)
+  const flinch = !cfg.frame && !frozen && G.time - (e.lastHit || -9) < 0.22 && e.state !== 'windup' && e.state !== 'attack' && hasFrame(id, 'hit');
+  const fr = flinch ? 'hit' : cfg.frame ? cfg.frame(e, t) : entityFrame(id, e, cfg.rate);
   const o = SPR_O;
   o.sx = o.sy = 1;
   o.tint = flash ? '#ffffff' : frozen ? '#bfeeff' : e.chill > 2 ? '#8fd8ff' : null;

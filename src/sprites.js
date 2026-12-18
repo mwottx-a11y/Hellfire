@@ -32,6 +32,7 @@ export function loadSprites(ids = Object.keys(SPRITES)) {
 
 export const spriteReady = (id) => !!(sheets[id] && sheets[id].ready);
 export const spriteMeta = (id) => SPRITES[id];
+export const hasFrame = (id, f) => !!(SPRITES[id] && SPRITES[id].frames[f] !== undefined);
 
 // The camera is turned 45 degrees, so a character walking east in the world is seen heading up-right.
 const VIEW_YAW = Math.PI / 4;
