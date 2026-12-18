@@ -46,3 +46,62 @@ and direction, so the game can attach live effects (a flame, a charging glow) to
 
 It is a look test only: the room in it is hand-placed, not built the way the game builds rooms. The game adopted
 camera **D** from it (orthographic, turned 45 degrees, 30 degrees above the floor).
+
+## Environment textures (`env.py`)
+
+`env.py` makes the floor, wall and cliff textures for each realm (hub, vaults, choir, court). Each texture starts
+as numpy maps on a grid that wraps: stone layout, height, colour, roughness, glow and metal. The height map becomes a
+dense mesh with a margin that repeats the tile, so the shadows and ambient occlusion wrap too. Cycles renders one
+period with an orthographic camera at twice the size, and the result is scaled down. The exposure is set so the
+median stone value matches the realm's palette colour in `src/world.js`.
+
+    pip install scipy                                   # on top of the packages above
+    HF_TMP=/some/tmp python tools/blender/env.py --preview        # quick drafts -> $HF_TMP/env/*.png
+    HF_TMP=/some/tmp python tools/blender/env.py choir --only floor,wall
+    HF_TMP=/some/tmp python tools/blender/env.py                  # final -> assets/env/*.webp + src/envdata.js
+
+| texture | pixels | game px | view |
+|---|---|---|---|
+| `floor_<realm>.webp` | 480 x 480 | 192 x 192 (4 x 4 tiles) | top down, image right = east, image down = south; seamless both ways |
+| `wall_<realm>.webp`  | 240 x 300 | 96 x 120 | front view of a north wall; bottom row = foot of the wall; seamless left-right |
+| `cliff_<realm>.webp` | 240 x 260 | 96 x 104 | front view; top row = the floor's edge (a slab lip), then rock strata fading to transparent; seamless left-right |
+
+Lighting: floors are lit by a soft key from game north (the top of the image) at 58 degrees plus a fill. Walls and
+cliffs are lit by a key from above and slightly in front. Neither casts hard shadows. The layouts and flavour of
+each realm are set in the `FLOOR` and `WALL` tables and in the `if bn == ...` blocks of `floor_maps`, `wall_maps`
+and `cliff_maps`. Change `SEEDS` to get a different layout.
+
+## Props (`props/`)
+
+Props are built in Blender like the characters, but with a single direction (`dirs=[0]`), because they look the
+same from every side that matters. Every realm has these props:
+
+| id | frames | what |
+|---|---|---|
+| `pillar_<realm>`  | a, b | free-standing pillar on one floor tile (4.8 x 4.8 units, turned 45 degrees to the grid); b is weathered |
+| `brazier_<realm>` | a | bowl of glowing coals, no flame; anchor `fire` at the rim centre, for the game's live flame |
+| `urn_<realm>`     | v0, v1, v2 | three urn shapes |
+| `decor_<realm>`   | d0 .. d5 | low floor clutter (at most 4 units across and 3 tall) |
+| `column_<realm>`  | a | column set into the wall, facing game south; origin at the middle of its back edge on the floor; symmetric, so the game mirrors it for east walls |
+
+`props/_kit.py` holds the shared models, materials, palettes and cell sizes (`CELL`). Each `props/<id>.py` is a
+short module with the same `SPEC / FRAMES / build / STATES / WALK` interface as a character:
+
+    HF_TMP=/some/tmp python tools/blender/render.py pillar_vaults --preview
+    HF_TMP=/some/tmp python tools/blender/render.py --props --all && python tools/blender/pack.py
+
+`render.py` looks for an id in `chars/` first, then in `props/`. With `--props`, `--all` renders every prop.
+`pack.py` adds props to `src/spritedata.js` like characters, with empty `states` and `walk`.
+
+## Mock-up (`mockup.py`)
+
+`mockup.py` puts the textures and sprites together into a fake room for each realm, using the game's projection
+and an imitation of its lighting pass, to check scale, value and readability next to the characters:
+
+    HF_TMP=/some/tmp python tools/blender/mockup.py [realms] [--scale=2] [--raw]   # -> $HF_TMP/review/mock_<realm>.png
+    HF_TMP=/some/tmp python tools/blender/mockup.py --sheet                         # every prop frame -> $HF_TMP/review/props_sheet.png
+
+`--raw` leaves out the lighting pass. The mock-up uses the final textures in `assets/env` if they exist, and the
+preview textures in `$HF_TMP/env` otherwise.
+
+The fake room only roughly follows the game's room drawing, so use it as a look test, not as a reference.

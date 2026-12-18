@@ -49,6 +49,8 @@ SPECS = {
     'wall': dict(w=240, h=300, game=(96, 120)),
     'cliff': dict(w=240, h=260, game=(96, 104)),
 }
+# Dark, low-contrast stone smears badly at ordinary webp quality; at 100 (still lossy) a floor is about 40 KB.
+WEBP = dict(quality=100, method=6, use_sharp_yuv=True, alpha_quality=90)
 
 
 # --------------------------------------------------------------------------------------------
@@ -109,6 +111,13 @@ def edt(free, pad, wrap_y=True):
     p = np.pad(free, ((0, 0), (pad, pad)), mode='wrap')
     p = np.pad(p, ((pad, pad), (0, 0)), mode='wrap' if wrap_y else 'edge')
     return ndi.distance_transform_edt(p)[pad:-pad, pad:-pad]
+
+
+def smooth(a, sigma, wrap_y=True):
+    """Gaussian blur that wraps across (and down, if wrap_y). Used on distance fields: the distance to a pixel-staircase
+    boundary ripples, and on a steep bevel those ripples show up as stripes."""
+    a = ndi.gaussian_filter1d(a, sigma, axis=1, mode='wrap')
+    return ndi.gaussian_filter1d(a, sigma, axis=0, mode='wrap' if wrap_y else 'nearest')
 
 
 def sample(A, fx, fy, wrap_y=True):
@@ -210,50 +219,44 @@ def speckle(rng, shape, density, rmin, rmax, wrap_y=True):
 # Floor
 # --------------------------------------------------------------------------------------------
 FLOOR = {
-    # layout: 'rect' = random rectangles on an irregular lattice; 'poly' = irregular polygons (weighted Voronoi)
-    'hub':    dict(layout='rect', cell=1.6, warp=0.11, gap=0.085, bevel=0.30, height=0.32, rough=0.78, split=0.12, cracks=7, hollow=0.07, jitter=0.10),
+    # layout: 'ashlar' = rectangles of mixed sizes packed without a grid; 'poly' = irregular polygons (weighted Voronoi)
+    'hub':    dict(layout='ashlar', sizes=(2.3, 6.2), slabs=[(7.0, 5.6)], warp=0.11, gap=0.085, bevel=0.30, height=0.32, rough=0.78, split=0.12, cracks=7, hollow=0.07, jitter=0.10),
     'vaults': dict(layout='poly', rmin=1.15, rmax=3.0, warp=0.13, gap=0.085, bevel=0.28, height=0.34, rough=0.8, split=0.12, cracks=9, hollow=0.06, jitter=0.11),
-    'choir':  dict(layout='rect', cell=1.75, warp=0.10, gap=0.085, bevel=0.36, height=0.30, rough=0.42, split=0.2, cracks=8, hollow=0.09, jitter=0.09),
-    'court':  dict(layout='rect', cell=1.6, warp=0.04, gap=0.065, bevel=0.16, height=0.26, rough=0.38, split=0.06, cracks=5, hollow=0.035, jitter=0.07, rows=True),
+    'choir':  dict(layout='ashlar', sizes=(2.8, 7.0), slabs=[(8.0, 6.4)], aspect=1.8, warp=0.10, gap=0.085, bevel=0.36, height=0.30, rough=0.7, split=0.2, cracks=8, hollow=0.07, jitter=0.09),
+    'court':  dict(layout='ashlar', sizes=(2.4, 6.0), aspect=2.4, warp=0.04, gap=0.065, bevel=0.16, height=0.26, rough=0.6, split=0.06, cracks=5, hollow=0.03, jitter=0.07),
 }
-RECT_SIZES = [((1, 1), 0.5), ((2, 1), 2.4), ((1, 2), 2.4), ((2, 2), 5.0), ((3, 2), 3.6), ((2, 3), 3.6), ((3, 3), 1.6), ((4, 3), 0.8),
-              ((3, 4), 0.8), ((4, 2), 1.2), ((2, 4), 1.2), ((5, 4), 0.25)]
-ROW_SIZES = [((2, 1), 1.0), ((3, 1), 2.0), ((2, 2), 2.0), ((3, 2), 3.0), ((4, 2), 2.4), ((5, 2), 0.8), ((4, 3), 0.5), ((1, 1), 0.2)]
-
-
-def rect_layout(rng, n, sizes):
-    grid = -np.ones((n, n), int); k = 0
-    sz = [s for s, _ in sizes]; wt = np.array([w for _, w in sizes]); wt = wt / wt.sum()
-    for i in range(n):
-        for j in range(n):
-            if grid[i, j] >= 0: continue
-            w, h = sz[rng.choice(len(sz), p=wt)]
-            while w > 1 and any(grid[i, (j + a) % n] >= 0 for a in range(w)): w -= 1
-            while h > 1 and any(grid[(i + b) % n, (j + a) % n] >= 0 for a in range(w) for b in range(h)): h -= 1
-            for a in range(w):
-                for b in range(h): grid[(i + b) % n, (j + a) % n] = k
-            k += 1
-    return grid, k
-
-
 def floor_labels(rng, cfg, N, P):
+    """Stone label map on the torus. Returns (labels, count, rectangles or None); rectangles are (cx, cy, half w, half h) in px."""
     ppu = N / P
     yy, xx = np.mgrid[0:N, 0:N].astype(float) + 0.5
     wa = cfg['warp'] * ppu
     wx = noise(rng, (N, N), 1.6 * ppu) * wa + noise(rng, (N, N), 0.32 * ppu) * wa * 0.3
     wy = noise(rng, (N, N), 1.6 * ppu) * wa + noise(rng, (N, N), 0.32 * ppu) * wa * 0.3
     X = (xx + wx) % N; Y = (yy + wy) % N
-    if cfg['layout'] == 'rect':
-        n = max(4, round(P / cfg['cell']))
-        def edges():
-            w = rng.uniform(0.72, 1.28, n); w = w / w.sum() * N
-            return np.concatenate([[0], np.cumsum(w)])
-        ex, ey = edges(), edges()
-        ox, oy = rng.uniform(0, N, 2)
-        col = np.clip(np.searchsorted(ex, (X + ox) % N, side='right') - 1, 0, n - 1)
-        row = np.clip(np.searchsorted(ey, (Y + oy) % N, side='right') - 1, 0, n - 1)
-        grid, k = rect_layout(rng, n, ROW_SIZES if cfg.get('rows') else RECT_SIZES)
-        lab = grid[row, col]
+    if cfg['layout'] == 'ashlar':
+        # rectangles of chosen sizes scattered on the torus; every pixel joins the rectangle it is "deepest" in
+        # (a Voronoi diagram in a per-stone scaled Chebyshev metric): straight, square-ish joints, no long grid lines
+        lo, hi = cfg['sizes']; asp = cfg.get('aspect', 2.0)
+        rects = [(rng.uniform(0, P), rng.uniform(0, P), w / 2, h / 2) for w, h in cfg.get('slabs', [])]
+        fails = 0
+        while fails < 3000:
+            w_, h_ = lo + (hi - lo) * rng.random(2) ** 1.4
+            if max(w_, h_) / min(w_, h_) > asp: continue
+            c = rng.uniform(0, P, 2)
+            if all(abs(rel(c[0], q[0], P)) > (w_ / 2 + q[2]) * 0.9 or abs(rel(c[1], q[1], P)) > (h_ / 2 + q[3]) * 0.9 for q in rects):
+                rects.append((c[0], c[1], w_ / 2, h_ / 2)); fails = 0
+            else: fails += 1
+        R_ = np.array(rects) * ppu
+        k = len(R_)
+        for it in range(3):
+            best = np.full((N, N), np.inf); lab = np.zeros((N, N), int)
+            for i in range(k):
+                dd = np.maximum(np.abs(rel(X, R_[i, 0], N)) / R_[i, 2], np.abs(rel(Y, R_[i, 1], N)) / R_[i, 3])
+                m = dd < best; best[m] = dd[m]; lab[m] = i
+            if it < 2:
+                _, cx, cy = label_stats(lab, k, (N, N))
+                R_[:, 0], R_[:, 1] = cx, cy
+        return lab, k, R_
     else:
         seeds = []
         for _ in range(6000):
@@ -270,14 +273,14 @@ def floor_labels(rng, cfg, N, P):
             if it < 2:
                 _, cx, cy = label_stats(lab, k, (N, N))
                 S = S * 0.5 + np.stack([cx, cy], 1) * 0.5
-    return lab, k
+    return lab, k, None
 
 
 def floor_maps(bn, N=1536, P=19.2):
     pal = PAL[bn]; cfg = FLOOR[bn]
     rng = np.random.default_rng(SEEDS[bn])
     ppu = N / P; shape = (N, N)
-    lab0, k0 = floor_labels(rng, cfg, N, P)
+    lab0, k0, rects = floor_labels(rng, cfg, N, P)
     area, cx, cy = label_stats(lab0, k0, shape)
     yy, xx = np.mgrid[0:N, 0:N].astype(float) + 0.5
 
@@ -292,11 +295,11 @@ def floor_maps(bn, N=1536, P=19.2):
         sub = lab[m]; sub[side > 0] = k; lab[m] = sub; k += 1
     pad = int(2.2 * ppu)
     bo = boundary(lab0); bs = boundary(lab) & ~bo
-    d_o = edt(~bo, pad) / ppu; d_s = edt(~bs, pad) / ppu
+    d_o = smooth(edt(~bo, pad), 2.0) / ppu; d_s = smooth(edt(~bs, pad), 2.0) / ppu
 
     # chipped, irregular edges
     edge_n = noise(rng, shape, 0.05 * ppu) * 0.018 + noise(rng, shape, 0.16 * ppu) * 0.03
-    ch = chips(shape, bo, rng, int(k0 * 2.2), 0.1 * ppu, 0.36 * ppu) / ppu
+    ch = chips(shape, bo, rng, int(k0 * (0.6 if bn == 'court' else 1.4)), 0.08 * ppu, 0.26 * ppu) / ppu * 0.8
     gap = cfg['gap'] * (1 + 0.25 * noise(rng, shape, 0.6 * ppu))
     de = d_o - gap - ch + edge_n
     ds = d_s - 0.03 + edge_n * 0.6 - ch * 0.3
@@ -312,11 +315,13 @@ def floor_maps(bn, N=1536, P=19.2):
     area1, cx1, cy1 = label_stats(lab, k, shape)
     top = hk[lab] + (tx_[lab] * rel(xx, cx1[lab], N) + ty_[lab] * rel(yy, cy1[lab], N)) / ppu
     hol = np.clip(fbm(rng, shape, 0.9 * ppu, 3) + 0.2, 0, None) * sstep(0.15, 1.0, d_o) * cfg['hollow']
-    grain = fbm(rng, shape, 0.09 * ppu, 3) * 0.010 + noise(rng, shape, 0.025 * ppu) * 0.004
+    gk = 0.35 if bn == 'court' else 1.0
+    grain = (fbm(rng, shape, 0.22 * ppu, 3) * 0.008 + noise(rng, shape, 0.04 * ppu) * 0.0018) * gk
     pits = speckle(rng, shape, 0.0012 if bn == 'vaults' else 0.0005, 0.6, 1.8)
     cr = crack_mask(shape, lab, rng, cfg['cracks'], (0.7 * ppu, 2.6 * ppu), 0.12 * ppu)
-    grit = speckle(rng, shape, 0.004, 0.9, 2.2)
-    height = np.where(stone, prof * (top - hol + grain - pits * 0.03 - cr * 0.07), 0.0) + (1 - stone) * grit * 0.06 * (1 - sstep(0.0, 0.08, np.minimum(de, ds)))
+    grit = speckle(rng, shape, 0.0025, 0.7, 1.3)
+    micro = np.where(stone, prof * (grain - pits * 0.03 - cr * 0.07), 0.0) + (1 - stone) * grit * 0.035 * (1 - sstep(0.0, 0.08, np.minimum(de, ds)))
+    height = np.where(stone, prof * (top - hol), 0.0) + micro
     height += np.where(stone, 0.0, -0.02)
 
     # colour
@@ -327,68 +332,58 @@ def floor_maps(bn, N=1536, P=19.2):
     hue = rng.normal(0, 0.025, (k0, 3))
     col = to_lin(np.clip(base * val[:, None] * (1 + hue), 0, 1))
     alb = col[lab0] * (1 + 0.04 * rng.normal(0, 1, k)[lab][..., None])          # pieces of a broken slab differ a little
-    mott = 1 + 0.10 * fbm(rng, shape, 0.35 * ppu, 4) + 0.06 * noise(rng, shape, 0.05 * ppu)
+    mott = 1 + 0.10 * fbm(rng, shape, 0.5 * ppu, 3) + 0.025 * noise(rng, shape, 0.06 * ppu)
     alb = alb * mott[..., None]
     wear = (1 - prof) * stone                                                   # dusty, worn bevels
     dust = mixh(pal['floor'], '#8a8078', 0.35)
     alb = alb * (1 - 0.25 * wear[..., None]) + dust * 0.25 * wear[..., None]
     alb = alb * (1 - 0.16 * (hol / (cfg['hollow'] + 1e-6))[..., None] * 0.5)
-    joint_dust = np.clip(0.45 + 0.35 * noise(rng, shape, 0.06 * ppu) + grit * 0.6, 0, 1)
+    joint_dust = np.clip(0.35 + 0.3 * noise(rng, shape, 0.1 * ppu) + grit * 0.3, 0, 1)
     jcol = lin(pal['grout'])[None, None] * (1 - joint_dust[..., None]) + mixh(pal['grout'], pal['floor'], 0.75)[None, None] * joint_dust[..., None]
     jm = 1 - sstep(-0.02, 0.03, np.minimum(de, ds))
     alb = alb * (1 - jm[..., None]) + jcol * jm[..., None]
     alb = alb * (1 - 0.55 * cr[..., None]) * (1 - 0.35 * pits[..., None])
-    rough = np.full(shape, cfg['rough']) - 0.18 * hol / (cfg['hollow'] + 1e-6) * 0.5
+    rough = np.full(shape, cfg['rough']) - 0.1 * hol / (cfg['hollow'] + 1e-6) * 0.5
     rough = np.where(stone, rough, 0.95)
+    rough = np.maximum(rough, cr * 0.9)
     emit = np.zeros(shape + (3,)); metal = np.zeros(shape)
 
     if bn == 'vaults':
         # a few faint ember seams deep in the cracks, and soot
         hot = crack_mask(shape, lab, rng, 3, (1.0 * ppu, 2.2 * ppu), 0.1 * ppu)
         core = np.clip(hot - 0.35, 0, 1) / 0.65
-        emit += lin(pal['vein'])[None, None] * (core ** 1.5)[..., None] * 0.55
-        alb = alb * (1 - 0.6 * hot[..., None])
-        height -= hot * 0.06
+        emit += lin(pal['vein'])[None, None] * (core ** 2)[..., None] * 0.12
+        alb = alb * (1 - 0.5 * hot[..., None]) + lin('#3a0e06')[None, None] * ndi.gaussian_filter(core, 4, mode='wrap')[..., None] * 0.5
+        height -= hot * 0.06; micro -= hot * 0.06
         soot = np.clip(fbm(rng, shape, 1.4 * ppu, 3) - 0.6, 0, None)
         alb = alb * (1 - 0.28 * np.clip(soot, 0, 1)[..., None])
     if bn == 'choir':
         # standing water in the worn hollows (flat, dark and glossy), algae in the joints, pale water marks
         wl = np.where(stone, prof * top, 0) - (prof * (top - hol))
-        pool = sstep(0.025, 0.045, hol) * stone
-        height = np.where(pool > 0, np.maximum(height, prof * (top - cfg['hollow'] * 0.35)), height)
-        alb = alb * (1 - pool[..., None] * 0.45) + pool[..., None] * lin('#0e2a30') * 0.45
-        rough = rough * (1 - pool) + 0.04 * pool
+        pool = sstep(0.05, 0.065, hol) * stone * (cr < 0.05)
+        alb = alb * (1 - pool[..., None] * 0.18)
+        rough = rough * (1 - pool * 0.3) + 0.35 * pool * 0.3
         alg = np.clip(0.5 + 0.8 * noise(rng, shape, 0.12 * ppu), 0, 1) * np.clip(1.2 * fbm(rng, shape, 1.2 * ppu, 2), 0, 1)
         am = alg * np.clip(1 - sstep(0.0, 0.22, np.minimum(de, ds)), 0, 1)
-        alb = alb * (1 - am[..., None] * 0.75) + lin('#2f6a54')[None, None] * am[..., None] * 0.75
+        alb = alb * (1 - am[..., None] * 0.6) + lin('#2a5a4c')[None, None] * am[..., None] * 0.6
         stain = np.clip(np.abs(noise(rng, shape, 0.4 * ppu)) < 0.08, 0, 1) * stone * 0.5
         alb = alb * (1 + 0.25 * ndi.gaussian_filter(stain.astype(float), 2, mode='wrap')[..., None])
-    if bn == 'court':
-        # polished stone; one great slab framed by a thin gold inlay
-        big = int(np.argmax(area))
-        m = (lab0 == big) & (d_o > gap + 0.18) & (d_o < gap + 0.27)
-        m = ndi.gaussian_filter(m.astype(float), 0.8, mode='wrap')
-        gold = lin('#c89a48')
-        alb = alb * (1 - m[..., None]) + gold * m[..., None]
-        metal = np.maximum(metal, m)
-        rough = rough * (1 - m) + 0.3 * m
-        height -= m * 0.012
     if bn == 'hub':
         # soot from a century of hearth fires, and a few scorch marks
         sc = np.clip(fbm(rng, shape, 1.0 * ppu, 4) - 0.9, 0, None)
         alb = alb * (1 - 0.35 * np.clip(sc, 0, 1)[..., None])
 
     return dict(height=height, albedo=np.clip(alb, 0, 1), rough=np.clip(rough, 0.03, 1), emit=emit, metal=metal,
-                bump=height - blur_wrap(height, 0.15 * ppu), stone=stone & (cr < 0.1), size=(P, P), wrap_y=True)
+                bump=micro, stone=stone & (cr < 0.1), size=(P, P), wrap_y=True)
 
 
 # --------------------------------------------------------------------------------------------
 # Walls
 # --------------------------------------------------------------------------------------------
 WALL = {
-    'hub':    dict(courses=5, var=0.22, bw=(2.2, 4.6), gap=0.1, bevel=0.42, pillow=1.6, warp=0.08, protrude=0.25, rough=0.82),
-    'vaults': dict(courses=5, var=0.25, bw=(2.0, 4.8), gap=0.11, bevel=0.3, pillow=2.2, warp=0.09, protrude=0.3, rough=0.85),
-    'choir':  dict(courses=5, var=0.2, bw=(2.4, 4.8), gap=0.1, bevel=0.48, pillow=1.4, warp=0.08, protrude=0.2, rough=0.55),
+    'hub':    dict(courses=5, var=0.22, bw=(2.2, 4.6), gap=0.09, bevel=0.26, pillow=1.5, warp=0.08, protrude=0.25, rough=0.82),
+    'vaults': dict(courses=5, var=0.25, bw=(2.0, 4.8), gap=0.09, bevel=0.2, pillow=1.6, warp=0.09, protrude=0.3, rough=0.85),
+    'choir':  dict(courses=5, var=0.2, bw=(2.4, 4.8), gap=0.09, bevel=0.3, pillow=1.4, warp=0.08, protrude=0.2, rough=0.64),
     'court':  dict(courses=5, var=0.04, bw=(2.8, 4.8), gap=0.06, bevel=0.14, pillow=1.0, warp=0.025, protrude=0.12, rough=0.5),
 }
 WALL_U = (9.6, 12.0)
@@ -455,11 +450,10 @@ def wall_maps(bn, ppu=PPU):
 
     pad = int(1.5 * ppu)
     bo = boundary(lab, wrap_y=False)
-    d = edt(~bo, pad, wrap_y=False) / ppu
+    d = smooth(edt(~bo, pad, wrap_y=False), 2.0, False) / ppu
     zt = Hu - yy / ppu                                           # unwarped height above floor
-    d = np.minimum(d, np.where(zt < 0.3, 99, 99))                # (no joint at the very foot)
-    edge_n = noise(rng, shape, 0.05 * ppu) * 0.02 + noise(rng, shape, 0.18 * ppu) * 0.035
-    ch = chips(shape, bo, rng, int(k * 2.5), 0.1 * ppu, 0.45 * ppu, wrap_y=False) / ppu
+    edge_n = noise(rng, shape, 0.2 * ppu) * 0.03
+    ch = chips(shape, bo, rng, int(k * 1.3), 0.08 * ppu, 0.26 * ppu, wrap_y=False) / ppu * 0.7
     if bn == 'court': ch *= 0.4; edge_n *= 0.4
     de = d - cfg['gap'] - ch + edge_n
     bw = cfg['bevel'] * (0.8 + 0.4 * rng.random(k))[lab]
@@ -469,18 +463,18 @@ def wall_maps(bn, ppu=PPU):
     face[is_top] = 0.40
     face[is_pl] = 0.42 + cfg['protrude'] + 0.22
     area, cxk, cyk = label_stats(lab, k, shape)
-    tilt = rng.normal(0, 0.008, (k, 2))
+    tilt = rng.normal(0, 0.014, (k, 2))
     surf = face[lab] + (tilt[lab, 0] * rel(xx, cxk[lab], w) + tilt[lab, 1] * (yy - cyk[lab])) / ppu
-    rough_face = fbm(rng, shape, 0.35 * ppu, 4) * (0.045 if bn != 'court' else 0.012) + noise(rng, shape, 0.06 * ppu) * (0.012 if bn != 'court' else 0.004)
+    rough_face = fbm(rng, shape, 0.55 * ppu, 3) * (0.035 if bn != 'court' else 0.01) + noise(rng, shape, 0.07 * ppu) * (0.005 if bn != 'court' else 0.002)
     pits = speckle(rng, shape, 0.0016 if bn == 'vaults' else 0.0005, 0.7, 1.8, wrap_y=False)
     cr = crack_mask(shape, lab, rng, 6 if bn != 'court' else 2, (0.6 * ppu, 2.2 * ppu), 0.1 * ppu, wrap_y=False)
     stone = de > 0
     # the plinth's top edge is a broad chamfer that catches the light
     pl = is_pl[lab]
     cham = np.where(pl, np.clip((zt - (PLINTH - 0.4)) / 0.4, 0, 1) * 0.3, 0)
-    height = np.where(stone, prof * (surf - cham + rough_face - pits * 0.04 - cr * 0.08), 0.0)
-    mortar = fbm(rng, shape, 0.08 * ppu, 3)
-    height += np.where(stone, 0, 0.05 + 0.02 * mortar)
+    mortar = fbm(rng, shape, 0.15 * ppu, 2)
+    micro = np.where(stone, prof * (rough_face - pits * 0.04 - cr * 0.08), 0.01 * mortar)
+    height = np.where(stone, prof * (surf - cham), 0.03) + micro
 
     # colour
     fa, fb = srgb(pal['wallFace']), srgb(pal['wallLow'])
@@ -496,7 +490,7 @@ def wall_maps(bn, ppu=PPU):
     alb = alb * (1 - 0.3 * cr[..., None]) * (1 - 0.3 * pits[..., None])
     grime = np.clip(1 - zt / Hu, 0, 1)
     alb = alb * (1 - 0.22 * (zt / Hu) ** 1.6)[..., None]                    # soot and shadow gather under the coping
-    jcol = mixh(pal['wallDark'], pal['wallFace'], 0.35)[None, None] * (1 + 0.25 * mortar[..., None])
+    jcol = mixh(pal['wallDark'], pal['wallFace'], 0.3)[None, None] * (1 + 0.1 * mortar[..., None])
     jm = 1 - sstep(-0.02, 0.04, de)
     alb = alb * (1 - jm[..., None]) + jcol * jm[..., None]
     rough = np.where(stone, cfg['rough'], 0.95)
@@ -509,38 +503,38 @@ def wall_maps(bn, ppu=PPU):
         hot_k = rng.choice(blocks, 3, replace=False)
         def pick():
             i = rng.choice(hot_k); return (cyk[i] + rng.normal(0, 0.3 * ppu), cxk[i] + rng.normal(0, 0.4 * ppu))
-        hot = crack_mask(shape, lab, rng, 3, (1.2 * ppu, 2.4 * ppu), 0.1 * ppu, wrap_y=False, bias=math.pi / 2, pick=pick)
+        hot = crack_mask(shape, lab, rng, 3, (1.4 * ppu, 2.6 * ppu), 0.1 * ppu, wrap_y=False, bias=math.pi / 2, pick=pick) * 0.85
         core = np.clip(hot - 0.3, 0, 1) / 0.7
-        emit += lin(pal['vein'])[None, None] * (core ** 1.4)[..., None] * 0.9
-        glow_halo = ndi.gaussian_filter(core, 6, mode='wrap')
-        alb = alb * (1 - 0.6 * hot[..., None]) + lin('#5a1a08')[None, None] * glow_halo[..., None] * 0.15
-        height -= hot * 0.07
+        emit += lin(pal['vein'])[None, None] * (core ** 2)[..., None] * 0.13
+        glow_halo = ndi.gaussian_filter(core, 5, mode='wrap')
+        alb = alb * (1 - 0.6 * hot[..., None]) + lin('#5a1a08')[None, None] * glow_halo[..., None] * 0.6
+        height -= hot * 0.07; micro -= hot * 0.07
     if bn == 'choir':
         streak = np.clip(fbm(rng, shape, 0.08 * ppu, 3, sy=2.5 * ppu), -2, 2)
         wet = sstep(0.2, 1.2, streak) * (0.5 + 0.5 * (zt < 7))
         alb = alb * (1 - 0.3 * wet[..., None])
-        rough = rough * (1 - 0.7 * wet) + 0.12 * 0.7 * wet
+        rough = rough * (1 - 0.6 * wet) + 0.28 * 0.6 * wet
         alg_n = np.clip(fbm(rng, shape, 0.12 * ppu, 4, sy=0.5 * ppu) * 0.6 + 0.2, 0, 1)
         low = sstep(3.2, 0.6, zt + noise(rng, shape, 0.6 * ppu) * 0.6)
         drip = np.clip(fbm(rng, shape, 0.05 * ppu, 2, sy=1.2 * ppu) - 0.5, 0, 1)
         near_joint = 1 - sstep(0.0, 0.5, d)
-        alg = np.clip(low * alg_n * 1.6 + drip * near_joint * 0.7 + jm * 0.5, 0, 1)
-        alb = alb * (1 - 0.7 * alg[..., None]) + lin('#2c6650')[None, None] * 0.7 * alg[..., None]
-        height += alg * 0.015
+        alg = np.clip(low * alg_n * 1.4 + drip * near_joint * 0.6 + jm * 0.25, 0, 1)
+        alb = alb * (1 - 0.6 * alg[..., None]) + lin('#22504a')[None, None] * 0.6 * alg[..., None]
+        height += alg * 0.015; micro += alg * 0.015
     if bn == 'court':
         gold = lin('#c8a050')
         bands = (np.abs(zt - (PLINTH + 0.02)) < 0.09) | (np.abs(zt - cz[-2]) < 0.07)
         bands = ndi.gaussian_filter(bands.astype(float), 0.8)
         alb = alb * (1 - bands[..., None]) + gold * bands[..., None]
         metal = np.maximum(metal, bands); rough = rough * (1 - bands) + 0.28 * bands
-        height = height * (1 - bands) + (0.36 + 0.02 * noise(rng, shape, 0.05 * ppu)) * bands
+        height = height * (1 - bands) + (0.36 + 0.02 * noise(rng, shape, 0.05 * ppu)) * bands; micro = micro * (1 - bands)
         emit += lin(pal['inlay'])[None, None] * bands[..., None] * 0.035
     if bn == 'hub':
         soot = np.clip(fbm(rng, shape, 0.25 * ppu, 3, sy=1.5 * ppu) * 0.5 + 0.2, 0, 1) * (zt / Hu) ** 2
         alb = alb * (1 - 0.35 * soot[..., None])
 
     return dict(height=height, albedo=np.clip(alb, 0, 1), rough=np.clip(rough, 0.03, 1), emit=emit, metal=metal,
-                bump=height - ndi.gaussian_filter(height, 0.12 * ppu, mode='nearest'), stone=stone & ~pl & (lab != k - 1) & (cr < 0.1),
+                bump=micro, stone=stone & ~pl & (lab != k - 1) & (cr < 0.1),
                 size=(Wu, Hu), wrap_y=False, floor=pal['floor'])
 
 
@@ -559,87 +553,98 @@ def cliff_maps(bn, ppu=PPU):
     yy, xx = np.mgrid[0:h, 0:w].astype(float) + 0.5
     zt = Hu - yy / ppu                                       # height above the bottom of the image
     dep = Hu - zt                                            # depth below the floor's edge
-    wx = noise(rng, shape, 0.9 * ppu) * 0.18 * ppu
-    wz = noise(rng, (h, w), 1.4 * ppu, 0.5 * ppu) * 0.12 * ppu
-    X = (xx + wx) % w; D = (yy + wz) / ppu
-    # strata: bands of varied thickness under the lip, sloping a little
-    tilt = noise(rng, (h, w), 3.0 * ppu, 9 * ppu) * 0.6
-    thick = rng.uniform(0.55, 1.5, 20); tops = LIP + 0.25 + np.concatenate([[0], np.cumsum(thick)])
-    lay = np.clip(np.searchsorted(tops, D + tilt, side='right') - 1, 0, len(thick) - 1)
-    # each layer breaks into blocks of different widths
-    lab = np.zeros(shape, int); k = 0
-    for L in range(len(thick)):
-        m = lay == L
-        if not m.any(): continue
-        js = course_layout(rng, (0.7, 2.6), Wu, None)
-        idx = np.searchsorted(js, X[m] / ppu) % len(js)
-        lab[m] = k + idx; k += len(js)
-    lip_js = course_layout(rng, (2.6, 4.8), Wu, None)
+    # rock: jagged strata. Layers 0.45-1.25 units thick with ragged bedding joints (deep), broken into blocks by
+    # fewer, slanted fractures (shallow). Each layer juts out by its own amount and is tilted up a little, so its top
+    # catches the key; the layers recede the deeper they are.
+    xu = xx / ppu
+    def n1(s, amp):                                          # periodic 1D noise along x (px scale s), as a row
+        return noise(rng, (1, w), s)[0] * amp
     lipm = dep < LIP
-    lab[lipm] = k + np.searchsorted(lip_js, (xx[lipm] + wx[lipm] * 0.2) % w / ppu) % len(lip_js); k_lip = k; k += len(lip_js)
+    bounds = []; y0 = LIP + 0.22
+    while y0 < Hu + 1.5:
+        bounds.append(y0 + n1(1.2 * ppu, 0.16) + n1(0.25 * ppu, 0.05) + np.abs(n1(0.5 * ppu, 0.09)) * (len(bounds) > 0))
+        y0 += rng.uniform(0.45, 1.25)
+    bounds = np.array(bounds)                                 # (layers, w) in units below the floor's edge
+    L = (dep[None] > bounds[:, None, :]).sum(0) - 1           # -1 = lip and undercut, 0.. = rock layers
+    nL = len(bounds)
+    blk = np.zeros(shape, int)
+    for li in range(nL):
+        m = L == li
+        if not m.any(): continue
+        xs = course_layout(rng, (1.4, 3.8), Wu, None)
+        mid = bounds[li].mean() + 0.4
+        sl = rng.uniform(-0.45, 0.45)
+        xj = (xu + sl * (dep - mid) + noise(rng, shape, 0.15 * ppu, 0.08 * ppu) * 0.06) % Wu
+        blk[m] = np.searchsorted(xs, xj[m]) % len(xs)
+    lip_js = course_layout(rng, (2.6, 4.8), Wu, None)
+    blk[lipm] = np.searchsorted(lip_js, xu[lipm]) % len(lip_js)
+    L = np.where(lipm, -2, L)
+    _, lab = np.unique((L + 2) * 64 + blk, return_inverse=True); lab = lab.reshape(shape); k = lab.max() + 1
     pad = int(1.2 * ppu)
-    bo = boundary(lab, wrap_y=False)
-    d = edt(~bo, pad, wrap_y=False) / ppu
-    ch = chips(shape, bo, rng, int(k * 1.6), 0.12 * ppu, 0.5 * ppu, wrap_y=False) / ppu
-    rough_n = fbm(rng, shape, 0.5 * ppu, 5)
-    de = d - 0.05 - ch * 0.8 + noise(rng, shape, 0.08 * ppu) * 0.04
-    # relief: every block juts out by its own amount; lower layers recede into the dark
-    out = rng.uniform(0.0, 0.55, k) + rng.normal(0, 0.12, k)
-    lay_k = np.zeros(k, int); lay_k[lab.ravel()] = lay.ravel()
-    out = out + rng.uniform(-0.15, 0.2, 21)[np.clip(lay_k, 0, 20)]
-    out[k_lip:] = 1.15 + rng.uniform(-0.03, 0.03, k - k_lip)
-    bw = 0.28 + 0.25 * rng.random(k)
+    bo_h = boundary(L, wrap_y=False)
+    bo = boundary(lab, wrap_y=False); bo_v = bo & ~bo_h
+    dh = smooth(edt(~bo_h, pad, wrap_y=False), 2.0, False) / ppu
+    dv = smooth(edt(~bo_v, pad, wrap_y=False), 2.0, False) / ppu
+    ch = chips(shape, bo, rng, int(k * 2.0), 0.1 * ppu, 0.4 * ppu, wrap_y=False) / ppu
+    de = dh - 0.035 - ch * 0.6 + noise(rng, shape, 0.15 * ppu) * 0.03
+    area, cxk, cyk = label_stats(lab, k, shape)
+    Lk = np.zeros(k, int); Lk[lab.ravel()] = L.ravel()
+    lout = rng.uniform(0.2, 0.8, nL + 2) - 0.4 * np.clip(np.arange(-2, nL) / max(nL - 1, 1), 0, 1)
+    out = lout[Lk + 2] + rng.normal(0, 0.07, k)
+    gx = rng.normal(0, 0.1, k); gz = rng.uniform(-0.6, -0.05, k)
+    isl = Lk == -2
+    out[isl] = 1.25 + rng.uniform(-0.03, 0.03, isl.sum()); gx[isl] = 0; gz[isl] = 0
+    plane = out[lab] + (gx[lab] * rel(xx, cxk[lab], w) - gz[lab] * (yy - cyk[lab])) / ppu
+    bw = 0.1 + 0.12 * rng.random(k)
     t = np.clip(de / bw[lab], 0, 1)
-    prof = 1 - (1 - t) ** 1.7
-    # a layer's top edge is a ledge: it bulges forward a little at the top of each band
-    pos = np.clip((D + tilt - tops[lay]) / thick[lay], 0, 1)
-    ledge = np.where(lipm, 0, 0.18 * np.exp(-pos * 5) - 0.1 * pos)
-    recede = -0.35 * np.clip((dep - LIP) / (Hu - LIP), 0, 1)
-    surf = out[lab] + ledge + recede + rough_n * 0.07 + noise(rng, shape, 0.05 * ppu) * 0.015
-    lipm_f = lipm.astype(float)
-    # lip: the slab's edge, with a rounded arris at the very top that catches the light
+    prof = (1 - (1 - t) ** 1.6) * (1 - 0.5 * (1 - np.clip((dv - 0.01) / 0.16, 0, 1)) ** 2)
+    rough_n = fbm(rng, shape, 0.45 * ppu, 4)
+    fine = noise(rng, shape, 0.12 * ppu) * 0.02 + noise(rng, shape, 0.04 * ppu) * 0.006
+    surf = plane + rough_n * 0.06
     arris = np.clip(dep / 0.22, 0, 1)
-    lip_surf = 1.15 - 0.18 * (1 - np.sqrt(1 - (1 - arris) ** 2)) + noise(rng, shape, 0.1 * ppu) * 0.012
+    lip_surf = 1.25 - 0.18 * (1 - np.sqrt(1 - (1 - arris) ** 2)) + noise(rng, shape, 0.1 * ppu) * 0.012
     surf = np.where(lipm, lip_surf, surf)
-    height = np.where(de > 0, prof * surf, 0.0) + (1 - (de > 0)) * (0.0 + 0.06 * rough_n)
-    # dark gap under the lip
-    under = (dep >= LIP) & (dep < LIP + 0.25)
-    height = np.where(under, np.minimum(height, 0.1), height)
+    micro = np.where(de > 0, prof * fine * (1 - lipm * 0.7), 0.0)
+    height = np.where(de > 0, prof * surf, 0.0) + micro
+    under = (dep >= LIP) & (dep < LIP + 0.22)
+    height = np.where(under, np.minimum(height, 0.05), height)
     stone = de > 0
 
-    # colour: strata in slightly different tones, darker with depth; the lip in floor stone
+    # colour: bands of slightly different stone, darker with depth; the lip in floor stone
     fa, fd = srgb(pal['wallFace']), srgb(pal['wallLow'])
-    tone = rng.uniform(0, 1, 21)
-    base_l = fa[None] * (1 - tone[:, None] * 0.6) + fd[None] * tone[:, None] * 0.6
-    base_l = base_l * (1 + rng.normal(0, 0.08, 21))[:, None]
-    alb = to_lin(np.clip(base_l, 0, 1))[np.clip(lay, 0, 20)]
-    alb = alb * (1 + rng.normal(0, 0.07, k))[lab][..., None]
-    alb = alb * (1 + 0.14 * fbm(rng, shape, 0.4 * ppu, 4))[..., None]
+    band = np.floor((zt + noise(rng, shape, 2.0 * ppu, 0.8 * ppu) * 0.3) / 0.9).astype(int) % 7
+    tone = rng.uniform(0, 1, 7)
+    bc = to_lin(np.clip((fa[None] * (1 - tone[:, None]) + fd[None] * tone[:, None]) * (1 + rng.normal(0, 0.1, 7))[:, None], 0, 1))
+    alb = bc[band] * (1 + rng.normal(0, 0.08, k))[lab][..., None]
+    alb = alb * (1 + 0.12 * fbm(rng, shape, 0.5 * ppu, 3))[..., None]
     lipc = to_lin(srgb(pal['floor']) * 0.55 + srgb(pal['trim']) * 0.45)
     alb = np.where(lipm[..., None], lipc[None, None] * (1 + 0.08 * noise(rng, shape, 0.3 * ppu))[..., None], alb)
     dark = lin(pal['wallDark'])
     fade = np.clip((dep - LIP) / (Hu * 0.62), 0, 1) ** 1.1
-    alb = alb * (1 - fade[..., None] * 0.55) + dark * fade[..., None] * 0.3
+    alb = alb * (1 - fade[..., None] * 0.5) + dark * fade[..., None] * 0.3
     jm = 1 - sstep(-0.02, 0.05, de)
+    jv = (1 - sstep(0.0, 0.06, dv)) * 0.4
     alb = alb * (1 - jm[..., None] * 0.6) + dark * jm[..., None] * 0.6
+    alb = alb * (1 - jv[..., None])
     alb = np.where(under[..., None], dark * 1.2, alb)
-    rough = np.where(lipm, 0.7, 0.9)
+    rough = np.where(lipm, 0.7, 0.88)
     emit = np.zeros(shape + (3,)); metal = np.zeros(shape)
     if bn == 'choir':
-        drip = np.clip(fbm(rng, shape, 0.06 * ppu, 3, sy=1.8 * ppu) - 0.4, 0, 1)
-        alb = alb * (1 - 0.4 * drip[..., None]) + lin('#2c6650') * 0.25 * drip[..., None] * (dep < 4)[..., None]
-        rough = rough * (1 - 0.6 * drip) + 0.1 * drip
-    if bn in ('vaults', 'hub'):
-        vein = crack_mask(shape, lab, rng, 4 if bn == 'vaults' else 2, (0.8 * ppu, 2.0 * ppu), 0.1 * ppu, wrap_y=False, bias=math.pi / 2,
-                          pick=lambda: (rng.uniform(0.45, 0.7) * h, rng.uniform(0, w)))
-        emit += lin(pal['vein'])[None, None] * (np.clip(vein - 0.35, 0, 1) ** 1.4)[..., None] * 0.6
-        alb = alb * (1 - 0.5 * vein[..., None])
+        drip = np.clip((fbm(rng, shape, 0.16 * ppu, 3, sy=2.6 * ppu) - 0.9) / 1.2, 0, 1) * (1 - fade)
+        alb = alb * (1 - 0.35 * drip[..., None]) + lin('#22504a') * 0.25 * drip[..., None]
+        rough = rough * (1 - 0.5 * drip) + 0.3 * 0.5 * drip
+    if bn in ('vaults', 'hub', 'court'):
+        vein = crack_mask(shape, lab, rng, {'vaults': 5, 'hub': 2, 'court': 3}[bn], (0.8 * ppu, 1.8 * ppu), 0.1 * ppu, wrap_y=False, bias=math.pi / 2,
+                          pick=lambda: (rng.uniform(0.35, 0.62) * h, rng.uniform(0, w)))
+        core = np.clip(vein - 0.35, 0, 1) / 0.65
+        emit += lin(pal['vein'])[None, None] * (core ** 2)[..., None] * (0.1 if bn != 'court' else 0.16)
+        alb = alb * (1 - 0.5 * vein[..., None]) + lin(pal['vein'])[None, None] * 0.12 * ndi.gaussian_filter(core, 5)[..., None]
     # alpha: solid at the top, fading over the bottom ~45%, a little ragged
     za = zt / Hu + noise(rng, (h, w), 0.5 * ppu, 0.3 * ppu) * 0.035
     alpha = sstep(0.0, 0.46, za)
     return dict(height=height, albedo=np.clip(alb, 0, 1), rough=rough, emit=emit, metal=metal,
-                bump=height - ndi.gaussian_filter(height, 0.12 * ppu, mode='nearest'), stone=stone & ~lipm & (dep < 4.5) & (dep > LIP + 0.3),
-                size=(Wu, Hu), wrap_y=False, alpha=alpha, lip=lipm & (dep > 0.25), vein=pal['vein'], floor=pal['floor'])
+                bump=micro, stone=stone & ~lipm & (dep < 4.5) & (dep > LIP + 0.3),
+                size=(Wu, Hu), wrap_y=False, alpha=alpha, open_top=True, lip=lipm & (dep > 0.25), vein=pal['vein'], floor=pal['floor'])
 
 
 # --------------------------------------------------------------------------------------------
@@ -694,12 +699,13 @@ def image(name, arr, color=True):
 
 def heightfield(maps, step, margin):
     """Mesh in local XY (x across, y up the image, z = height) covering the map plus a margin; plus its material."""
-    Wu, Hu = maps['size']; H = maps['height']
+    Wu, Hu = maps['size']; H = maps['height'] - maps['bump']
     hpx, wpx = H.shape; ppu = wpx / Wu
     xs = np.arange(-margin, Wu + margin + 1e-6, step)
     ys = np.arange(-margin if maps['wrap_y'] else -0.4, Hu + margin + 1e-6, step)
     X, Y = np.meshgrid(xs, ys)
     Zh = sample(H, X * ppu, (Hu - Y) * ppu, maps['wrap_y'])
+    if maps.get('open_top'): Zh = np.where(Y > Hu, 0.0, Zh)
     nx, ny = len(xs), len(ys)
     co = np.stack([X, Y, Zh], -1).reshape(-1, 3).astype(np.float32)
     i = (np.arange(ny - 1)[:, None] * nx + np.arange(nx - 1)[None, :]).ravel()
@@ -710,6 +716,14 @@ def heightfield(maps, step, margin):
     me.polygons.add(len(quads)); me.polygons.foreach_set('loop_start', np.arange(0, quads.size, 4, dtype=np.int32))
     me.update(calc_edges=True)
     me.polygons.foreach_set('use_smooth', np.ones(len(quads), bool))
+    # shading normals straight from the height map's gradient: a triangulated grid on steep bevels would stripe
+    gy, gx = np.gradient(H)
+    hx = gx * ppu; hy = -gy * ppu                       # d height / d x, d height / d y (y up the image)
+    nx_ = sample(-hx, X * ppu, (Hu - Y) * ppu, maps['wrap_y']); ny_ = sample(-hy, X * ppu, (Hu - Y) * ppu, maps['wrap_y'])
+    if maps.get('open_top'): nx_ = np.where(Y > Hu, 0.0, nx_); ny_ = np.where(Y > Hu, 0.0, ny_)
+    nrm = np.stack([nx_, ny_, np.ones_like(nx_)], -1).reshape(-1, 3)
+    nrm /= np.linalg.norm(nrm, axis=1, keepdims=True)
+    me.normals_split_custom_set_from_vertices(nrm.astype(np.float32))
     ob = bpy.data.objects.new('hf', me); bpy.context.scene.collection.objects.link(ob)
 
     m = bpy.data.materials.new('hf'); m.use_nodes = True
@@ -761,19 +775,19 @@ def render_maps(kind, maps, out_w, out_h, samples, ss=2):
         world('#a89cb4', 0.55)
         # key from game north (image top), high and soft; a dim fill from the south-west without shadows
         sun('key', (0.0, -math.cos(R(58)), -math.sin(R(58))), '#fff0dc', 2.6, angle=28)
-        sun('fill', (0.5, 0.7, -0.75), '#b8c0ff', 0.35, angle=40, shadow=False)
+        f = sun('fill', (0.5, 0.7, -0.75), '#b8c0ff', 0.35, angle=40, shadow=False); f.visible_glossy = False
     else:
         ob = heightfield(maps, 0.025, 1.4)
         ob.rotation_euler = (R(90), 0, 0)                 # local y -> up, height -> towards the camera (-Y)
         cam.data.ortho_scale = max(Wu, Hu)
         cam.location = (Wu / 2, -40, Hu / 2); cam.rotation_euler = (R(90), 0, 0)
-        world('#a89cb4', 0.5)
-        sun('key', (0.0, math.sin(R(32)), -math.cos(R(32))), '#fff0dc', 2.6, angle=24)
+        world('#a89cb4', 0.65)
+        sun('key', (0.0, math.sin(R(40)), -math.cos(R(40))), '#fff0dc', 2.6, angle=26)
         if kind == 'wall':
             plane('floor', (Wu + 6, 10), (Wu / 2, -5, 0.0), maps.get('floor', '#3a2a2a'))
         else:
             plane('top', (Wu + 6, 10), (Wu / 2, 5.0, Hu), maps.get('floor', '#3a2a2a'))
-            sun('under', (0.0, 0.35, 1.0), pal_vein, 0.55, angle=40, shadow=False)
+            u = sun('under', (0.0, 0.35, 1.0), pal_vein, 0.55, angle=40, shadow=False); u.visible_glossy = False
     os.makedirs(TMPD, exist_ok=True)
     rgba = lib._render(os.path.join(TMPD, f'_r_{kind}'))
     return lib._down(rgba, ss)[..., :3]
@@ -823,7 +837,7 @@ def build(bn, kind, preview=False):
     if not preview:
         os.makedirs(OUT, exist_ok=True)
         p = os.path.join(OUT, f'{kind}_{bn}.webp')
-        im.save(p, 'WEBP', quality=85, method=6, alpha_quality=90)
+        im.save(p, 'WEBP', **WEBP)
         print(f'  {p}: {im.width}x{im.height}, {os.path.getsize(p) // 1024} KB (maps {t1 - t0:.0f}s, render {time.time() - t1:.0f}s)', flush=True)
     else:
         print(f'  preview {kind}_{bn} (maps {t1 - t0:.0f}s, render {time.time() - t1:.0f}s)', flush=True)
