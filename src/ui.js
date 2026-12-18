@@ -189,7 +189,7 @@ export const ui = {
       el.wrathBar.querySelector('span').textContent = 'R · ' + WRATHS[wp].name.toUpperCase();
     }
     const wOn = !!run;
-    if (last.wOn !== wOn) { last.wOn = wOn; el.wrathBar.classList.toggle('off', !wOn); }
+    if (last.wOn !== wOn) { last.wOn = wOn; el.wrathBar.classList.toggle('off', !wOn); el.bWrath.classList.toggle('off', !wOn); }
     const boss = G.boss && !G.boss.dead ? G.boss : null;
     if (boss) {
       const k = Math.round(clamp(boss.hp / boss.maxHp, 0, 1) * 500) / 500;
@@ -217,6 +217,7 @@ export const ui = {
     restart(el.toast);
     clearTimeout(ui._tt); ui._tt = setTimeout(() => el.toast.classList.add('hidden'), ms);
   },
+  hideToast() { clearTimeout(ui._tt); el.toast.classList.add('hidden'); },
   banner(title, sub = '') {
     el.banner.querySelector('.b-title').textContent = title;
     el.banner.querySelector('.b-sub').textContent = sub;

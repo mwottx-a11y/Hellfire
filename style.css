@@ -92,12 +92,12 @@ body.portrait #toast { top: calc(92px + var(--sat)); }
 #btn-special { width: 62px; height: 62px; right: calc(104px + var(--sar)); bottom: calc(98px + var(--sab)); --c: #ff7a2a; }
 #btn-cast { width: 62px; height: 62px; right: calc(24px + var(--sar)); bottom: calc(128px + var(--sab)); --c: #ff5a8a; }
 #btn-wrath { width: 56px; height: 56px; right: calc(98px + var(--sar)); bottom: calc(176px + var(--sab)); --c: #ffb35a; }
-#btn-wrath .cd { background: conic-gradient(transparent calc((1 - var(--cd, 1)) * 360deg), rgba(4, 2, 6, 0.82) 0); }
+#btn-wrath .cd { background: conic-gradient(transparent calc(var(--cd, 0) * 360deg), rgba(4, 2, 6, 0.82) 0); }
 #btn-wrath img { opacity: 0.45; transition: opacity 0.2s; }
 #btn-wrath.full img { opacity: 1; }
 #btn-wrath.full { animation: wrathReady 0.9s ease-in-out infinite; border-width: 3px; }
 @keyframes wrathReady { 50% { box-shadow: 0 0 30px var(--c), 0 0 60px color-mix(in srgb, var(--c) 50%, transparent), inset 0 0 14px var(--c); transform: scale(1.08); } }
-#btn-wrath.off { display: none; }
+body:not(.layout-edit) #btn-wrath.off { display: none; }
 body:not(.touch) .act, body:not(.touch) #stick-zone, body:not(.touch) .touch-only { display: none; }
 #stick-zone.right { left: auto; right: 0; }
 /* arranging the controls (Pause > Controls) */

@@ -3,7 +3,7 @@
 An original isometric action roguelite for phones (and desktop browsers). You are Wick, a small flame.
 The Ashen King stole the First Flame and sealed it below three realms. Go and take it back.
 
-No build step and no runtime dependencies: about 9,000 lines of plain JavaScript modules.
+No build step and no runtime dependencies: about 11,500 lines of plain JavaScript modules.
 The world, effects, icons, music and sound are drawn and synthesised at runtime. The characters
 are small 3D models, scripted and rendered in Blender, shipped as sprite sheets in
 `assets/sprites/` (see `tools/blender/README.md`).
@@ -32,31 +32,50 @@ more of them**. Held upright, a phone gets a small "turn sideways" tip at the he
 | Special | upper-left action button | K, X or right click |
 | Dash | » button | Space or Shift |
 | Cast | upper-right action button | L, Q or C |
+| Wrath | the round button above Special, once it blazes | R or V |
 | Interact | the attack button turns into a hand | E, F or Enter |
 | Pause / build | pause button, or tap your boon icons | Esc or P |
 
 Touch play auto-aims at the nearest foe. With a mouse you aim with the cursor. Movement follows the screen:
 pushing the stick up walks Wick up the screen, whichever way that is in the room.
 
-On a touch screen the four action buttons can be moved and resized: **Pause → Controls → Move & resize buttons**, then drag
+On a touch screen the five action buttons can be moved and resized: **Pause → Controls → Move & resize buttons**, then drag
 each one to where your thumb rests. Portrait and landscape keep separate layouts, and the movement area switches to whichever
 side the attack button is not on, so dragging the buttons to the left gives a left-handed layout.
 
 ## The loop
 
-- **The Last Hearth** (hub): talk to Mother Soot, spend soulglass at the Reliquary on permanent
-  upgrades, pick a weapon at the Armory, then walk through the Gate.
+- **The Last Hearth** (hub) grows as the story does:
+  - **Mother Soot** at the pyre, and later **Ilsa the Chainsmith** (freed from the Vaults) and
+    **Ondine, the Last Voice** (risen from the Choir). Each has conversations that unlock as you progress;
+    a "!" marks someone with something new to say.
+  - **Reliquary**: permanent upgrades for soulglass.
+  - **Armory / Forge**: weapons. Ilsa forges the bow and hammer once she is free.
+  - **Training Yard**: three dummies that can't die, with a running damage-per-second readout.
+  - **Chronicle**: the Embers of Memory you have found, and your records.
+  - **Oathstone**: sixteen long-term goals that pay soulglass or mementos.
+  - **Shrine of Mementos**: carry one keepsake into each descent (more health, a ward against the first
+    blow in each chamber, faster Wrath, a patron's favour, and so on).
 - **A descent** is three realms of seven chambers: five fights, a peddler's shop with a healing
   font, then a guardian. Each cleared chamber gives the reward shown over the door you chose.
 - **Boons** come from five exiled patrons (fire, storm, frost, shadow, blood). Each can rewrite
   your Attack, Special, Dash or Cast, or grant a passive blessing. Holding boons from two patrons
   unlocks their Pact. Boons come in four rarities and can be stoked to higher levels.
 - **Anvil runes** change how your weapon itself behaves.
+- **Wrath** fills as you deal and take damage. Unleash it for the ultimate of the patron you carry the
+  most boons from (Pyrefall, Storm Crown, Long Winter, Night of Knives, Feeding Frenzy), or Wick's own
+  Flare before any patron has answered. Holding two boons from one patron can bring a **Legendary** boon.
+- **Dash strike**: attack right out of a dash for a harder, lunging hit with any weapon.
+- **The story** comes in pieces: nine Embers of Memory (two wait behind doors in each realm, the third
+  is the Guardian's to give), conversations at the Hearth, and Guardians whose words change each time
+  you return.
 - Death sends you home with the soulglass you found. Winning unlocks **Penance** levels: harder
   descents that pay more.
 
-Three weapons: Ashbrand (three-hit blade), the Halo (returning chakram), Cinder Gauntlets (fast
-flurry and an uppercut).
+Six weapons: Ashbrand (three-hit blade), the Halo (returning chakram), Cinder Gauntlets (fast
+flurry and an uppercut), Pyrelance (long thrusts; throw it and it bursts where it lands), Emberstring
+(hold to draw; release in the flash for a perfect, piercing shot; a seven-arrow volley) and Anvilfall
+(slow crushing swings with shockwaves; leap onto a foe from above).
 
 ## The view
 
@@ -76,12 +95,17 @@ step down to a kerb wherever floor lies behind them, so a wall never hides somew
 | `src/state.js` | the shared game state object |
 | `src/gfx.js` | canvas setup, the isometric projection, particles, effects, lighting, post-processing |
 | `src/world.js` | room generation, collision, flow-field pathing, room art (floor, far walls, cliffs, pillars, doors) |
-| `src/player.js` | the hero: movement, weapons, dash, cast, drawing |
+| `src/player.js` | the hero: movement, the first three weapons, dash, cast, drawing |
+| `src/arsenal.js` | the spear, bow and hammer: combos, specials, drawing |
+| `src/wrath.js` | the Wrath meter and the six ultimates |
+| `src/story.js` | memories, conversations, Guardian lines, rescues, migrating older saves |
+| `src/oaths.js` | the Oathstone's goals and rewards |
 | `src/enemies.js`, `src/bosses.js` | enemy and boss behaviours (generator-based), sprite presentation, fallback drawings |
 | `src/combat.js` | damage, status effects, projectiles, telegraphs, pickups |
 | `src/boons.js` | patrons, boons, pacts, runes and the offer logic |
-| `src/run.js` | the run: encounters, rewards, shop, bosses, the hub |
-| `src/meta.js` | saved progress and permanent upgrades |
+| `src/run.js` | the run: encounters, rewards, shop, bosses, the hub and its stations |
+| `src/meta.js` | saved progress, permanent upgrades, weapons, mementos |
+| `src/props.js` | hub stations, shop wares and the people of the Hearth |
 | `src/ui.js` | HUD and every menu (DOM) |
 | `src/audio.js` | WebAudio music sequencer and sound effects |
 | `src/icons.js` | every icon and portrait, drawn in code |

@@ -146,6 +146,7 @@ function updateHub(dt) {
 // ---------------------------------------------------------------------------------------------
 export function startRun() {
   const m = G.meta;
+  ui.hideToast();                    // a Hearth hint must not follow Wick through the gate
   m.runs++;
   const pen = penanceMods(m.penance || 0);
   G.run = {
@@ -547,7 +548,7 @@ function bossCleared() {
     later(1.6, () => onBossDown(id, () => later(0.3, () => ui.victory(runStats()))));
   } else {
     audio.music(MUSIC_OF[run.biome]); audio.setIntensity(0);
-    later(1.2, () => onBossDown(id, () => {}));
+    onBossDown(id, () => {});        // memory, memento and rescue cards pause the room until read
   }
 }
 
