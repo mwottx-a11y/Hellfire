@@ -525,7 +525,7 @@ function dashThrough(p, room, L) {
     }
     // the drag starts inside the pool and runs out across clean floor
     const sx = s.x + ca * s.r * 0.35 + (p.x - s.x) * 0.3, sy = s.y + sa * s.r * 0.35 + (p.y - s.y) * 0.3;
-    stamps.push({ k: 4, x: sx, y: sy, ang: a, len: (s.r * 0.9 + 34) * k, w: Math.min(10, 4 + s.r * 0.2), b: s.b, seed: (Math.random() * 1e6) | 0 });
+    stamps.push({ k: 4, x: sx, y: sy, ang: a, len: (s.r * 0.9 + 34) * k, w: Math.min(15, 6 + s.r * 0.3), b: s.b, seed: (Math.random() * 1e6) | 0 });
     if (L === 'full') audio.sfx('squelch', { volume: 0.5, pitch: 1.2 });
   }
 }
@@ -601,10 +601,13 @@ function paintSmear(c, s) {
     const wk = pass ? 0.55 : 1;
     c.fillStyle = pass ? s.b.c : s.b.d;
     c.globalAlpha = pass ? 0.85 : 0.9;
+    // stays broad for most of its length and ends in a rounded tip, so the drag reads on clean floor
+    const P = (u, v) => [s.x + ca * u + nx * v * W * wk, s.y + sa * u + ny * v * W * wk];
     c.beginPath();
-    c.moveTo(s.x + nx * W * wk, s.y + ny * W * wk);
-    c.quadraticCurveTo(s.x + ca * L * 0.5 + nx * W * 0.8 * wk, s.y + sa * L * 0.5 + ny * W * 0.8 * wk, s.x + ca * L, s.y + sa * L);
-    c.quadraticCurveTo(s.x + ca * L * 0.5 - nx * W * 0.8 * wk, s.y + sa * L * 0.5 - ny * W * 0.8 * wk, s.x - nx * W * wk, s.y - ny * W * wk);
+    c.moveTo(...P(0, 1));
+    c.bezierCurveTo(...P(L * 0.35, 1), ...P(L * 0.75, 0.65), ...P(L * 0.94, 0.32));
+    c.quadraticCurveTo(...P(L * 1.04, 0), ...P(L * 0.94, -0.32));
+    c.bezierCurveTo(...P(L * 0.75, -0.65), ...P(L * 0.35, -1), ...P(0, -1));
     c.closePath(); c.fill();
   }
   c.globalAlpha = 0.8; c.strokeStyle = s.b.d; c.lineCap = 'round';
