@@ -472,7 +472,9 @@ export function drawEffects(c, ground) {
 const texts = [];
 export function floatText(x, y, text, color = '#fff', size = 16, o) {
   if (texts.length > 40) texts.shift();
-  texts.push({ x: isoX(x, y) + rand(-8, 8), y: isoY(x, y), vy: (o && o.vy) || -70, vx: rand(-25, 25), text: String(text), color, size, t: 0, dur: (o && o.dur) || 0.75, bold: !o || o.bold !== false });
+  const t = { x: isoX(x, y) + rand(-8, 8), y: isoY(x, y), vy: (o && o.vy) || -70, vx: rand(-25, 25), text: String(text), color, size, t: 0, dur: (o && o.dur) || 0.75, bold: !o || o.bold !== false };
+  texts.push(t);
+  return t;
 }
 export function updateTexts(dt) {
   let w = 0;

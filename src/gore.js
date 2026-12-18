@@ -45,6 +45,8 @@ const FOES = {
 };
 const MILD_OK = new Set(['bone', 'straw', 'button', 'patch', 'plate', 'rock', 'goo', 'fishbone', 'wax']);
 const WORDS = ['SPLAT!', 'SQUELCH!', 'POP!', 'SPLORCH!', 'KA-SPLUT!', 'GLORP!', 'SPLOOSH!'];
+// kills in quick succession earn a callout
+const STREAK = [[3, 'TRIPLE SPLAT!', '#ffd166'], [5, 'GIBTASTIC!', '#ff8a5a'], [8, 'SPLATPOCALYPSE!', '#ff4d8a'], [12, 'UTTER MESS!', '#c87bff']];
 
 const level = () => (G.meta && G.meta.settings && G.meta.settings.gore) || 'full';
 const foeOf = (e) => FOES[e.type] || ['red', ['meat', 'bone', 'eye']];
@@ -192,7 +194,7 @@ function gibImage(kind, b, tint) {
 // --------------------------------------------------------------------------------------- live pieces
 const GRAV = 1150;
 const drops = [], gibs = [], stamps = [], hots = [], wets = [], screens = [];
-let dropMax = 260, gibMax = 70, splatSfxT = 0, wordT = 0;
+let dropMax = 260, gibMax = 70, splatSfxT = 0, wordT = 0, streakN = 0, streakT = -9, streakShown = 0, streakText = null;
 const feet = { t: 0, b: null, x: 0, y: 0, side: 1, acc: 0 };
 export { gibs };
 
@@ -267,6 +269,7 @@ export function goreKill(e, o = {}) {
   if (L === 'off') return;
   const b = bloodOf(e), [, kinds] = foeOf(e);
   const mild = L === 'mild';
+  if (!e.minion || chance(0.5)) streak(e, mild);
   const over = clamp(Math.max(0, -e.hp) / Math.max(1, e.maxHp), 0, 3);
   const burst = e.boss || e.elite || over > 0.45 || o.heavy || o.crit || o.kind === 'special';
   const ang = o.angle !== undefined ? o.angle : null;
@@ -294,6 +297,23 @@ export function goreKill(e, o = {}) {
       floatText(...up(e.x, e.y, e.r * 2 + 34), e.boss ? 'KA-SPLOOSH!' : pick(WORDS), b.h, e.boss ? 30 : 21, { dur: 1, vy: -90 });
     }
     if (e.boss || e.elite || (burst && chance(0.2))) screenSplat(b, e.boss ? 7 : e.elite ? 3 : 2);
+  }
+}
+
+function streak(e, mild) {
+  if (G.time - streakT > 1.4) { streakN = 0; streakShown = 0; }
+  streakT = G.time; streakN++;
+  for (let i = STREAK.length - 1; i >= 0; i--) {
+    const [n, word, col] = STREAK[i];
+    if (streakN < n || streakShown >= n) continue;
+    streakShown = n;
+    const p = G.player || e;
+    if (streakText) streakText.t = streakText.dur;      // the bigger callout replaces the last
+    streakText = floatText(...up(p.x, p.y, 70), word, col, 24 + i * 3, { dur: 1.3, vy: -60 });
+    streakText.vx = 0;
+    audio.sfx('pop', { volume: 0.9, pitch: 1.15 + i * 0.12 });
+    if (!mild && i >= 1) screenSplat(bloodOf(e), 1 + i);
+    break;
   }
 }
 
