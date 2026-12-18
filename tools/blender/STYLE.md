@@ -48,8 +48,13 @@ view). Keep `glowing` at 0.5 or less: brighter irises bloom over the pupil and t
 Other features: `Face.closed` also draws `'^'` (happy), `'u'` (peaceful) and `'-'`; `Face.mouth` kinds are `'smile'`,
 `'cat'` (an omega), `'frown'`, `'wavy'`, `'open'` and `'o'`; `Face.blush(..., lines=3)` adds hatched ink lines;
 `Face.shape(polygon, material)` and `Face.stroke(points, width)` paint anything else (`ellipse()` makes a polygon).
-Hollow armour: put an inner dark ellipsoid in the helmet and paint glowing eyes on it (`glowing` about 1 with a pale
-iris) so they read as eyes inside the helmet.
+`Face.dizzy(x, z, w, h)` draws a spiral 'seeing stars' eye (hound and gorvak dazed, the dummy's rebound).
+Hollow armour and skulls: paint the eyes with `sclera=<the socket colour>, shade=None, lash=0` and `glowing` about
+0.5-1.2 (knight, priest, wisp, azhkar), or put an inner dark ellipsoid in the helmet and paint them on that (gorvak).
+On a dark socket, a closed '>_<' needs a light ink: swap `f.ink` for a pale `flat(...)` while drawing it (exec).
+Backs: the camera often sees a character from behind, so give the back of the head or cape one small detail
+(wick's stitched hood patch, drawn with a `Face` subclass whose `at()` maps onto the back of the hood; ilsa's goggle
+strap and ponytail; azhkar's crest on the cape; the dummy's seam, patch and second arrow).
 
 ## The hit frame
 

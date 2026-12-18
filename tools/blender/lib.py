@@ -532,6 +532,14 @@ class Face:
         else:
             self.stroke([(x - w, z), (x + w, z)], width, res=1)
 
+    def dizzy(self, x, z, w, h, turns=2.2, width=None, sclera='#fffaf4'):
+        """A dazed swirl eye: a white eye with an ink spiral on it (a stunned or knocked-silly look)."""
+        self.shape(ellipse(x, z, w * 1.06, h * 1.06), self.ink, 'eye_ink')
+        self.shape(ellipse(x, z, w, h), flat(sclera, 0.5, emit=0.3), 'sclera')
+        t = np.linspace(0, turns * math.tau, 48)
+        k = 0.12 + 0.8 * t / t[-1]
+        self.stroke(list(zip(x + w * k * np.cos(t), z + h * k * np.sin(t))), width or max(0.035, w * 0.17), taper=(0.6, 1.0, 1.0), res=1)
+
     def brow(self, x, z, w, angle=0.0, width=0.05, color=None, arch=0.12):
         """Eyebrow over the eye at x: angle > 0 drops the inner end (determined, angry), < 0 raises it (worried, sad)."""
         inward = 1.0 if x < 0 else -1.0

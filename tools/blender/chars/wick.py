@@ -60,6 +60,38 @@ def _rim(n=56):
     return pts + [pts[0]]
 
 
+class _HoodBack(Face):
+    """Decals painted on the back of the hood: face coordinates (x, z) map onto the hood's back (+Y) surface."""
+    @staticmethod
+    def _p(x, z):
+        r = _hood_r(z)
+        return np.array([x, HOOD_SQ * math.sqrt(max(r * r - x * x, 1e-6)) + _bend(z), z])
+
+    def at(self, x, z, d=0.0):
+        e = 1e-3
+        n = np.cross(self._p(x + e, z) - self._p(x - e, z), self._p(x, z + e) - self._p(x, z - e))
+        n /= np.linalg.norm(n)
+        if n[1] < 0: n = -n
+        return self._p(x, z) + n * d
+
+
+def _patch(head):
+    """A sewn-on patch on the back of the hood, so Wick has something to show when he runs away from the camera."""
+    t = np.linspace(0, math.tau, 40, endpoint=False)
+    def sq(a, b, k=0.62):                                   # a tilted, slightly lopsided rounded square
+        c, s = np.cos(t), np.sin(t)
+        x = a * np.sign(c) * np.abs(c) ** k; z = b * np.sign(s) * np.abs(s) ** k
+        r = 0.22
+        return np.stack([0.05 + x * math.cos(r) - z * math.sin(r), 0.22 + x * math.sin(r) + z * math.cos(r)], -1)
+    f = _HoodBack(head)
+    f.shape(sq(0.4, 0.35), flat('#4a1866', 0.7, spec=0.05), 'patch_rim')
+    f.shape(sq(0.345, 0.3), mat('#64248e', 0.66, sheen=0.25, tex=0.15, ground=0.2), 'patch')
+    loop = sq(0.28, 0.235)
+    thread = flat('#ffe0a8', 0.5, spec=0.2, emit=0.1)
+    for i in range(0, 40, 4):                              # running stitches round the edge
+        f.stroke([loop[i], loop[(i + 2) % 40]], 0.045, thread, 'stitch', taper=(0.8, 1.0, 0.8), res=1)
+
+
 def build(root, p):
     run = p.get('run'); lean = p.get('lean', 0.0); cape = p.get('cape', 0.0); hit = p.get('hit', 0.0)
     split = p.get('split', 0.0); crouch = p.get('crouch', 0.0); reach = p.get('reach', 0.0); mood = p.get('face', 'idle')
@@ -123,6 +155,7 @@ def build(root, p):
     ball(wax, (0.06, 0.06, 0.1), parent=head, loc=(TIP[0] + 0.12, TIP[1] - 0.05, TIP[2] + 0.02))      # a wax drip
     limb(mat('#2a1a1e', 0.8, tex=0, ground=0), (TIP[0], TIP[1], TIP[2] + 0.15), (TIP[0], TIP[1] + 0.02, TIP[2] + 0.31), 0.035, 0.025, parent=head)
     anchor('flame', head, (TIP[0], TIP[1] + 0.02, TIP[2] + 0.33))
+    _patch(head)
 
     ball(wax, FACE_R, parent=head, loc=FACE_C, segs=32)
     f = Face(head, FACE_C, FACE_R)

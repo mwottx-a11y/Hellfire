@@ -1,115 +1,111 @@
-"""Mother Soot (keeper): the friendly hub NPC, keeper of the pyre. A tiny hunched crone bundled in soot-grey
-shawls and a knotted kerchief, kindling strapped to her back, leaning on a crooked stick with a little lantern.
+"""Mother Soot (keeper), chibi style (see STYLE.md): the friendly hub NPC, keeper of the pyre. A tiny round granny
+bundled in a soot-plum shawl and a rust apron, with a big head in a knotted kerchief (its knot sticks up like two
+little ears), wisps of white hair, a round nose, rosy cheeks and warm ember eyes. A bundle of kindling is strapped to
+her back and she leans on a crooked stick with a little lantern hanging from its crook.
 
 Frames
-  idle    leaning on her stick, watching you with two warm ember eyes.
+  idle    leaning on her stick, smiling, watching you with two warm ember eyes.
   idle1   a small gesture: head cocked, free hand out of the shawl in a little beckoning wave, lantern lifted.
           Show it now and then (say for 0.6 s every few seconds, or while the player is in talking range).
 
-STATES is empty (she has no AI states) and WALK is empty (she never walks). She faces the camera in the game but
-all five directions are rendered.
+STATES is empty (she has no AI states) and WALK is empty (she never walks).
 
 Anchors
   lantern   the lantern on the crook of her stick: draw the live flame (drawFlame) and its light here.
-  head      top of her kerchief, where the 2D art starts its smoke wisp.
+  head      top of her kerchief, where the game starts its smoke wisp.
 
-Keep drawing live on top: the lantern flame, the smoke wisp, her gentle bob, the hub light. Her eyes and a small
-ember inside the lantern are baked in.
+Keep drawing live on top: the lantern flame, the smoke wisp, her gentle bob, the hub light.
 """
 import math
 from lib import *
 
-SPEC = dict(id='keeper', span=64, density=2.2, scene=dict(rim='#ffd0a8', rim_strength=3.6))
+SPEC = dict(id='keeper', span=64, density=2.2, look='toon', samples=48)
 
 FRAMES = [('idle', dict()), ('idle1', dict(wave=1.0))]
 STATES = {}
 WALK = []
 
-SHAWL = '#5e525a'; SHAWL_L = '#7a6c74'; WRAP = '#9a7868'; TRIM = '#b4a098'; APRON = '#a05c3e'; SKIN = '#a8948c'
-WOOD = '#7c5a40'; IRON = '#4a424a'; EMBER = '#ffb35a'; VOID = '#1c1418'
+SHAWL = '#7a6488'; SHAWL_D = '#56466a'; KERCHIEF = '#c05a4a'; APRON = '#c8784a'; SKIN = '#f0c8b0'; HAIR = '#fffaf0'
+WOOD = '#8a6040'; IRON = '#4a4458'; EMBER = '#ffb35a'; BOOT = '#4a3440'
+S = 1.1
+HEAD_C, HEAD_R = (0, -0.25, 2.35), (0.95, 0.86, 0.9)
 
 
 def build(root, p):
     wave = p.get('wave', 0.0)
-    shawl = mat(SHAWL, 0.9, sheen=0.4); shawl_l = mat(SHAWL_L, 0.9, sheen=0.5); wrap = mat(WRAP, 0.85, sheen=0.4)
-    trim = mat(TRIM, 0.8); apron = mat(APRON, 0.85, sheen=0.3); skin = mat(SKIN, 0.6); wood = mat(WOOD, 0.75, ground=0.15)
-    iron = mat(IRON, 0.5, metal=0.4); void = mat(VOID, 0.9, spec=0, tex=0, ground=0); eye = glow(EMBER, 4)
+    shawl = mat(SHAWL, 0.7, sheen=0.5, tex=0.2, ground=0.2); shawl_d = mat(SHAWL_D, 0.7, sheen=0.4, tex=0.2, ground=0.2)
+    kerchief = mat(KERCHIEF, 0.6, sheen=0.4, tex=0.15, ground=0); skin = mat(SKIN, 0.5, spec=0.25, tex=0, ground=0)
+    wood = mat(WOOD, 0.6, tex=0.3, ground=0); iron = mat(IRON, 0.4, metal=0.5, tex=0.1, ground=0)
 
-    # little shoes
-    for side in (-1, 1):
-        ball(iron, (0.26, 0.4, 0.2), parent=root, loc=(side * 0.42, -0.95, 0.16))
+    g = node('g', root, (0, 0, 0), (0, 0, 0), S)
+    for side in (-1, 1):                                               # little boots peeking out
+        ball(mat(BOOT, 0.5, tex=0.1, ground=0.2), (0.26, 0.36, 0.2), parent=g, loc=(side * 0.36, -0.55, 0.18))
+    body = node('body', g, (0, 0, 0), (0.18, 0, 0))                    # hunched forwards
+    lathe(shawl, [(0.95, 0.05), (1.1, 0.15), (1.05, 0.6), (0.95, 1.1), (0.78, 1.55), (0.45, 1.85), (0.15, 1.95)], parent=body, squash=(1, 0.92), subsurf=1,
+          deform=lambda x, y, z, a, i: (x, y, z - 0.08 * max(0, 1 - z / 0.6) * math.cos(a * 7)))
+    lathe(shawl_d, [(1.0, 1.2), (1.08, 1.3), (1.0, 1.55), (0.7, 1.85), (0.35, 2.0)], parent=body, squash=(1, 0.94), subsurf=1)   # shawl over the shoulders
+    for i in range(14):                                                # tassels on the shawl's edge
+        a = i / 14 * math.tau
+        ball(shawl_d, (0.08, 0.08, 0.12), parent=body, loc=(math.cos(a) * 1.07, math.sin(a) * 1.0, 1.14))
+    def apron(u, v):
+        x = (u - 0.5) * (0.9 + 0.3 * v)
+        return (x, -1.0 - 0.08 * v + 0.12 * (abs(u - 0.5) * 2) ** 2, 1.25 - v * 1.05)
+    surface(mat(APRON, 0.65, sheen=0.3, tex=0.2, ground=0), apron, 5, 6, thickness=0.05, parent=body)
+    ball(mat('#ffd27a', 0.5, tex=0, ground=0), (0.12, 0.05, 0.12), parent=body, loc=(0.18, -1.08, 0.7))     # a patch on the apron
+    # kindling bundle strapped to her back
+    for k in range(6):
+        x = (k - 2.5) * 0.12
+        limb(wood, (x, 0.95, 0.75 + (k % 2) * 0.08), (x * 1.3, 1.05, 2.25 + (k % 3) * 0.12), 0.06, 0.05, parent=body)
+    torus(mat('#d8b070', 0.8, tex=0, ground=0), 0.38, 0.05, parent=body, loc=(0, 1.0, 1.4), rot=(0, 0, 0), scale=(1, 0.6, 1))
 
-    body = node('body', root, (0, 0, 0), (0.1, 0, wave * 0.05))
-    # skirts: a soft bell, patched apron in front
-    lathe(shawl, [(1.1, 0.0), (1.32, 0.12), (1.3, 0.6), (1.12, 1.5), (0.95, 2.2), (0.6, 2.75)], parent=body, squash=(1, 0.92), subsurf=1, segs=24)
-    torus(trim, 1.3, 0.07, parent=body, loc=(0, 0, 0.3), scale=(1, 0.92, 1))
-
-    def apron_fn(u, v):
-        a = (u - 0.5) * 1.3
-        z = 1.95 - v * 1.5
-        r = 1.33 - 0.2 * (z - 0.4) / 1.5 + 0.02
-        return (math.sin(a) * r, -math.cos(a) * r * 0.92, z)
-    surface(apron, apron_fn, 7, 5, thickness=0.05, parent=body, subsurf=1)
-    box(mat('#c47a4c', 0.85), (0.42, 0.08, 0.38), parent=body, loc=(-0.3, -1.2, 1.0), rot=(-0.12, 0, 0.1), bevel=0.03)
-    # hump, and the shawl over it with a fringe of tassels
-    ball(shawl_l, (1.0, 0.95, 0.85), parent=body, loc=(0, 0.3, 2.3))
-    lathe(shawl_l, [(1.08, 1.55), (1.22, 1.68), (1.12, 2.2), (0.8, 2.75), (0.4, 3.0)], parent=body, squash=(1, 0.98), subsurf=1, segs=24)
-    for k in range(14):
-        a = k / 14 * math.tau + 0.2
-        ball(trim, 0.1, parent=body, loc=(math.cos(a) * 1.24, math.sin(a) * 1.2, 1.56 - 0.05 * (k % 2)))
-    ball(mat('#d8b070', 0.4, metal=0.6, tex=0.2), (0.14, 0.09, 0.14), parent=body, loc=(0, -1.0, 2.5))      # shawl pin
-
-    # kindling for the pyre strapped across her back
-    kn = node('kindling', body, (0, 1.12, 2.35), (0.15, 0.35, 0))
-    for k, (dx, dz, ln) in enumerate(((-0.2, 0.0, 1.5), (0.02, 0.12, 1.75), (0.22, -0.02, 1.4), (0.0, -0.18, 1.6), (-0.1, 0.2, 1.3))):
-        limb(wood, (-ln, dx * 0.6 + 0.05, dz), (ln, dx * 0.6 + 0.05, dz + 0.05), 0.11, 0.09, parent=kn)
-        ball(mat('#2a2024', 0.9), 0.1, parent=kn, loc=(ln + 0.03, dx * 0.6 + 0.05, dz + 0.05))
-    for x in (-0.55, 0.55):
-        torus(trim, 0.3, 0.05, parent=kn, loc=(x, 0.05, 0.03), rot=(0, math.pi / 2, 0))
-    ball(glow('#ff8a3a', 2.5), 0.08, parent=kn, loc=(1.82, 0.06, 0.17))                     # one stick still smoulders
-
-    # head: kerchief knotted under the chin, dark face, ember eyes, a long nose
-    head = node('head', body, (0, -0.5, 3.25), (-0.02 + wave * 0.05, wave * 0.22, wave * 0.12))
-    h = ball(wrap, (1.0, 0.98, 0.95), parent=head, segs=32)
-    cut(h, ball(None, (0.7, 0.7, 0.6), parent=head, loc=(0, -0.72, -0.08)))
-    ball(void, (0.8, 0.76, 0.74), parent=head, loc=(0, -0.02, -0.04))
-    torus(trim, 0.7, 0.08, parent=head, loc=(0, -0.66, -0.08), rot=(math.pi / 2, 0, 0), scale=(1, 0.86, 1))
-    for side in (-1, 1):
-        ball(eye, (0.11, 0.07, 0.15), parent=head, loc=(side * 0.3, -0.72, 0.0))
-    spike(skin, (0, -0.68, -0.14), (0, -1.12, -0.36), 0.15, parent=head, bend=(0, -0.1, 0.06))
-    ball(wrap, (0.26, 0.2, 0.2), parent=head, loc=(0, -0.82, -0.72))                        # knot
-    for side in (-1, 1):
-        tube(wrap, [(side * 0.08, -0.85, -0.75), (side * 0.3, -0.98, -1.0), (side * 0.42, -0.95, -1.35)], [0.12, 0.13, 0.04], parent=head, flat=0.4, segs=8)
-    tube(wrap, [(0, 0.55, 0.5), (0, 0.95, 0.4), (0.08, 1.12, 0.1)], [0.36, 0.22, 0.05], parent=head, flat=0.6)   # kerchief point at the back
-    anchor('head', head, (0, 0, 0.95))
-
-    # crooked stick with a lantern on its hook (right hand, +X)
-    st = node('stick', body, (1.5, -0.62, 0), (wave * -0.12, 0.03 - wave * 0.1, 0))
-    lz = wave * 0.35
-    tube(wood, [(0.05, 0, 0.0 + lz), (-0.05, 0.02, 1.4 + lz), (0.06, -0.02, 2.7 + lz), (-0.02, 0, 3.6 + lz), (0.05, -0.1, 4.15 + lz), (0.3, -0.3, 4.3 + lz), (0.45, -0.42, 4.05 + lz)],
-         [0.1, 0.11, 0.1, 0.09, 0.08, 0.07, 0.05], parent=st, segs=10)
-    ball(wood, 0.13, parent=st, loc=(-0.02, 0.02, 2.05 + lz))
-    lp = (0.45, -0.42, 3.55 + lz)
-    limb(iron, (0.45, -0.42, 4.05 + lz), (lp[0], lp[1], lp[2] + 0.3), 0.025, parent=st)
-    lathe(iron, [(0.03, 0.3), (0.2, 0.22), (0.24, 0.17)], parent=st, loc=lp, segs=10)
-    lathe(iron, [(0.2, -0.26), (0.24, -0.2), (0.1, -0.16)], parent=st, loc=lp, segs=10)
+    # the stick with its lantern (her right hand, -X)
+    lift = wave * 0.35
+    st = node('stick', body, (-1.0, -0.18, 1.2 + lift), (0.0, 0.1, 0))
+    tube(wood, [(0, 0, -1.2 - lift), (0.05, 0, 0.2), (-0.05, 0, 0.9), (-0.15, 0, 1.25), (-0.4, 0, 1.25), (-0.48, 0, 1.05)], [0.07, 0.065, 0.06, 0.055, 0.05, 0.045], parent=st, segs=8)
+    lp = (-0.48, 0, 0.62)
+    limb(iron, (-0.48, 0, 1.02), (-0.48, 0, 0.82), 0.02, parent=st)
+    lathe(iron, [(0.05, 0.38), (0.17, 0.4), (0.16, 0.48)], parent=st, loc=(-0.48, 0, 0.0), segs=12)
+    lathe(iron, [(0.15, 0.76), (0.15, 0.82), (0.05, 0.87)], parent=st, loc=(-0.48, 0, 0.0), segs=12)
     for k in range(4):
         a = k / 4 * math.tau + 0.4
-        limb(iron, (lp[0] + math.cos(a) * 0.2, lp[1] + math.sin(a) * 0.2, lp[2] - 0.2), (lp[0] + math.cos(a) * 0.2, lp[1] + math.sin(a) * 0.2, lp[2] + 0.2), 0.025, parent=st)
-    ball(glow('#ff9a3a', 3.0), (0.13, 0.13, 0.16), parent=st, loc=lp)
+        limb(iron, (-0.48 + math.cos(a) * 0.14, math.sin(a) * 0.14, 0.46), (-0.48 + math.cos(a) * 0.14, math.sin(a) * 0.14, 0.78), 0.018, parent=st)
+    ball(glow(EMBER, 3.0), (0.11, 0.11, 0.14), parent=st, loc=lp)
     anchor('lantern', st, lp)
-
-    # arms: short sleeves of shawl, mitten hands
-    hr = (1.48, -0.66, 2.0 + lz * 0.9)
-    tube(shawl_l, [(0.85, -0.2, 2.45), (1.3, -0.35, 2.1 + lz * 0.4), hr], [0.3, 0.27, 0.22], parent=body)
-    ball(skin, 0.2, parent=body, loc=hr)
+    ball(skin, 0.2, parent=body, loc=(-1.0, -0.18, 1.25 + lift))                                  # hand on the stick
+    limb(shawl_d, (-0.7, -0.1, 1.6), (-0.97, -0.16, 1.3 + lift), 0.17, 0.16, parent=body)
+    # the free hand: tucked in the shawl, or out in a little wave
     if wave:
-        hl = (-1.5, -0.95, 2.55)
-        tube(shawl_l, [(-0.85, -0.2, 2.45), (-1.4, -0.5, 2.0), hl], [0.3, 0.26, 0.2], parent=body)
-        ball(skin, 0.2, parent=body, loc=(hl[0], hl[1] - 0.02, hl[2] + 0.12))
-        for k in (-1, 0, 1):
-            limb(skin, (hl[0] + k * 0.1, hl[1] - 0.02, hl[2] + 0.2), (hl[0] + k * 0.17 - 0.05, hl[1] - 0.08, hl[2] + 0.46 - abs(k) * 0.05), 0.065, 0.05, parent=body)
+        limb(shawl_d, (0.7, -0.1, 1.6), (1.0, -0.5, 2.05), 0.17, 0.16, parent=body)
+        ball(skin, 0.2, parent=body, loc=(1.05, -0.55, 2.22))
+        for k in range(3):
+            spike(skin, (1.0 + k * 0.07, -0.6, 2.3), (0.98 + k * 0.1, -0.78, 2.4 + k * 0.03), 0.05, parent=body)
     else:
-        hl = (-0.5, -1.12, 1.85)
-        tube(shawl_l, [(-0.85, -0.2, 2.45), (-1.05, -0.75, 2.0), hl], [0.3, 0.26, 0.2], parent=body)
-        ball(skin, 0.2, parent=body, loc=hl)
+        ball(skin, 0.19, parent=body, loc=(0.42, -0.98, 1.3))
+
+    # the big head
+    head = node('head', body, HEAD_C, (-0.15 - wave * 0.05, wave * 0.28, wave * 0.1))
+    ball(skin, HEAD_R, parent=head, segs=36)
+    kc = lathe(kerchief, [(0.3, -0.75), (0.85, -0.55), (1.0, -0.1), (1.0, 0.35), (0.82, 0.7), (0.45, 0.92), (0.05, 0.98)], parent=head, segs=36, squash=(1.02, 0.98))
+    cut(kc, ball(None, (0.9, 0.85, 0.82), parent=head, loc=(0, -0.95, -0.2), segs=28))
+    for side in (-1, 1):                                               # the knot, sticking up like two little ears
+        tube(kerchief, [(side * 0.08, 0.15, 0.9), (side * 0.3, 0.15, 1.15), (side * 0.48, 0.2, 1.3)], [0.12, 0.13, 0.04], parent=head, flat=0.45, segs=10)
+    ball(kerchief, 0.14, parent=head, loc=(0, 0.12, 0.96))
+    for k in range(5):
+        tube(kerchief, [(-0.35 + k * 0.17, -0.1, 0.92 - 0.02 * k), (-0.35 + k * 0.17, -0.12, 0.88)], 0.03, parent=head)
+    anchor('head', head, (0, 0.1, 1.1))
+    hair = mat(HAIR, 0.7, tex=0, ground=0)
+    for side in (-1, 1):                                               # wisps of white hair under the kerchief
+        for k in range(2):
+            ball(hair, (0.16, 0.1, 0.2), parent=head, loc=(side * (0.72 + k * 0.12), -0.5 + k * 0.15, 0.25 - k * 0.15), rot=(0, side * 0.4, 0))
+    f = Face(head, (0, 0, 0), HEAD_R)
+    for side in (-1, 1):
+        x = side * 0.34
+        if wave:
+            f.eye(x, 0.08, 0.2, 0.22, iris='#e07a1a', iris2='#ffd060', glowing=0.4, pupil='#3a1408', lid=0.2, tilt=-0.35, iris_size=0.84, pupil_size=0.5)
+        else:
+            f.closed(x, 0.08, 0.2, 0.18, '^', width=0.065)
+        f.stroke([(side * 0.58, 0.02), (side * 0.66, -0.06)], 0.03, res=1)          # smile wrinkles
+        f.brow(x, 0.38, 0.1, -0.2, 0.06, '#e0d8d0', arch=0.2)
+    f.blush(-0.55, -0.22, 0.16, 0.09, color='#ff9a8a'); f.blush(0.55, -0.22, 0.16, 0.09, color='#ff9a8a')
+    f.mouth(0, -0.4, 0.14, 0.08, 'open' if wave else 'smile', curve=0.6, width=0.045)
+    ball(mat('#f4b4a0', 0.5, spec=0.3, tex=0, ground=0), (0.16, 0.13, 0.13), parent=head, loc=tuple(f.at(0, -0.17, 0.05)))   # round nose

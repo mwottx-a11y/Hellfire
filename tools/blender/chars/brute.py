@@ -1,133 +1,155 @@
-"""Vault Brute: a huge stone-and-iron golem with a molten core in its chest, a small horned head sunk between
-riveted pauldrons, two smoking back stacks and a pair of massive fists it raises and slams.
+"""Vault Brute, chibi style (see STYLE.md): a big grumpy boulder of a golem. A huge round stone head with stubby iron
+horns, an underbite with two tusks and a heavy scowl sits on a little barrel body with a glowing red heart-core in
+an iron ring; short legs, and two enormous fists it raises and slams. Two little chimney stacks smoulder on its back.
 
 Frames
-  idle      standing hunched, fists hanging to its knees. Used for idle.
-  walk0-3   lumbering walk: body sways over the planted foot, arms swing against the legs. Suggested speed: one full
-            cycle per 1.05 s (about 3.8 frames per second; the 2D art stepped at 6 rad/s).
-  windup    both fists hauled high overhead, chest thrown out, core blazing: "the slam is coming".
-            (Used for both the close slam and the ranged shockwave, exactly like the 2D art.)
-  attack    the slam: bent double with both fists driven into the ground in front of it.
-  recover   heaving itself back up, fists still low and dragging: the punish window after a slam.
+  idle      standing hunched, fists hanging by its feet, scowling.
+  walk0-3   stompy waddle: body rocks over the planted foot, fists swing. Suggested speed: one full cycle per 1.05 s.
+  windup    both fists hauled up beside its head, chest out, core blazing, roaring: "the slam is coming".
+            (Used for both the close slam and the ranged shockwave.)
+  attack    the slam: bent forward with both fists driven into the ground in front of it, teeth gritted.
+  recover   puffing, heaving itself back up, fists still low and dragging: the punish window after a slam.
+  hit       (new) wince: >_< eyes, squashed, rocked back with the fists flung out.
 
 Anchors
-  core    the molten core in the chest (2D art pulsed a glow here).
+  core    the heart-core in the chest.
   eye     between the eyes.
   handL / handR   centre of each fist (charge glow while raised, dust / sparks / shockwave origin on the slam).
 
 SPEC sets target_z so the feet point sits 81% down the cell (not the usual 85%): read ax/ay from the meta.
-
-Keep live in the game: the circular telegraphs, the slam shockwave / dust / screen shake, and an additive pulse on
-'core' (0.5 + 0.2 sin t in the 2D art). The baked core, chest cracks, stack tips and eyes already glow.
+The core, cracks, stack tips and eyes glow in the sprite; the game can still pulse an additive glow on 'core'.
 """
 import math
 from lib import *
-from mathutils import Matrix
 
 SPAN = 88
-# target_z puts the feet 81% down the cell instead of the default 85%: the fists hang and slam well in front of the
-# feet point, so the side and three-quarter views need more room below it. (meta ax/ay carry the actual feet position.)
-SPEC = dict(id='brute', span=SPAN, density=2.2, target_z=0.31 * SPAN / 10 / math.cos(math.radians(30)))
+SPEC = dict(id='brute', span=SPAN, density=2.2, target_z=0.31 * SPAN / 10 / math.cos(math.radians(30)), look='toon', samples=48)
 
-FRAMES = [('idle', dict())]
-FRAMES += [(f'walk{i}', dict(walk=i / 4)) for i in range(4)]
-FRAMES += [('windup', dict(pitch=-0.22, hands=(0.82, 0.15, 5.6), bend=(1.0, 0.2, -0.8), head=-0.25, hot=1.0, squat=0.4)),
-           ('attack', dict(pitch=0.6, hands=(0.86, -1.25, 0.72), bend=(1.0, 0.2, 0.6), head=-0.2, squat=0.3, hot=0.4)),
-           ('recover', dict(pitch=0.34, hands=(1.55, -1.1, 1.35), bend=(1.0, 0.6, 0.3), head=0.05, squat=0.15))]
+# pitch: torso lean (+ forwards), fist: (|x|, y, z) of the fists, head: nod (+ down), hot: core heat, squat, face
+POSE = dict(idle=dict(pitch=0.08, fist=(2.05, -0.3, 1.05), head=0.05, hot=0.45, squat=0.0, face='idle'),
+            windup=dict(pitch=-0.2, fist=(2.25, 0.2, 4.05), head=-0.22, hot=1.0, squat=0.3, face='roar'),
+            attack=dict(pitch=0.5, fist=(1.2, -1.6, 0.85), head=-0.35, hot=0.55, squat=0.4, face='grit'),
+            recover=dict(pitch=0.3, fist=(1.95, -1.05, 0.95), head=0.12, hot=0.2, squat=0.15, face='puff'),
+            hit=dict(pitch=-0.18, fist=(2.4, 0.0, 2.0), head=-0.1, hot=0.6, squat=0.0, face='hit'))
+
+FRAMES = [('idle', dict(pose='idle'))]
+FRAMES += [(f'walk{i}', dict(pose='idle', walk=i / 4)) for i in range(4)]
+FRAMES += [('windup', dict(pose='windup')), ('attack', dict(pose='attack')), ('recover', dict(pose='recover')), ('hit', dict(pose='hit', hit=1.0))]
 
 STATES = {'idle': 'idle', 'windup': 'windup', 'attack': 'attack', 'recover': 'recover'}
 WALK = ['walk0', 'walk1', 'walk2', 'walk3']
 
-STONE = '#84505e'; STONE_D = '#653e4c'; IRON = '#a497a2'; IRON_D = '#6e6270'; FIST = '#94707c'; BONE = '#e8dcc8'
-PROF = [(1.2, 0.0), (1.75, 0.5), (2.0, 1.5), (2.25, 2.6), (2.0, 3.3), (1.2, 3.8), (0.5, 3.95)]
-SQ = 0.8
-HIP_Z = 1.5
+STONE = '#b4707e'; STONE_D = '#84506a'; STONE_L = '#d8a0a4'; IRON = '#5a5c88'; IRON_L = '#8e92c0'; RED = '#ff2a44'
+TUSK = '#fff0d6'; BROW = '#2c1024'
+S = 1.12                        # overall scale (keeps the old sprite's size)
+HIP = 0.95
+TORSO_C, TORSO_R = (0, 0, 1.05), (1.45, 1.12, 1.2)
+HEAD_C, HEAD_R = (0, -0.12, 3.05), (1.62, 1.32, 1.4)
 
 
-def _surf(th, z, k=1.0):
-    """Point on the torso lathe at angle th (0 = front, towards -Y) and local height z."""
-    for (r0, z0), (r1, z1) in zip(PROF[:-1], PROF[1:]):
-        if z0 <= z <= z1:
-            r = (r0 + (r1 - r0) * (z - z0) / (z1 - z0)) * k
-            return (r * math.sin(th), -r * SQ * math.cos(th), z)
-    return (0, 0, z)
+def _heart(cx, cz, s):
+    t = np.linspace(0, math.tau, 48, endpoint=False)
+    return np.stack([cx + s * 16 * np.sin(t) ** 3 / 16, cz + s * (13 * np.cos(t) - 5 * np.cos(2 * t) - 2 * np.cos(3 * t) - np.cos(4 * t)) / 16], -1)
 
 
 def build(root, p):
-    walk = p.get('walk'); pitch = p.get('pitch', 0.06); hp = p.get('head', 0.0); hot = p.get('hot', 0.0); squat = p.get('squat', 0.0)
-    hands = p.get('hands'); bend = p.get('bend', (0.7, 0.7, 0.0))
-    ph = (walk or 0) * math.tau
-    amp = 1.0 if walk is not None else 0.0
-    bob = abs(math.cos(ph)) * 0.16 * amp
-    sway = math.sin(ph) * amp
-    stone = mat(STONE, 0.75, tex=0.9); stone_d = mat(STONE_D, 0.8, tex=0.9); fistm = mat(FIST, 0.7, tex=0.8)
-    iron = mat(IRON, 0.42, metal=0.7, tex=0.5); iron_d = mat(IRON_D, 0.5, metal=0.6, tex=0.5); bone = mat(BONE, 0.4)
-    core = glow('#ff7a2a', 1.7 + hot * 0.7, base='#a8401c'); lava = glow('#ff6a1a', 1.7 + hot * 0.7); vent = glow('#ff6a1a', 1.4 + hot * 0.8, base='#a8401c'); eye = glow('#ffc04a', 5)
+    P = POSE[p['pose']]; walk = p.get('walk'); hit = p.get('hit', 0.0); mood = P['face']
+    ph = (walk or 0) * math.tau; amp = 1.0 if walk is not None else 0.0
+    sw = math.sin(ph) * amp
+    stone = mat(STONE, 0.7, tex=0.6, ground=0.2); stone_d = mat(STONE_D, 0.7, tex=0.6, ground=0.2); stone_l = mat(STONE_L, 0.7, tex=0.5, ground=0)
+    iron = mat(IRON, 0.4, metal=0.5, tex=0.3, ground=0.1); iron_l = mat(IRON_L, 0.35, metal=0.6, tex=0.2, ground=0)
+    red = glow(RED, 2.0 + P['hot'] * 2.0, base='#e0203a'); ember = glow('#ff8a5a', 2.5)
 
-    # legs: short stone pillars on iron-shod feet
-    for side in (-1, 1):
-        o = ph + (0 if side < 0 else math.pi)
-        fy = -math.sin(o) * 0.55 * amp; fz = max(0.0, math.cos(o)) * 0.4 * amp
-        limb(stone_d, (side * 0.9, 0.05, HIP_Z - squat + bob), (side * 1.05, fy + 0.1, 0.75 + fz), 0.78, 0.7, parent=root)
-        box(stone, (1.35, 1.7, 0.85), parent=root, loc=(side * 1.08, fy - 0.12, 0.44 + fz), bevel=0.28)
-        box(iron_d, (1.45, 0.6, 0.6), parent=root, loc=(side * 1.08, fy - 0.78, 0.34 + fz), bevel=0.18)
+    g = node('g', root, (0, hit * 0.3, hit * 0.15), (0, 0, 0), (S * (1 + 0.07 * hit), S * (1 + 0.07 * hit), S * (1 - 0.1 * hit)))
+    hip = Vector((0, 0, HIP - P['squat'] * 0.35 + abs(math.cos(ph)) * 0.08 * amp))
+    rot = (P['pitch'], sw * 0.07, -sw * 0.05)
+    Rt = Euler(rot).to_matrix()
+    W = lambda v: hip + Rt @ Vector(v)
+    torso = node('torso', g, hip, rot)
 
-    tloc = (sway * 0.12, 0, HIP_Z - squat + bob); trot = (pitch, 0, -sway * 0.06)
-    torso = node('torso', root, tloc, trot)
-    M = Matrix.Translation(tloc) @ Euler(trot).to_matrix().to_4x4()
-    ball(stone_d, (1.5, 1.15, 0.9), parent=torso, loc=(0, 0, 0.2))
-    lathe(stone, PROF, parent=torso, squash=(1, SQ), subsurf=1)
-    torus(iron, 1.97, 0.17, parent=torso, loc=(0, 0, 1.3), scale=(1, SQ, 1))
-    box(iron_d, (1.1, 0.3, 1.3), parent=torso, loc=(0, -1.38, 0.55), rot=(-0.12, 0, 0), bevel=0.1)        # loin plate
-    # chest plate with the molten core set in an iron ring, cracks spreading out from it
-    ball(iron_d, (1.3, 0.5, 1.05), parent=torso, loc=(0, -1.42, 2.5))
-    ball(core, (0.52, 0.3, 0.52), parent=torso, loc=(0, -1.84, 2.5))
-    torus(iron, 0.6, 0.14, parent=torso, loc=(0, -1.9, 2.5), rot=(math.pi / 2, 0, 0))
-    anchor('core', torso, (0, -2.1, 2.5))
+    # stubby legs and round stone feet
     for side in (-1, 1):
-        for path in ([(0.7, 2.9), (0.95, 3.15), (1.15, 2.8), (1.45, 2.95)], [(0.75, 2.0), (1.0, 1.75), (1.2, 2.05), (1.5, 1.7)],
-                     [(2.55, 3.0), (2.8, 2.6), (2.5, 2.2), (2.75, 1.75)]):
-            tube(lava, [_surf(side * th, z, 0.99) for th, z in path], [0.09, 0.09, 0.08, 0.04], parent=torso, res=2, segs=8)
-        # riveted pauldron
-        ball(iron, (1.08, 1.02, 0.88), parent=torso, loc=(side * 2.25, 0, 3.3))
-        torus(iron_d, 1.0, 0.12, parent=torso, loc=(side * 2.25, 0, 3.02), scale=(1.04, 1.0, 1))
-        for a in (-1.9, -1.2, -0.5, 0.6, 1.6):
-            ball(iron_d, 0.13, parent=torso, loc=(side * (2.25 + math.sin(a) * 0.3 + 0.55), math.cos(a) * 0.8 * (1 if abs(a) < 1.4 else 0.6), 3.55 + (0.2 if abs(a) > 1.4 else 0)))
-        # smoking stacks on the back
-        limb(iron_d, (side * 0.85, 1.2, 2.9), (side * 1.02, 1.7, 3.95), 0.4, 0.36, parent=torso)
-        torus(iron, 0.4, 0.1, parent=torso, loc=(side * 1.02, 1.7, 4.0), rot=(-0.4, 0, 0))
-        ball(vent, (0.27, 0.27, 0.16), parent=torso, loc=(side * 1.04, 1.76, 4.12), rot=(-0.4, 0, 0))
+        s = math.sin(ph + (0 if side < 0 else math.pi)) * amp
+        fy = -s * 0.45 - (0.3 if P['squat'] and side < 0 else 0); fz = 0.32 + max(0.0, math.cos(ph + (0 if side < 0 else math.pi))) * 0.25 * amp
+        fx = side * (0.85 + P['squat'] * 0.25)
+        limb(stone_d, W((side * 0.7, 0, 0.3)), (fx, fy, fz + 0.2), 0.5, 0.46, parent=g)
+        ball(stone, (0.62, 0.78, 0.38), parent=g, loc=(fx, fy - 0.12, fz), rot=(-s * 0.2, 0, 0))
+        for k in (-1, 0, 1):
+            ball(stone_l, (0.17, 0.15, 0.14), parent=g, loc=(fx + k * 0.3, fy - 0.85, fz - 0.12))
 
-    # head sunk between the shoulders
-    head = node('head', torso, (0, -0.85, 3.75), (hp - pitch * 0.75, 0, 0))
-    ball(stone_d, (0.84, 0.82, 0.7), parent=head)
-    box(stone, (1.2, 0.8, 0.44), parent=head, loc=(0, -0.3, -0.44), bevel=0.16)                           # jaw
-    box(iron, (1.36, 0.5, 0.26), parent=head, loc=(0, -0.55, 0.24), rot=(0.22, 0, 0), bevel=0.1)          # brow
+    # barrel body with an iron belly band and the heart-core
+    ball(stone, TORSO_R, parent=torso, loc=TORSO_C, segs=32)
+    torus(iron, 1.42, 0.17, parent=torso, loc=(0, 0, 0.55), scale=(1, 0.8, 1))
+    for k in range(-3, 4):
+        a = k * 0.32
+        ball(iron_l, 0.09, parent=torso, loc=(math.sin(a) * 1.5, -math.cos(a) * 1.2, 0.55))
+    f = Face(torso, TORSO_C, TORSO_R)
+    f.shape(_heart(0, 0.25, 0.62), flat('#2a1430', 0.7, spec=0.05), 'socket')
+    f.shape(_heart(0, 0.25, 0.48), red, 'core')
+    f.shape(_heart(-0.12, 0.38, 0.14), glow('#ffd0d4', 3.0), 'core_hl')
+    for x, z0, z1 in ((-0.95, 0.75, 0.15), (0.9, 0.55, -0.05)):          # glowing cracks
+        f.stroke([(x, z0), (x + 0.14, (z0 + z1) / 2 + 0.05), (x - 0.04, z1)], 0.08, red, 'crack')
+    anchor('core', torso, tuple(f.at(0, 0.2, 0.05)))
+    # chimney stacks on the back
     for side in (-1, 1):
-        ball(eye, (0.16, 0.08, 0.11), parent=head, loc=(side * 0.34, -0.76, 0.02))
-        spike(bone, (side * 0.55, 0.0, 0.38), (side * 1.1, -0.2, 1.25), 0.25, parent=head, bend=(side * 0.2, 0, -0.05))
-        spike(bone, (side * 0.42, -0.66, -0.3), (side * 0.48, -0.74, 0.02), 0.1, parent=head)
-    anchor('eye', head, (0, -0.85, 0.02))
+        b = (side * 0.6, 0.85, 1.75)
+        limb(iron, b, (side * 0.75, 1.15, 2.75), 0.26, 0.22, parent=torso)
+        torus(iron_l, 0.25, 0.08, parent=torso, loc=(side * 0.75, 1.15, 2.75), rot=(-0.3, side * 0.15, 0))
+        ball(ember, (0.17, 0.17, 0.08), parent=torso, loc=(side * 0.75, 1.17, 2.78))
 
-    # arms: shoulders ride the torso, fists go where the pose puts them
+    # arms: short and thick, ending in enormous fists
+    fx, fy, fz = P['fist']
     for side in (-1, 1):
-        sh = M @ Vector((side * 2.35, 0, 3.1))
-        if hands:
-            f = Vector((side * hands[0], hands[1], hands[2]))
-        else:
-            sw = math.sin(ph + (math.pi if side < 0 else 0)) * amp
-            f = Vector((side * 2.62 + sway * 0.12, -0.45 - sw * 0.55, 1.52 + bob * 0.5 + abs(sw) * 0.12))
-        v = f - sh; d = v.length; L = max(3.7, d * 1.01)
-        pref = Vector((side * bend[0], bend[1], bend[2]))
-        pref = (pref - v * (pref.dot(v) / (d * d))).normalized()
-        el = (sh + f) / 2 + pref * math.sqrt((L / 2) ** 2 - (d / 2) ** 2)
-        limb(stone_d, tuple(sh), tuple(el), 0.6, 0.56, parent=root)
-        ball(iron_d, 0.62, parent=root, loc=tuple(el))
-        wr = el + (f - el) * 0.72
-        limb(stone, tuple(el), tuple(wr), 0.6, 0.78, parent=root)
-        fn = node('fist', root, tuple(f), (f - el).to_track_quat('-Z', 'Y').to_euler())
-        box(fistm, (1.55, 1.5, 1.35), parent=fn, bevel=0.32)
-        torus(iron, 0.8, 0.16, parent=fn, loc=(0, 0, 0.62))
-        for k in (-1.5, -0.5, 0.5, 1.5):
-            ball(iron_d, (0.2, 0.2, 0.16), parent=fn, loc=(k * 0.36, -0.62, -0.5))
+        s = math.sin(ph + (math.pi if side < 0 else 0)) * amp
+        fist = Vector((side * fx, fy - s * 0.5, fz + abs(s) * 0.1))
+        sh = W((side * 1.3, 0, 1.55))
+        ball(iron, (0.58, 0.55, 0.5), parent=g, loc=sh)                                  # pauldron
+        ball(iron_l, 0.1, parent=g, loc=sh + Vector((side * 0.3, -0.35, 0.3)))
+        el = (sh + fist) / 2 + Vector((side * 0.35, 0.25, 0))
+        tube(stone_d, [tuple(sh), tuple(el), tuple(fist)], [0.42, 0.4, 0.5], parent=g, segs=14)
+        d = (fist - el).normalized()
+        torus(iron, 0.5, 0.13, parent=g, loc=tuple(fist - d * 0.55), rot=tuple(d.to_track_quat('Z', 'Y').to_euler()))
+        fn = node('fist', g, tuple(fist), d.to_track_quat('-Z', 'Y').to_euler())
+        ball(stone, (0.85, 0.78, 0.8), parent=fn)
+        for k in (-1.5, -0.5, 0.5, 1.5):                                                  # knuckles
+            ball(stone_l, (0.22, 0.2, 0.2), parent=fn, loc=(k * 0.32, -0.45, -0.6))
+        ball(stone_l, (0.25, 0.22, 0.32), parent=fn, loc=(side * 0.72, -0.25, -0.15))     # thumb
         anchor('handL' if side < 0 else 'handR', fn)
+
+    # the big head
+    head = node('head', torso, HEAD_C, (P['head'] - P['pitch'] * 0.5 + hit * 0.15, 0, hit * 0.1))
+    ball(stone, HEAD_R, parent=head, segs=36)
+    for (x, y, z, r) in ((0.95, 0.35, 0.85, 0.32), (-0.55, 0.85, 0.95, 0.28), (-1.25, -0.05, 0.6, 0.22), (0.35, 1.05, 0.55, 0.24)):
+        ball(stone_l, (r, r, r * 0.6), parent=head, loc=(x, y, z), rot=(0.6 * (y > 0.5), -x * 0.6, 0))      # pebble bumps
+    for side in (-1, 1):                                                                 # stubby iron horns
+        spike(iron, (side * 0.98, 0.05, 0.85), (side * 1.62, -0.05, 1.7), 0.32, parent=head, bend=(side * 0.18, 0, -0.1))
+        torus(iron_l, 0.26, 0.07, parent=head, loc=(side * 1.06, 0.04, 0.96), rot=(0, side * 0.75, 0))
+    hf = Face(head, (0, 0, 0), HEAD_R)
+    iris = dict(iris=RED, iris2='#ffb07a', glowing=0.5, pupil='#1e0610', iris_size=0.78, pupil_size=0.46)
+    for side in (-1, 1):
+        x = side * 0.55
+        if mood == 'hit':
+            hf.closed(x, 0.12, 0.28, 0.28, '>' if side < 0 else '<', width=0.1)
+            hf.brow(x, 0.5, 0.2, -0.25, 0.12, BROW, arch=0.0)
+            continue
+        lid, tilt, brow, look = dict(idle=(0.26, 0.6, 0.55, (0, 0)), roar=(0.05, 0.4, 0.75, (0, 0.3)), grit=(0.3, 0.7, 0.7, (0, -0.2)), puff=(0.42, -0.25, -0.15, (0, -0.4)))[mood]
+        hf.eye(x, 0.12, 0.33, 0.38, lid=lid, tilt=tilt, look=look, **iris)
+        hf.brow(x, 0.58 - lid * 0.3, 0.26, brow, 0.13, BROW, arch=0.0)
+    hf.blush(-0.98, -0.28, 0.2, 0.09, color='#ff7a8a'); hf.blush(0.98, -0.28, 0.2, 0.09, color='#ff7a8a')
+    mz = -0.5
+    if mood == 'idle':
+        hf.mouth(0, mz, 0.4, 0.12, 'frown', width=0.09)
+    elif mood == 'roar':
+        hf.mouth(0, mz + 0.08, 0.36, 0.42, 'open', teeth=True, curve=0.1)
+    elif mood == 'grit':
+        hf.mouth(0, mz + 0.04, 0.42, 0.2, 'open', teeth=True, tongue=False, curve=-0.2)
+    elif mood == 'puff':
+        hf.mouth(0, mz, 0.22, 0.2, 'o')
+    else:
+        hf.mouth(0, mz, 0.32, 0.14, 'wavy', width=0.08)
+    # two tusks jutting up from the underbite
+    tusk = mat(TUSK, 0.4, spec=0.4, tex=0.1, ground=0)
+    for side in (-1, 1):
+        b = hf.at(side * 0.33, mz - (0.33 if mood == 'roar' else 0.12), 0.0)
+        spike(tusk, tuple(b), (b[0] + side * 0.05, b[1] - 0.12, b[2] + 0.42), 0.13, parent=head, bend=(0, -0.06, 0))
+    anchor('eye', head, tuple(hf.at(0, 0.1, 0.05)))

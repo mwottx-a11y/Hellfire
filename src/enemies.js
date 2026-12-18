@@ -577,7 +577,7 @@ export const SPR = {
   },
   bloat: {
     rate: 2.5,
-    frame: (e) => (e.state === 'windup' ? (e.stateT > 0.5 ? 'attack' : 'windup') : entityFrame('bloat', e, 2.5)),
+    frame: (e) => (e.state === 'windup' ? (e.stateT > 0.5 ? 'attack' : 'windup') : G.time - (e.lastHit || -9) < 0.22 && hasFrame('bloat', 'hit') ? 'hit' : entityFrame('bloat', e, 2.5)),
     pre(c, e, fr, dir, t, o) {
       const fuse = e.state === 'windup';
       o.sx = o.sy = fuse ? 1 + 0.12 * Math.abs(Math.sin(e.stateT * 22)) + e.stateT * 0.22 : 1 + 0.04 * Math.sin(e.anim * 6);
