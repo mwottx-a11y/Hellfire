@@ -20,7 +20,7 @@ export const HUB_SPOTS = {
   reliquary: [-4.6, -4.3], forge: [4.4, -4.4], ilsa: [3.2, -3.1],
   yard: [6, 1.6], chronicle: [-6.2, 1.2], ondine: [-5, 2.3],
   oath: [-2.6, 5], shrine: [2.2, 5.2],
-  braziers: [[-2, -6.2], [2, -6.2], [-8, -3], [8, -3.2], [-8, 4], [8.2, 4.6]],
+  braziers: [[-2, -6.2], [2, -6.2], [-8, -3], [8, -3.2], [-7.8, 3.7], [7.5, 4.5]],  // the last two clear of the rim (a pocket trapped the player)
 };
 export const hubPos = (room, key) => ({ x: room.cx + HUB_SPOTS[key][0] * T, y: room.cy + HUB_SPOTS[key][1] * T });
 
@@ -254,10 +254,31 @@ export const walkable = (code) => code === FLOOR || code === HAZARD;
 /** In a hazard pool as drawn: the tile must be a hazard tile and the point inside the pool's soft outline. */
 export const inHazard = (room, x, y) => tileAt(room, x, y) === HAZARD && poolField(room, x, y) >= POOL_TH * 0.85;
 
+/**
+ * Put a centre that has ended up inside solid ground (a teleport, a shove) back on the nearest walkable tile. Pushing it
+ * out of the one tile it is in does not work there: the push picks a side by the half of the tile it is in, which can
+ * shove it deeper into the void or bounce it between two void tiles for ever.
+ */
+function rescueCentre(room, e, rad) {
+  const c0 = Math.floor(e.x / T), r0 = Math.floor(e.y / T), m = Math.min(rad, T / 2 - 1);
+  let bx = 0, by = 0, bd = Infinity;
+  for (let k = 1; k <= 8 && bd === Infinity; k++) {
+    for (let r = r0 - k; r <= r0 + k; r++) for (let c = c0 - k; c <= c0 + k; c++) {
+      if (!walkable(tileCR(room, c, r))) continue;
+      const x = clamp(e.x, c * T + m, c * T + T - m), y = clamp(e.y, r * T + m, r * T + T - m);
+      const d = (x - e.x) * (x - e.x) + (y - e.y) * (y - e.y);
+      if (d < bd) { bd = d; bx = x; by = y; }
+    }
+  }
+  if (bd === Infinity) { const f = nearestFloor(room, room.cx, room.cy); bx = f.x; by = f.y; }
+  e.x = bx; e.y = by;
+}
+
 /** Push a circle out of solid tiles (void + walls) and solid props. Returns true if it touched something. */
 export function resolveCircle(room, e, rad = e.r) {
   let hit = false;
   for (let iter = 0; iter < 2; iter++) {
+    if (!walkable(tileAt(room, e.x, e.y))) { rescueCentre(room, e, rad); hit = true; }
     const c0 = Math.floor((e.x - rad) / T), c1 = Math.floor((e.x + rad) / T);
     const r0 = Math.floor((e.y - rad) / T), r1 = Math.floor((e.y + rad) / T);
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
@@ -279,16 +300,43 @@ export function resolveCircle(room, e, rad = e.r) {
       }
     }
   }
+  let shoved = false;
   for (const p of room.props) {
     if (!p.solid || p.dead) continue;
     const dx = e.x - p.x, dy = e.y - p.y, rr = rad + p.r;
     const d2 = dx * dx + dy * dy;
     if (d2 < rr * rr && d2 > 0.0001) {
       const d = Math.sqrt(d2);
-      e.x = p.x + (dx / d) * rr; e.y = p.y + (dy / d) * rr; hit = true;
+      e.x = p.x + (dx / d) * rr; e.y = p.y + (dy / d) * rr; hit = shoved = true;
     }
   }
+  // walls and the void have the last word: a prop may not shove a circle into them (it then squeezes past the
+  // prop instead, the same way in as out, so it can never be sealed in behind one)
+  if (shoved) pushOutOfTiles(room, e, rad);
   return hit;
+}
+function pushOutOfTiles(room, e, rad) {
+  if (!walkable(tileAt(room, e.x, e.y))) rescueCentre(room, e, rad);
+  const c0 = Math.floor((e.x - rad) / T), c1 = Math.floor((e.x + rad) / T);
+  const r0 = Math.floor((e.y - rad) / T), r1 = Math.floor((e.y + rad) / T);
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    if (walkable(tileCR(room, c, r))) continue;
+    const nx = clamp(e.x, c * T, c * T + T), ny = clamp(e.y, r * T, r * T + T);
+    const dx = e.x - nx, dy = e.y - ny, d2 = dx * dx + dy * dy;
+    if (d2 >= rad * rad || d2 < 0.0001) continue;
+    const d = Math.sqrt(d2);
+    e.x = nx + (dx / d) * rad; e.y = ny + (dy / d) * rad;
+  }
+}
+/** Is every tile within rad of (x, y) walkable? */
+export function clearAround(room, x, y, rad) {
+  const c0 = Math.floor((x - rad) / T), c1 = Math.floor((x + rad) / T), r0 = Math.floor((y - rad) / T), r1 = Math.floor((y + rad) / T);
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    if (walkable(tileCR(room, c, r))) continue;
+    const nx = clamp(x, c * T, c * T + T), ny = clamp(y, r * T, r * T + T);
+    if ((x - nx) * (x - nx) + (y - ny) * (y - ny) < rad * rad) return false;
+  }
+  return true;
 }
 /** Move with sliding collision. Returns true if blocked. */
 export function moveEntity(room, e, dx, dy) {
@@ -1196,11 +1244,14 @@ function placeProps(room, rng) {
   const B = room.biome;
   const free = (x, y, rad = 60) => tileAt(room, x, y) === FLOOR && tileAt(room, x - 14, y) === FLOOR && tileAt(room, x + 14, y) === FLOOR && tileAt(room, x, y + 14) === FLOOR &&
     Math.hypot(x - room.spawn.x, y - room.spawn.y) > rad && !room.doors.some((d) => Math.abs(d.x - x) < 60 && Math.abs(d.y - y) < 110) && !room.props.some((p) => p.solid && Math.hypot(p.x - x, p.y - y) < 40);
+  // a lane wider than the player (r 13) between a brazier and any edge, so it can never seal off a pocket
+  const LANE = 11 + 13 * 2 + 6;
   const addBrazier = (x, y) => {
-    if (!free(x, y)) return;
+    if (!free(x, y) || !clearAround(room, x, y, LANE)) return false;
     room.props.push({ kind: 'brazier', x, y, sortY: y + 6, solid: true, r: 11, ph: rng() * 10 });
     const [lx, ly] = up(x, y, 22);
     room.lights.push({ x: lx, y: ly, r: 210, color: B.fireLight, i: 1, flicker: 0.16, ph: rng() * 10 });
+    return true;
   };
   if (room.kind === 'hub') {
     for (const [dx, dy] of HUB_SPOTS.braziers) addBrazier(room.cx + dx * T, room.cy + dy * T);
@@ -1211,7 +1262,11 @@ function placeProps(room, rng) {
   // braziers in the corners, mirrored
   const insetX = T * (1.5 + ((rng() * 2) | 0)), insetY = T * (1.5 + ((rng() * 2) | 0));
   const pts = [[room.x0 + insetX, room.y0 + insetY], [room.x1 - insetX, room.y0 + insetY], [room.x0 + insetX, room.y1 - insetY], [room.x1 - insetX, room.y1 - insetY]];
-  for (const [x, y] of pts) addBrazier(x, y);
+  for (const [x, y] of pts) {
+    // step towards the middle until the spot is clear of the cut corner
+    const sx = Math.sign(room.cx - x), sy = Math.sign(room.cy - y);
+    for (let k = 0; k < 5; k++) if (addBrazier(x + sx * k * T * 0.5, y + sy * k * T * 0.5)) break;
+  }
   if (room.kind === 'boss' || room.kind === 'final') {
     addBrazier(room.cx - T * 5.5, room.cy); addBrazier(room.cx + T * 5.5, room.cy);
   }

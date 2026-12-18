@@ -5,7 +5,7 @@ import { TAU, rand, dist, chance, pick, shuffle } from './util.js';
 import { fx, sparks, embers, shake, hitstop, flash, slowmo, flashLight, floatText, particle, P_GLOW, up, smoke } from './gfx.js';
 import { BOONS, PATRONS, val, has } from './boons.js';
 import { damageEnemy, aoe, explosion, later, stun, addBurn, addChill, addRend, healPlayer, nearestEnemy, chainLightning } from './combat.js';
-import { resolveCircle } from './world.js';
+import { resolveCircle, walkable, tileAt } from './world.js';
 import { audio } from './audio.js';
 
 export const WRATH_MAX = 100;
@@ -136,9 +136,14 @@ function nightOfKnives(p, k, col) {
   for (let i = 0; i < Math.max(6, L.length); i++) seq.push(L[i % L.length]);
   seq.forEach((e, i) => later(0.06 + i * 0.1, () => {
     if (e.dead) return;
-    const a = rand(TAU);
+    // land beside the foe, on the floor: a foe at the rim has void on its far side
+    let a = rand(TAU), lx = p.x, ly = p.y;
+    for (let k = 0; k < 8; k++, a += TAU / 8) {
+      const x = e.x + Math.cos(a) * (e.r + 18), y = e.y + Math.sin(a) * (e.r + 18);
+      if (walkable(tileAt(G.room, x, y)) && walkable(tileAt(G.room, x + Math.cos(a) * p.r, y + Math.sin(a) * p.r))) { lx = x; ly = y; break; }
+    }
     smoke(...up(p.x, p.y, 10), 3, '#1a0f24', { size: 12, a: 0.6 });
-    p.x = e.x + Math.cos(a) * (e.r + 18); p.y = e.y + Math.sin(a) * (e.r + 18);
+    p.x = lx; p.y = ly;
     resolveCircle(G.room, p);
     p.aim = Math.atan2(e.y - p.y, e.x - p.x);
     audio.sfx('teleport', { volume: 0.5, pitch: 1.3 });
