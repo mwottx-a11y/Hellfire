@@ -2,7 +2,7 @@
 import { G, T } from './state.js';
 import { drawSprite, spriteReady, dirIndex, spriteAnchor, entityFrame } from './sprites.js';
 import { TAU, clamp, lerp, rand, randInt, chance, pick, angDiff, angTo, angApproach, dist, compact, mix, damp } from './util.js';
-import { fx, sparks, embers, smoke, shake, drawGlow, drawFlame, shadow, flashLight, light, up } from './gfx.js';
+import { fx, sparks, embers, smoke, shake, drawGlow, drawFlame, shadow, flashLight, light, up, kick, springSq, sqX, sqY } from './gfx.js';
 import { moveEntity, lineClear, flowDir, inHazard, randomFloorPoint, resolveCircle, tileAt, FLOOR } from './world.js';
 import { damagePlayer, damageEnemy, healPlayer, telegraph, bullet, updateStatuses, killEnemy, explosion, spawnZone } from './combat.js';
 import { has } from './boons.js';
@@ -404,7 +404,7 @@ export function updateEnemies(dt) {
     if (e.dead) continue;
     if (e.spawnT > 0) {
       e.spawnT -= dt;
-      if (e.spawnT <= 0) { fx.ring(e.x, e.y, 6, e.r * 2.6, e.color, 0.3, 5, true); sparks(...up(e.x, e.y, e.r), 8, e.color, 220); smoke(...up(e.x, e.y, e.r), 3, '#150a12', { size: e.r }); }
+      if (e.spawnT <= 0) { kick(e, -7); fx.ring(e.x, e.y, 6, e.r * 2.6, e.color, 0.3, 5, true); sparks(...up(e.x, e.y, e.r), 8, e.color, 220); smoke(...up(e.x, e.y, e.r), 3, '#150a12', { size: e.r }); }
       continue;
     }
     const slow = updateStatuses(e, dt);
@@ -416,6 +416,12 @@ export function updateEnemies(dt) {
       if (e.dead) continue;
     }
     e.flash -= dt; e.stateT += dt; e.anim += dt * slow;
+    // squash-and-stretch: crouch into a wind-up, spring up out of it
+    if (!(e.frozen > 0)) {
+      if (e.sqState === 'windup' && e.state !== 'windup') kick(e, -6);
+      e.sqState = e.state;
+      springSq(e, dt, e.state === 'windup' ? 0.16 : 0);
+    }
     if (e.wob > 0) e.wob = Math.max(0, e.wob - dt * 2.2);
     // knockback
     if (e.dummy) e.kx = e.ky = 0;
@@ -509,7 +515,8 @@ export function drawEnemy(c, e) {
   const sc = e.elite ? 1.22 : 1;
   c.save();
   c.translate(e.x, e.y);
-  if (sc !== 1) c.scale(sc, sc);
+  const sq = e.sq || 0, br = frozen ? 0 : Math.sin(e.anim * 3.1 + e.r) * 0.022;
+  c.scale(sc * sqX(sq) * (1 - br * 0.5), sc * sqY(sq) * (1 + br));
   if (!drawEnemySprite(c, e, flash, frozen, t)) e.def.draw(c, e, C, t);
   c.restore();
   // ---- status overlays ----

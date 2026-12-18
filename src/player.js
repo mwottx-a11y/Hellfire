@@ -3,7 +3,7 @@ import { G, hooks } from './state.js';
 import { drawSprite, spriteReady, dirIndex, spriteAnchor } from './sprites.js';
 import { TAU, clamp, lerp, rand, damp, angDiff, angTo, dist, dist2, chance, pick } from './util.js';
 import { input, consume } from './input.js';
-import { fx, sparks, embers, smoke, shake, hitstop, flashLight, drawGlow, drawFlame, shadow, light, particle, P_GLOW, P_SMOKE, worldToScreen, floatText, isoAngle, velAngle, groundAngle, up, PROJ_LIFT, ISO_X, ISO_Y } from './gfx.js';
+import { fx, sparks, embers, smoke, shake, hitstop, flashLight, drawGlow, drawFlame, shadow, light, particle, P_GLOW, P_SMOKE, worldToScreen, floatText, isoAngle, velAngle, groundAngle, up, PROJ_LIFT, ISO_X, ISO_Y, kick, springSq, sqX, sqY } from './gfx.js';
 import { has, val, hasRune, slotPatron } from './boons.js';
 import { rank, WEAPONS } from './meta.js';
 import { moveEntity, inHazard, resolveCircle } from './world.js';
@@ -444,6 +444,9 @@ export function updatePlayer(dt) {
   if (p.dead) { p.deadT += dt; updateCape(p, dt); return; }
   p.invuln -= dt; p.hurtT -= dt; p.specialCd -= dt; p.dashLock -= dt; p.umbral -= dt; p.lock -= dt; p.dsT -= dt;
   if (p.state !== 'special') p.lift = 0;
+  // squash-and-stretch: a hop of anticipation on each swing, flattened into a smear while dashing
+  if (p.sqState !== p.state) { if (p.state === 'attack' || p.state === 'special') kick(p, 3); p.sqState = p.state; }
+  springSq(p, dt, p.state === 'dash' ? 0.22 : 0);
   // recharge
   if (p.dashCharges < s.dashMax) { p.dashRegen += dt; if (p.dashRegen >= 0.72) { p.dashRegen = 0; p.dashCharges++; if (hooks.onHud) hooks.onHud(); } } else p.dashRegen = 0;
   if (p.castCharges < s.castMax) { p.castRegen -= dt; if (p.castRegen <= 0) { p.castCharges++; p.castRegen = p.castCharges < s.castMax ? s.castRegen : 0; if (hooks.onHud) hooks.onHud(); } }
@@ -649,6 +652,9 @@ export function drawPlayer(c) {
   } else if (p.invuln > 0 && p.state !== 'dash' && !hurt && Math.sin(t * 40) > 0.2) c.globalAlpha = 0.55;
   const lift = p.lift || 0;
   shadow(c, x, y + 1, 13 * (1 - lift / 200), 5.5 * (1 - lift / 200), 0.4);
+  // the whole figure, weapon and all, squashes about the feet
+  const sq = p.sq || 0;
+  c.save(); c.translate(x, y); c.scale(sqX(sq), sqY(sq)); c.translate(-x, -y);
   if (lift) { c.save(); c.translate(0, -lift); }
   // aura when empowered
   if (p.umbral > 0) { c.globalCompositeOperation = 'lighter'; drawGlow(c, x, y - 18, 34, '#b06bff', 0.45 + 0.15 * Math.sin(t * 14)); c.globalCompositeOperation = 'source-over'; }
@@ -736,6 +742,7 @@ export function drawPlayer(c) {
   c.restore();
   if (!behind) drawWeapon(c, p, w, wAng, C);
   if (lift) c.restore();
+  c.restore();
   c.globalAlpha = 1;
   p.aim = worldAim; p.dashDir = worldDash;
 }

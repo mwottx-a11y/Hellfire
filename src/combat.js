@@ -1,7 +1,7 @@
 // Shared combat rules: damage, status effects, lightning, explosions, telegraphs, projectiles, zones, pickups.
 import { G, hooks } from './state.js';
 import { TAU, clamp, rand, randInt, angDiff, dist, dist2, compact, chance, lerp } from './util.js';
-import { fx, sparks, embers, smoke, debris, floatText, shake, hitstop, flash, flashLight, slowmo, drawGlow, particle, P_GLOW, up, PROJ_LIFT } from './gfx.js';
+import { fx, sparks, embers, smoke, debris, floatText, shake, hitstop, flash, flashLight, slowmo, drawGlow, particle, P_GLOW, up, PROJ_LIFT, kick } from './gfx.js';
 import { has, val, slotPatron, PATRONS } from './boons.js';
 import { blocksProjectile, outOfRoom, tileAt, HAZARD } from './world.js';
 import { audio } from './audio.js';
@@ -208,6 +208,7 @@ export function damageEnemy(e, amount, o = {}) {
   } else e.hp -= dmg;
   e.flash = 0.075;
   e.lastHit = G.time;
+  if (kind !== 'dot' && !(e.frozen > 0)) kick(e, (crit || o.heavy ? 8.5 : 5.5) / Math.max(1, Math.pow(e.mass || 1, 0.3) * (e.boss ? 1.5 : 1)));
   if (G.run && !e.dummy) { G.run.dmgDealt += dmg; addWrath(dmg * (kind === 'dot' ? 0.025 : 0.055)); }
   if (direct && p && p.frenzy > 0 && frenzyCd <= 0) { frenzyCd = 0.25; healPlayer(1, true); }
   // knockback
@@ -382,6 +383,7 @@ export function damagePlayer(amount, o = {}) {
   p.hp -= dmg;
   p.invuln = o.hazard ? 0.55 : 0.75;
   p.hurtT = 0.25;
+  kick(p, 7);
   if (G.run) { G.run.dmgTaken += dmg; G.run.roomDmgTaken += dmg; }
   floatText(...up(p.x, p.y, 52), '-' + dmg, '#ff4d5e', 19);
   flash('#ff1030', 0.28);

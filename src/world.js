@@ -31,7 +31,7 @@ export const BIOMES = {
     wallFace: '#3a2a2a', wallLow: '#5a4038', wallTop: '#7a5a48', wallDark: '#150d10',
     abyss0: '#0c0608', abyss1: '#2a120c', vein: '#ff7a2a', veinHot: '#ffd08a',
     hazard: '#ff6a1a', hazardHot: '#ffe08a', fire: ['#ff5a1a', '#ffb347', '#fff3c4'], fireLight: '#ff8a3a',
-    ambient: '#0a0510', ambientA: 0.42, banner: '#8a2a22', banner2: '#e8c27a', mote: '#ffb060', fog: '#3a1a10',
+    ambient: '#0a0510', ambientA: 0.37, banner: '#8a2a22', banner2: '#e8c27a', mote: '#ffb060', fog: '#3a1a10',
   },
   vaults: {
     id: 'vaults', name: 'The Cinder Vaults', sub: 'Realm I',
@@ -39,7 +39,7 @@ export const BIOMES = {
     wallFace: '#2f1f27', wallLow: '#4d3438', wallTop: '#6d4a44', wallDark: '#120a0e',
     abyss0: '#100306', abyss1: '#3a0d05', vein: '#ff4a12', veinHot: '#ffc04a',
     hazard: '#ff5a10', hazardHot: '#ffe27a', fire: ['#ff5a1a', '#ffb347', '#fff3c4'], fireLight: '#ff7a2a',
-    ambient: '#0b0410', ambientA: 0.47, banner: '#7a1f1a', banner2: '#ffb347', mote: '#ff9040', fog: '#3a1206',
+    ambient: '#0b0410', ambientA: 0.41, banner: '#7a1f1a', banner2: '#ffb347', mote: '#ff9040', fog: '#3a1206',
   },
   choir: {
     id: 'choir', name: 'The Drowned Choir', sub: 'Realm II',
@@ -47,7 +47,7 @@ export const BIOMES = {
     wallFace: '#1c3038', wallLow: '#2f4c54', wallTop: '#4f7a7e', wallDark: '#061014',
     abyss0: '#020b10', abyss1: '#06303a', vein: '#1fb8a8', veinHot: '#a8fff0',
     hazard: '#19c9b0', hazardHot: '#d0fff6', fire: ['#19b8c9', '#7ff0e8', '#eaffff'], fireLight: '#5ce8e0',
-    ambient: '#020a12', ambientA: 0.47, banner: '#1a3a6a', banner2: '#9ff0e8', mote: '#8ff0e8', fog: '#06303a',
+    ambient: '#020a12', ambientA: 0.41, banner: '#1a3a6a', banner2: '#9ff0e8', mote: '#8ff0e8', fog: '#06303a',
   },
   court: {
     id: 'court', name: 'The Ashen Court', sub: 'Realm III',
@@ -55,7 +55,7 @@ export const BIOMES = {
     wallFace: '#1d1628', wallLow: '#32263f', wallTop: '#5a4668', wallDark: '#08050d',
     abyss0: '#05030c', abyss1: '#1d0f38', vein: '#8a3cf0', veinHot: '#f0c8ff',
     hazard: '#a040ff', hazardHot: '#f4d8ff', fire: ['#8a3cf0', '#d890ff', '#ffffff'], fireLight: '#b070ff',
-    ambient: '#06030e', ambientA: 0.47, banner: '#3a1860', banner2: '#f0c860', mote: '#d0a8ff', fog: '#1d0f38',
+    ambient: '#06030e', ambientA: 0.41, banner: '#3a1860', banner2: '#f0c860', mote: '#d0a8ff', fog: '#1d0f38',
   },
 };
 
@@ -717,7 +717,7 @@ function buildArt(room, rng) {
 
   // --- props: braziers, urns and clutter ---
   placeProps(room, rng);
-  if (room.kind !== 'hub') placeDecor(room, rng);
+  if (room.kind !== 'hub') { placeDecor(room, rng); placeFlora(room, rng); }
   room.floorCanvas = cv;
 }
 
@@ -1118,6 +1118,80 @@ function placeDecor(room, rng) {
   }
 }
 
+// ------------------------------------------------------------------ glowing flora
+// Clusters of cartoon mushrooms with glowing caps, drawn once per biome and variant, that light their corner.
+const FLORA = {
+  hub: { cap: '#ffc95a', dark: '#c0702a', glow: '#ffb347', stem: '#f6e6c8', spot: '#fff6d8', leaf: '#3a5a2a' },
+  vaults: { cap: '#ff7038', dark: '#a8301a', glow: '#ff8a3a', stem: '#f2dcc0', spot: '#ffe8a0', leaf: '#4a3a24' },
+  choir: { cap: '#56f0dc', dark: '#16808a', glow: '#4ff0e0', stem: '#dcf6f2', spot: '#f0fffc', leaf: '#1e4a48' },
+  court: { cap: '#c47aff', dark: '#6a2aa8', glow: '#b06bff', stem: '#f0e4ff', spot: '#ffe08a', leaf: '#2e2448' },
+};
+const floraCache = new Map();
+const FLORA_RES = 4, FLORA_W = 44, FLORA_H = 34, FLORA_K = 1.4;
+function floraImage(bid, v) {
+  const key = bid + v;
+  if (floraCache.has(key)) return floraCache.get(key);
+  const P = FLORA[bid] || FLORA.hub, rng = mulberry(v * 977 + bid.length * 31);
+  const cv = document.createElement('canvas'); cv.width = FLORA_W * FLORA_RES; cv.height = FLORA_H * FLORA_RES;
+  const c = cv.getContext('2d');
+  c.setTransform(FLORA_RES, 0, 0, FLORA_RES, (FLORA_W / 2) * FLORA_RES, (FLORA_H - 4) * FLORA_RES);   // origin at the base
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  const INK = '#160a14';
+  // leaves and grass at the base
+  for (let i = 0; i < 5; i++) {
+    const x = (rng() - 0.5) * 30, h = 4 + rng() * 6, lean = (rng() - 0.5) * 6;
+    c.beginPath(); c.moveTo(x - 2, 1); c.quadraticCurveTo(x + lean * 0.3, -h * 0.6, x + lean, -h); c.quadraticCurveTo(x + lean * 0.4 + 1, -h * 0.5, x + 2, 1); c.closePath();
+    c.fillStyle = P.leaf; c.fill(); c.strokeStyle = INK; c.lineWidth = 0.7; c.stroke();
+  }
+  // mushrooms, back to front
+  const n = 3 + ((rng() * 3) | 0), shrooms = [];
+  for (let i = 0; i < n; i++) shrooms.push({ x: (rng() - 0.5) * 26, y: (rng() - 0.5) * 5, h: 5 + rng() * 10, w: 5 + rng() * 5, lean: (rng() - 0.5) * 0.5 });
+  shrooms.sort((a, b) => a.y - b.y);
+  for (const m of shrooms) {
+    const tx = m.x + Math.sin(m.lean) * m.h, ty = m.y - m.h;
+    // stem
+    c.beginPath(); c.moveTo(m.x - m.w * 0.4, m.y); c.quadraticCurveTo(m.x + (tx - m.x) * 0.2 - m.w * 0.44, (m.y + ty) / 2, tx - m.w * 0.3, ty + 1);
+    c.lineTo(tx + m.w * 0.3, ty + 1); c.quadraticCurveTo(m.x + (tx - m.x) * 0.2 + m.w * 0.44, (m.y + ty) / 2, m.x + m.w * 0.4, m.y); c.closePath();
+    c.fillStyle = shade(P.stem, -0.12); c.fill(); c.strokeStyle = INK; c.lineWidth = 0.9; c.stroke();
+    // cap: a soft dome with a frilled rim
+    c.save(); c.translate(tx, ty); c.rotate(m.lean * 0.6);
+    c.beginPath(); c.moveTo(-m.w, 0.5); c.bezierCurveTo(-m.w, -m.w * 1.25, m.w, -m.w * 1.25, m.w, 0.5); c.quadraticCurveTo(0, m.w * 0.42, -m.w, 0.5); c.closePath();
+    const g = c.createLinearGradient(0, -m.w, 0, m.w * 0.3); g.addColorStop(0, shade(P.cap, 0.25)); g.addColorStop(1, P.dark);
+    c.fillStyle = g; c.fill(); c.strokeStyle = INK; c.lineWidth = 1; c.stroke();
+    // spots and a gloss
+    c.fillStyle = P.spot;
+    for (let k = 0; k < 3; k++) { c.beginPath(); c.ellipse((k - 1) * m.w * 0.5 + (rng() - 0.5) * 1.5, -m.w * (0.45 + rng() * 0.25), m.w * 0.14 + 0.4, m.w * 0.1 + 0.3, 0, 0, TAU); c.fill(); }
+    c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.ellipse(-m.w * 0.45, -m.w * 0.55, m.w * 0.22, m.w * 0.1, -0.6, 0, TAU); c.fill();
+    c.restore();
+  }
+  const out = { img: cv, caps: shrooms.map((m) => [m.x + Math.sin(m.lean) * m.h, m.y - m.h - m.w * 0.4, m.w]) };
+  floraCache.set(key, out);
+  return out;
+}
+function placeFlora(room, rng) {
+  const B = room.biome, P = FLORA[B.id];
+  if (!P) return;
+  const want = room.kind === 'hub' ? 6 : room.kind === 'shop' ? 3 : 4 + ((rng() * 4) | 0);
+  const clear = (x, y, r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([dx, dy]) => tileAt(room, x + dx, y + dy) === FLOOR);
+  let placed = 0;
+  for (let tries = 0; tries < 260 && placed < want; tries++) {
+    const x = room.x0 + 16 + rng() * (room.x1 - room.x0 - 32), y = room.y0 + 16 + rng() * (room.y1 - room.y0 - 32);
+    if (!clear(x, y, 18)) continue;
+    // tucked against a wall, a pillar or the edge
+    const nearEdge = [[T * 1.2, 0], [-T * 1.2, 0], [0, T * 1.2], [0, -T * 1.2]].some(([dx, dy]) => tileAt(room, x + dx, y + dy) !== FLOOR);
+    if (!nearEdge) continue;
+    if (Math.hypot(x - room.spawn.x, y - room.spawn.y) < 90) continue;
+    if (room.doors.some((d) => Math.abs(d.x - x) < 70 && y - d.y < 120)) continue;
+    if (room.props.some((p) => Math.hypot(p.x - x, p.y - y) < (p.kind === 'flora' ? 110 : 40))) continue;
+    if (room.hazards.some((h) => Math.hypot(h.x - x, h.y - y) < 56)) continue;
+    if (room.kind === 'hub' && HUB_KEEP.some((k) => Math.hypot(room.cx + HUB_SPOTS[k][0] * T - x, room.cy + HUB_SPOTS[k][1] * T - y) < 80)) continue;
+    const v = (rng() * 4) | 0;
+    room.props.push({ kind: 'flora', bid: B.id, v, x, y, sortY: y - 4, solid: false, r: 0, ph: rng() * 10, flip: rng() < 0.5 });
+    room.lights.push({ x: x + 8, y: y - 8, r: 120, color: P.glow, i: 0.6, flicker: 0.06, ph: rng() * 10 });
+    placed++;
+  }
+}
+
 function placeProps(room, rng) {
   const B = room.biome;
   const free = (x, y, rad = 60) => tileAt(room, x, y) === FLOOR && tileAt(room, x - 14, y) === FLOOR && tileAt(room, x + 14, y) === FLOOR && tileAt(room, x, y + 14) === FLOOR &&
@@ -1131,6 +1205,7 @@ function placeProps(room, rng) {
   if (room.kind === 'hub') {
     for (const [dx, dy] of HUB_SPOTS.braziers) addBrazier(room.cx + dx * T, room.cy + dy * T);
     placeDecor(room, rng);
+    placeFlora(room, rng);
     return;
   }
   // braziers in the corners, mirrored
@@ -1272,6 +1347,18 @@ const FIRE = [0, 0], FLIP_O = { sx: -1 };
 export function drawProp(c, p, room, time) {
   const B = room.biome;
   if (p.kind === 'decor') { drawSprite(c, p.spr, p.frame, 2, p.x, p.y, p.flip ? FLIP_O : undefined); return; }
+  if (p.kind === 'flora') {
+    const f = floraImage(p.bid, p.v), P = FLORA[p.bid];
+    c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(p.x, p.y + 1, 20, 7, 0, 0, TAU); c.fill();
+    // the caps breathe light, each on its own beat (a halo behind them, so the caps keep their colour)
+    const k = FLORA_K, sx = p.flip ? -1 : 1;
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < f.caps.length; i++) { const [cx, cy, w] = f.caps[i]; drawGlow(c, p.x + cx * k * sx, p.y + cy * k, w * 3.4 * k, P.glow, 0.36 + 0.16 * Math.sin(time * 1.7 + p.ph + i * 1.9)); }
+    c.globalCompositeOperation = 'source-over';
+    if (p.flip) { c.translate(p.x * 2, 0); c.scale(-1, 1); }
+    c.drawImage(f.img, p.x - (FLORA_W / 2) * k, p.y - (FLORA_H - 4) * k, FLORA_W * k, FLORA_H * k);
+    return;
+  }
   if (p.kind === 'brazier' && spriteReady('brazier_' + B.id)) {
     const id = 'brazier_' + B.id;
     c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.ellipse(p.x, p.y + 3, 15, 6.5, 0, 0, TAU); c.fill();

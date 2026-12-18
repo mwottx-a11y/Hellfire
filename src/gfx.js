@@ -150,6 +150,21 @@ function getLightMask() {
 // ---------------------------------------------------------------------------------------------
 // Camera shake / flash / time effects
 // ---------------------------------------------------------------------------------------------
+// ---------------------------------------------------------------------------------------------
+// Squash and stretch: a stiff, underdamped spring per character, so a hit wobbles them like jelly.
+// o.sq > 0 squashes (wider, shorter), o.sq < 0 stretches (taller, thinner).
+// ---------------------------------------------------------------------------------------------
+// A kick shows at once (so it reads through hit-stop) and then springs.
+export function kick(o, v) { o.sq = Math.max(-0.4, Math.min(0.4, (o.sq || 0) + v * 0.035)); o.sqv = (o.sqv || 0) + v * 0.5; }
+export function springSq(o, dt, target = 0) {
+  if (dt <= 0) return;
+  const sq = o.sq || 0, v = o.sqv || 0;
+  o.sqv = v + ((target - sq) * 260 - v * 13) * Math.min(dt, 0.05);
+  o.sq = Math.max(-0.4, Math.min(0.4, sq + o.sqv * Math.min(dt, 0.05)));
+}
+/** Horizontal and vertical scale for a squash value (roughly volume-preserving). */
+export const sqX = (sq) => 1 + sq * 0.85;
+export const sqY = (sq) => 1 - sq * 0.8;
 export function shake(amount) { G.cam.shake = Math.min(26, Math.max(G.cam.shake, amount)); }
 export function flash(color = '#ffffff', amount = 0.5) { G.flash = Math.max(G.flash, amount); G.flashColor = color; }
 export function hitstop(sec) { G.hitstop = Math.max(G.hitstop, sec); }
