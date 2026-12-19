@@ -1,7 +1,13 @@
 """Seraphine, the Hollow Cantor (boss), chibi style (see STYLE.md): a grand floating choir-mistress. A deep teal hood
 frames a glowing pale face with long-lashed eyes and a singing mouth inside a ring of light; four arms (two in wide
-bell sleeves), a frilled gold collar with a teal pendant, a scalloped bell of a robe banded with light, a long veil
-down her back and a great spiked halo standing behind her head.
+bell sleeves), a frilled gold collar with a teal pendant, a scalloped bell of a robe banded with light, and a great
+spiked halo standing behind her head.
+
+From behind (the camera sees her back whenever the player is north of her) she has two things of her own: the halo is
+a stained-glass rose window (a sun boss, twelve rose and teal lancets lined up with the spikes, blue roundels), lit from
+within and set far enough back that the hood never pokes through it; and a pale veil, hung from the collar and draped
+over the robe, with a staff and two beamed quavers sewn on it, a glowing scalloped hem with a pearl at each point and
+gold edging. The glass shows from the front too, as a jewelled crescent above the hood.
 
 The model floats (hem well above the floor); the game adds the bob.
 
@@ -20,7 +26,8 @@ Frames
   ('gone' draws nothing.)
 
 Anchors
-  halo    centre of the spiked halo (it stands behind the head, so from the side it is edge-on).
+  halo    centre of the spiked halo and its rose window (behind the head, edge-on from the side). From behind, the
+          game burns the phase-2 white glow here instead of on the hidden face.
   face    the ring of light round her face. In phase 2 the game draws a white ring / glow here.
   core    the pendant on her chest.
   handUL, handUR, handLL, handLR   the four palms (upper/lower, her left = +X / right = -X).
@@ -31,7 +38,7 @@ rings / smoke, beams and bullets.
 import math
 from lib import *
 
-SPEC = dict(id='seraphine', span=176, density=1.7, target_z=9.14, look='toon', samples=40, toon=dict(bands=((0.0, 0.44), (0.32, 0.84), (0.9, 1.08), (1.26, 1.3))))
+SPEC = dict(id='seraphine', span=186, density=1.7, target_z=9.18, look='toon', samples=40, toon=dict(bands=((0.0, 0.44), (0.32, 0.84), (0.9, 1.08), (1.26, 1.3))))
 
 FRAMES = [('idle', dict(pose='idle')), ('windup', dict(pose='windup')), ('cast0', dict(pose='cast0')),
           ('cast1', dict(pose='cast1')), ('recover', dict(pose='recover')), ('roar', dict(pose='roar')), ('hit', dict(pose='hit'))]
@@ -40,6 +47,7 @@ WALK = []
 
 ROBE = '#1f9ab4'; ROBE_D = '#16708e'; HOOD = '#1a6c90'; PALE = '#e4fff8'; GOLD = '#ffd66a'; ECTO = '#62f0e2'
 BROW = '#164050'; INSIDE = '#0c3040'
+VEIL = '#8fe2da'; STAFF = '#2f8ea4'; NOTE = '#173a52'; ROSE = '#ff6aa8'; BLUE = '#5a86ff'; LEAD = '#1a2236'
 S = 2.46
 V = Vector
 # per pose: lean, head pitch, halo power, palms lit, face, upper hand, lower hand (for the +X side; mirrored)
@@ -81,11 +89,8 @@ def build(root, p):
     ball(gold, (0.2, 0.09, 0.24), parent=body, loc=(0, -0.86, 1.95))
     ball(glow(ECTO, 3.0), (0.13, 0.07, 0.16), parent=body, loc=(0, -0.92, 1.95))
     anchor('core', body, (0, -0.95, 1.95))
-    # a long veil down her back
-    def veil(u, v):
-        x = (u - 0.5) * (1.3 + 0.7 * v)
-        return (x, 0.75 + v * (0.35 - sweep * 0.6) + 0.15 * (abs(u - 0.5) * 2) ** 2 * -1, 3.6 - v * 3.0 + 0.08 * math.sin(u * 12) * v)
-    surface(hood, veil, 9, 9, thickness=0.05, parent=body, subsurf=1)
+    # a pale veil hung from her collar and draped over the back of the robe, with sheet music sewn on it
+    _veil(body, pose, sweep, robe_d)
 
     # four arms: the upper pair in fitted sleeves, the lower pair in wide bell sleeves
     for side in (-1, 1):
@@ -151,7 +156,7 @@ def build(root, p):
         f.mouth(0, -0.4, 0.14, 0.09, 'wavy', width=0.05)
 
     # the great spiked halo standing behind the head
-    halo = node('halo', body, (0, 0.95, 3.75), (-0.08, 0, 0))
+    halo = node('halo', body, (0, 1.55, 3.75), (-0.08, 0, 0))     # far enough back that the hood never pokes through the window
     hm = glow(GOLD, 2.2 if power >= 0 else 1.0, base='#e0b040'); hg = glow(ECTO, 2.6 if power >= 0 else 1.0)
     torus(hm, 1.55, 0.08, parent=halo, rot=(math.pi / 2, 0, 0), segs=56, msegs=8)
     torus(hg, 1.35, 0.035, parent=halo, rot=(math.pi / 2, 0, 0), segs=56, msegs=6)
@@ -163,3 +168,101 @@ def build(root, p):
         if i % 2 == 0:
             ball(hg, 0.07, parent=halo, loc=(ca * 1.55, -0.06, sa * 1.55))
     anchor('halo', halo, (0, 0, 0))
+    _rose(halo, power)
+
+
+
+# ---- the back: a veil of sheet music and a rose window in the halo -------------------------------------------------
+Z0, Z1 = 2.55, 0.42                                   # the veil's top (hidden under the collar) and its hem
+
+
+def _robe_r(z):
+    return float(np.interp(z, [b[1] for b in BODY], [b[0] for b in BODY]))
+
+
+def _veil_fn(pose, sweep):
+    """veil(u, v) -> point in body space: u across (0..1, left to right seen from behind), v down (0 at the collar)."""
+    def f(u, v):
+        z = Z0 - (Z0 - Z1) * v
+        z -= 0.11 * abs(math.cos(math.pi * 5 * (u - 0.5))) * v ** 6          # five scallops along the hem
+        th = (u - 0.5) * (0.62 + 0.72 * v)
+        R = _robe_r(z) + 0.09 + 0.12 * v * v + 0.025 * math.cos(th * 9) * v   # clear of the robe, a few soft folds
+        x, y = R * math.sin(th), 0.92 * R * math.cos(th)
+        k = max(0.0, 1 - (z - 0.25) / 0.9)                                     # follow the robe's hem as it sweeps
+        flare = 1 + (0.15 if pose == 'roar' else 0) * k
+        return (x * flare, y * flare + sweep * k * 0.7, z)
+    return f
+
+
+class _VeilBack(Face):
+    """Decals on the back of the veil: face point (x, z) is x units across and z units up, as seen from behind
+    (so +x is the model's -X)."""
+    def __init__(self, parent, fn, ink=INK):
+        super().__init__(parent, (0, 0, 0), 1.0, ink)
+        self.fn = fn; self.d = 0.034                                            # half the veil's thickness and a hair
+
+    def _p(self, x, z):
+        v = min(1.0, max(0.0, (Z0 - z) / (Z0 - Z1)))
+        R = _robe_r(z) + 0.09 + 0.12 * v * v
+        th = math.asin(max(-0.95, min(0.95, -x / R)))
+        return np.array(self.fn(0.5 + th / (0.62 + 0.72 * v), v))
+
+    def at(self, x, z, d=0.0):
+        e = 1e-3
+        n = np.cross(self._p(x, z + e) - self._p(x, z - e), self._p(x + e, z) - self._p(x - e, z))
+        n /= np.linalg.norm(n)
+        p = self._p(x, z)
+        if n[0] * p[0] + n[1] * p[1] < 0: n = -n
+        return p + n * d
+
+
+def _veil(body, pose, sweep, trim):
+    fn = _veil_fn(pose, sweep)
+    surface(mat(VEIL, 0.5, sheen=0.6, tex=0.1, ground=0.25), fn, 17, 14, thickness=0.05, parent=body, subsurf=1)
+    gold = mat(GOLD, 0.3, metal=0.75, tex=0, ground=0)
+    lift = lambda u, v, d: tuple(np.array(fn(u, v)) + np.array([math.sin((u - 0.5) * 1.3), math.cos((u - 0.5) * 1.3), 0]) * d)
+    us = np.linspace(0.0, 1.0, 41)
+    tube(glow(ECTO, 2.2), [lift(u, 1.0, 0.03) for u in us], 0.045, parent=body, res=1, segs=8, caps=True)   # glowing hem
+    for u in (0.0, 1.0):                                                        # gold edging down both sides
+        tube(gold, [lift(u, v, 0.02) for v in np.linspace(0.12, 1.0, 12)], 0.04, parent=body, res=2, segs=8)
+    for u in (0.1, 0.3, 0.5, 0.7, 0.9):                                         # a pearl at the point of each scallop
+        ball(mat('#f4fff8', 0.3, spec=0.6, tex=0, ground=0), 0.075, parent=body, loc=lift(u, 1.0, 0.0), segs=12)
+    f = _VeilBack(body, fn)
+    zs = [1.0 + i * 0.105 for i in range(5)]                                   # a five-line staff
+    for z in zs:
+        v = (Z0 - z) / (Z0 - Z1); w = (_robe_r(z) + 0.1) * math.sin((0.62 + 0.72 * v) * 0.5) * 0.86
+        f.stroke([(-w, z), (0, z), (w, z)], 0.032, flat(STAFF, 0.6), taper=(0.6, 1, 0.6))
+    note = flat(NOTE, 0.5)
+    for x, z in ((-0.24, zs[0] + 0.02), (0.2, zs[1] + 0.03)):                  # two beamed quavers
+        f.shape(ellipse(x, z, 0.105, 0.075, rot=0.45), note, 'note')
+    f.stroke([(-0.15, zs[0] + 0.05), (-0.15, zs[0] + 0.52)], 0.05, note, taper=(1, 1))
+    f.stroke([(0.29, zs[1] + 0.06), (0.29, zs[1] + 0.58)], 0.05, note, taper=(1, 1))
+    f.stroke([(-0.15, zs[0] + 0.5), (0.07, zs[0] + 0.535), (0.29, zs[1] + 0.56)], 0.1, note, taper=(1, 1))
+
+
+def _rose(halo, power):
+    """A stained-glass rose window filling the halo: a sun boss, twelve lancets lined up with the spikes, and blue
+    roundels between their tips. The glass is lit from within, and shows from both sides."""
+    s = (1 + 0.18 * max(0.0, power)) if power >= 0 else 0.5
+    lead = mat(LEAD, 0.7, tex=0, ground=0)
+    teal, rose, blue, sun = glow('#3fd8d0', 1.2 * s), glow(ROSE, 1.5 * s), glow(BLUE, 1.5 * s), glow('#ffe39a', 1.7 * s)
+    gold = mat(GOLD, 0.3, metal=0.75, tex=0, ground=0)
+
+    def circ(r, n=40, cx=0.0, cz=0.0):
+        return [(cx + r * math.sin(a), cz + r * math.cos(a)) for a in np.linspace(0, math.tau, n, endpoint=False)]
+
+    def polar(r, a):
+        return (r * math.sin(a), r * math.cos(a))
+    plate(lead, circ(1.34, 56), thickness=0.06, parent=halo)
+    w = math.pi / 12 * 0.8
+    for side in (-1, 1):
+        y = side * 0.045
+        plate(sun, circ(0.3, 32), 0.03, parent=halo, loc=(0, y, 0))
+        torus(gold, 0.35, 0.04, parent=halo, loc=(0, y * 1.2, 0), rot=(math.pi / 2, 0, 0), segs=36, msegs=6)
+        for i in range(12):
+            a = i / 12 * math.tau
+            petal = ([polar(0.44, a + t) for t in np.linspace(-w * 0.8, w * 0.8, 5)] +
+                     [polar(0.78, a + w), polar(1.02, a + w * 0.82), polar(1.18, a + w * 0.45), polar(1.27, a),
+                      polar(1.18, a - w * 0.45), polar(1.02, a - w * 0.82), polar(0.78, a - w)])
+            plate(rose if i % 2 == 0 else teal, petal, 0.03, parent=halo, loc=(0, y, 0))
+            plate(blue, circ(0.1, 16, *polar(1.13, a + math.pi / 12)), 0.03, parent=halo, loc=(0, y, 0))

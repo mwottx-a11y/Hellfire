@@ -59,7 +59,9 @@ Hollow armour and skulls: paint the eyes with `sclera=<the socket colour>, shade
 On a dark socket, a closed '>_<' needs a light ink: swap `f.ink` for a pale `flat(...)` while drawing it (exec).
 Backs: the camera often sees a character from behind, so give the back of the head or cape one small detail
 (wick's stitched hood patch, drawn with a `Face` subclass whose `at()` maps onto the back of the hood; ilsa's goggle
-strap and ponytail; azhkar's crest on the cape; the dummy's seam, patch and second arrow).
+strap and ponytail; azhkar's crest on the cape; the dummy's seam, patch and second arrow). Bosses get a bigger statement: seraphine's halo
+is a rose window from behind, and her veil carries sewn sheet music (`_VeilBack` maps `Face` decals onto a `surface`).
+Anything that hangs behind the body must clear it in every pose, or the body pokes through and the detail is lost.
 
 ## The hit frame
 

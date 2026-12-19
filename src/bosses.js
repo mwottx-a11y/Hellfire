@@ -516,9 +516,9 @@ SPR.seraphine = {
   post(c, e, fr, dir, t, y) {
     const k = castK(e);
     if (k > 0.5) for (const h of ['handUL', 'handUR', 'handLL', 'handLR']) { const a = spriteAnchor('seraphine', h, fr, dir, SPR_AN); if (a) addGlow(c, a[0], a[1] + y, 10 * BK, e.color, 0.45); }
-    if (e.phase === 2) {      // her face-ring burns white in the second phase
-      const a = spriteAnchor('seraphine', 'face', fr, dir, SPR_AN);
-      if (a) addGlow(c, a[0], a[1] + y, (11 + Math.sin(t * 7) * 2) * BK, '#ffffff', 0.5);
+    if (e.phase === 2) {      // her face-ring burns white in the second phase; from behind, the rose window's heart does
+      const back = dir >= 5, a = spriteAnchor('seraphine', back ? 'halo' : 'face', fr, dir, SPR_AN);
+      if (a) addGlow(c, a[0], a[1] + y, (back ? 15 : 11) * BK + Math.sin(t * 7) * 2 * BK, '#ffffff', back ? 0.4 : 0.5);
     }
   },
 };
