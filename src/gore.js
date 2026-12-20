@@ -24,6 +24,9 @@ const BLOOD = {
   amber: { c: '#ffc860', d: '#684210', h: '#fff4c8', glow: '#ffb347' },
   straw: { c: '#efcf7e', d: '#94743c', h: '#fff4c8', dry: true },
   wax: { c: '#fff0c8', d: '#c4a464', h: '#ffffff', glow: '#ffb070' },
+  oil: { c: '#4a3e52', d: '#140e18', h: '#c8b8d8' },
+  ink: { c: '#3a2a7a', d: '#0c0820', h: '#b8b0ff', glow: '#6a5aff' },
+  sand: { c: '#e8c070', d: '#7a5a28', h: '#fff4c8', dry: true },
 };
 // blood and the bits each foe comes apart into
 const FOES = {
@@ -42,6 +45,20 @@ const FOES = {
   gorvak: ['magma', ['rock', 'rock', 'meat', 'bone', 'eye', 'tooth', 'plate']],
   seraphine: ['ecto', ['goo', 'eye', 'eye', 'fishbone', 'goo', 'bone']],
   azhkar: ['violet', ['bone', 'skull', 'eye', 'goo', 'plate', 'meat']],
+  rat: ['red', ['meat', 'tooth', 'eye', 'bone']],
+  snuffer: ['wax', ['wax', 'wax', 'eye', 'wax']],
+  puffcap: ['bile', ['goo', 'goo', 'eye', 'goo']],
+  gearling: ['oil', ['plate', 'plate', 'rock', 'eye']],
+  scarab: ['sand', ['plate', 'rock', 'eye', 'plate']],
+  gnasher: ['red', ['meat', 'tooth', 'tooth', 'eye', 'meat']],
+  shade: ['ink', ['goo', 'eye', 'goo']],
+  tallow: ['wax', ['wax', 'wax', 'wax', 'eye', 'meat', 'wax', 'tooth']],
+  bryony: ['lurk', ['goo', 'eye', 'goo', 'bone', 'meat']],
+  vigil: ['oil', ['plate', 'plate', 'rock', 'eye', 'plate', 'bone']],
+  ossira: ['sand', ['bone', 'skull', 'rock', 'eye', 'plate']],
+  gullet: ['red', ['meat', 'meat', 'tooth', 'tooth', 'eye', 'bone']],
+  nox: ['ink', ['goo', 'eye', 'eye', 'goo', 'skull']],
+  moth: ['amber', ['goo', 'eye']],
 };
 const MILD_OK = new Set(['bone', 'straw', 'button', 'patch', 'plate', 'rock', 'goo', 'fishbone', 'wax']);
 const WORDS = ['SPLAT!', 'SQUELCH!', 'POP!', 'SPLORCH!', 'KA-SPLUT!', 'GLORP!', 'SPLOOSH!'];

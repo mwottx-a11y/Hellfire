@@ -14,15 +14,42 @@ const CLIFF_H = 96;
 const WALL_T = 18;                // thickness of the far walls
 const WALL_STEPS = [14, 40, 78];  // wall heights allowed when there is floor one, two or three tiles behind
 
-/** Where things stand in the Last Hearth, in tiles from the pyre at its centre (x east, y south). */
-export const HUB_SPOTS = {
-  pyre: [0, 0], keeper: [1.55, 0.7],
-  reliquary: [-4.6, -4.3], forge: [4.4, -4.4], ilsa: [3.2, -3.1],
-  yard: [6, 1.6], chronicle: [-6.2, 1.2], ondine: [-5, 2.3],
-  oath: [-2.6, 5], shrine: [2.2, 5.2],
-  braziers: [[-2, -6.2], [2, -6.2], [-8, -3], [8, -3.2], [-7.8, 3.7], [7.5, 4.5]],  // the last two clear of the rim (a pocket trapped the player)
+/**
+ * The Last Hearth is four rooms. The Hearth holds the pyre and the Gate; doors in its north wall lead to the
+ * Sanctum and the Forge, and the Sanctum's own north door to the Archive. Every room but the Hearth has a
+ * causeway at its south edge that leads back the way you came. Spots are in tiles from the room's centre
+ * (x east, y south); doors are fractions along the north wall.
+ */
+export const HUB_ROOMS = {
+  hearth: {
+    name: 'The Hearth', shape: 'hearth', seed: 4242, back: null,
+    doors: [{ to: 'sanctum', at: 0 }, { to: 'gate', at: 0.5 }, { to: 'forge', at: 1 }],
+    spots: { pyre: [0, 0], keeper: [1.55, 0.7] },
+    braziers: [[-5.6, -2.4], [5.6, -2.6], [-4.6, 3.5], [4.4, 3.8]],
+  },
+  sanctum: {
+    name: 'The Sanctum', shape: 'sanctum', seed: 4343, back: 'hearth',
+    doors: [{ to: 'archive', at: 0.5 }],
+    spots: { reliquary: [-4.4, -1.2], shrine: [4.3, 1.4], oath: [2.6, -2.6] },
+    braziers: [[-2.6, -3.6], [-6, 2], [6.2, -1.6], [-2, 3.6]],
+  },
+  forge: {
+    name: 'The Forge', shape: 'smithy', seed: 4444, back: 'hearth',
+    doors: [],
+    spots: { forge: [-4.2, -2.4], ilsa: [-2.8, -0.6], yard: [3.9, 0.1] },
+    braziers: [[-7, 1.2], [0.4, -3.9], [7.2, -2.6], [0.6, 3.8]],
+  },
+  archive: {
+    name: 'The Archive', shape: 'archive', seed: 4545, back: 'sanctum',
+    doors: [],
+    spots: { chronicle: [-3.2, -1.2], ondine: [-1.7, 0.3], hall: [2.4, -0.6] },
+    braziers: [[-5, 1.8], [0, -3.8], [5.2, 2.6]],
+  },
 };
-export const hubPos = (room, key) => ({ x: room.cx + HUB_SPOTS[key][0] * T, y: room.cy + HUB_SPOTS[key][1] * T });
+/** The nine plinths of the Hall of Guardians, one row per Circle, in tiles from the hall's spot. */
+export const HALL_PLINTHS = [[-1.6, -2.2], [0, -2.6], [1.6, -2.2], [-1.6, -0.4], [0, -0.8], [1.6, -0.4], [-1.6, 1.4], [0, 1], [1.6, 1.4]];
+const hubSpots = (room) => (HUB_ROOMS[room.hub] || HUB_ROOMS.hearth).spots;
+export const hubPos = (room, key) => { const s = hubSpots(room)[key]; return { x: room.cx + s[0] * T, y: room.cy + s[1] * T }; };
 
 export const BIOMES = {
   hub: {
@@ -160,11 +187,15 @@ const SHAPES = {
   boss:  { w: 17, h: 15, cut: 4 },
   shop:  { w: 11, h: 9, cut: 1 },
   hub:   { w: 19, h: 15, cut: 3 },
+  hearth: { w: 15, h: 13, cut: 3 },
+  sanctum: { w: 15, h: 11, cut: 2 },
+  smithy: { w: 17, h: 11, cut: 2 },
+  archive: { w: 13, h: 11, cut: 2 },
   final: { w: 19, h: 16, cut: 5 },
 };
 
 /**
- * opts: { biome, kind: 'combat'|'elite'|'boss'|'shop'|'hub'|'final', seed, doors: n, shape? }
+ * opts: { biome, kind: 'combat'|'elite'|'boss'|'shop'|'hub'|'final', seed, doors: n, shape?, doorAt?: [fractions], back?: bool, hub?: id }
  */
 export function makeRoom(opts) {
   const rng = mulberry(opts.seed || 1);
@@ -250,17 +281,23 @@ function layout(shapeName, opts, biome, rng, plain) {
   const topCols = [];
   for (let c = 0; c < W; c++) if (get(c, topR) === FLOOR || get(c, topR) === HAZARD || get(c, topR) === WALL) topCols.push(c);
   for (const c of topCols) { set(c, topR, FLOOR); if (get(c, topR + 1) !== VOID) set(c, topR + 1, FLOOR); }
-  const nDoors = opts.doors === undefined ? 1 : opts.doors;
+  const nDoors = opts.doorAt ? opts.doorAt.length : opts.doors === undefined ? 1 : opts.doors;
   const doors = [];
   const lo = topCols[0] + 1, hi = topCols[topCols.length - 1] - 1;
   for (let i = 0; i < nDoors; i++) {
-    const f = nDoors === 1 ? 0.5 : i / (nDoors - 1);
-    const pad = nDoors === 2 ? 0.2 : nDoors === 3 ? 0.08 : 0;
+    const f = opts.doorAt ? opts.doorAt[i] : nDoors === 1 ? 0.5 : i / (nDoors - 1);
+    const pad = opts.doorAt ? 0 : nDoors === 2 ? 0.2 : nDoors === 3 ? 0.08 : 0;
     const c = Math.round(lerp(lo, hi, lerp(pad, 1 - pad, f)));
     doors.push({ c, x: (c + 0.5) * T, y: topR * T, open: false, reward: null, used: false, t: 0, idx: i });
   }
+  // a causeway off the south edge, the way back to the previous room of the Hearth
+  let back = null;
+  if (opts.back) {
+    for (let r = spawnR + 1; r <= spawnR + 3; r++) for (let c = spawnC - 1; c <= spawnC + 1; c++) set(c, r, FLOOR);
+    back = { x: (spawnC + 0.5) * T, y: (spawnR + 3.5) * T };
+  }
   return {
-    W, H, tiles, biome, kind, seed: opts.seed, shape: shapeName,
+    W, H, tiles, biome, kind, seed: opts.seed, shape: shapeName, hub: opts.hub || null, back,
     x0: x0 * T, y0: y0 * T, x1: (x0 + iw) * T, y1: (y0 + ih) * T,
     cx: (cx + 0.5) * T, cy: (cy + 0.5) * T,
     spawn: { x: (spawnC + 0.5) * T, y: (spawnR + 0.5) * T - 4 },
@@ -982,59 +1019,92 @@ function rr(c, x, y, w, h, r) {
   c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y); c.closePath();
 }
 
-/** Baked floor details of the Last Hearth: the yard's sand ring, rugs, the forge's scorch and rune circles. */
+/** Baked floor details of the Last Hearth's rooms: the yard's sand ring, rugs, scorch, rune circles, worn paths. */
 function drawHubFloor(c, room, rng) {
-  const at = (k) => hubPos(room, k);
+  const S = hubSpots(room), at = (k) => hubPos(room, k);
   const ring = (x, y, R, col, a, w = 2) => { c.strokeStyle = rgba(col, a); c.lineWidth = w; c.beginPath(); c.arc(x, y, R, 0, TAU); c.stroke(); };
+  const path = (x0, y0, x1, y1) => {
+    const n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 26));
+    for (let i = 0; i <= n; i++) { const k = i / n; c.fillStyle = 'rgba(0,0,0,0.12)'; c.beginPath(); c.ellipse(lerp(x0, x1, k) + (rng() - 0.5) * 10, lerp(y0, y1, k) + (rng() - 0.5) * 6, 16, 9, 0, 0, TAU); c.fill(); }
+  };
+  let p, g;
   // training yard: packed sand, a rope ring on stakes, scuffs
-  let p = at('yard');
-  const R = T * 2.35;
-  let g = c.createRadialGradient(p.x, p.y, R * 0.2, p.x, p.y, R * 1.1);
-  g.addColorStop(0, 'rgba(150,110,70,0.42)'); g.addColorStop(0.85, 'rgba(120,86,56,0.36)'); g.addColorStop(1, 'rgba(120,86,56,0)');
-  c.fillStyle = g; c.beginPath(); c.arc(p.x, p.y, R * 1.1, 0, TAU); c.fill();
-  for (let k = 0; k < 26; k++) {
-    const a = rng() * TAU, d = rng() * R * 0.9;
-    c.strokeStyle = 'rgba(60,40,26,0.3)'; c.lineWidth = 1 + rng();
-    const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d, l = 4 + rng() * 9, b = rng() * TAU;
-    c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(b) * l, y + Math.sin(b) * l); c.stroke();
-  }
-  ring(p.x, p.y, R, '#3a2418', 0.85, 3.5);
-  ring(p.x, p.y, R - 2, '#c89a5a', 0.5, 1.5);
-  for (let k = 0; k < 10; k++) {
-    const a = (k / 10) * TAU;
-    c.fillStyle = '#2a1a12'; c.beginPath(); c.arc(p.x + Math.cos(a) * R, p.y + Math.sin(a) * R, 3.4, 0, TAU); c.fill();
+  if (S.yard) {
+    p = at('yard');
+    const R = T * 2.35;
+    g = c.createRadialGradient(p.x, p.y, R * 0.2, p.x, p.y, R * 1.1);
+    g.addColorStop(0, 'rgba(150,110,70,0.42)'); g.addColorStop(0.85, 'rgba(120,86,56,0.36)'); g.addColorStop(1, 'rgba(120,86,56,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(p.x, p.y, R * 1.1, 0, TAU); c.fill();
+    for (let k = 0; k < 26; k++) {
+      const a = rng() * TAU, d = rng() * R * 0.9;
+      c.strokeStyle = 'rgba(60,40,26,0.3)'; c.lineWidth = 1 + rng();
+      const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d, l = 4 + rng() * 9, b = rng() * TAU;
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(b) * l, y + Math.sin(b) * l); c.stroke();
+    }
+    ring(p.x, p.y, R, '#3a2418', 0.85, 3.5);
+    ring(p.x, p.y, R - 2, '#c89a5a', 0.5, 1.5);
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * TAU;
+      c.fillStyle = '#2a1a12'; c.beginPath(); c.arc(p.x + Math.cos(a) * R, p.y + Math.sin(a) * R, 3.4, 0, TAU); c.fill();
+    }
   }
   // reliquary: a violet rune circle
-  p = at('reliquary');
-  ring(p.x, p.y, 58, '#9d7bff', 0.28, 3); ring(p.x, p.y, 48, '#9d7bff', 0.18, 1.5);
-  for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU; c.fillStyle = rgba('#b89cff', 0.22); c.fillRect(p.x + Math.cos(a) * 53 - 2, p.y + Math.sin(a) * 53 - 2, 4, 4); }
+  if (S.reliquary) {
+    p = at('reliquary');
+    ring(p.x, p.y, 58, '#9d7bff', 0.28, 3); ring(p.x, p.y, 48, '#9d7bff', 0.18, 1.5);
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU; c.fillStyle = rgba('#b89cff', 0.22); c.fillRect(p.x + Math.cos(a) * 53 - 2, p.y + Math.sin(a) * 53 - 2, 4, 4); }
+  }
   // forge: scorched stone and cold embers
-  p = at('forge');
-  g = c.createRadialGradient(p.x, p.y, 4, p.x, p.y, 92);
-  g.addColorStop(0, 'rgba(10,6,6,0.55)'); g.addColorStop(1, 'rgba(10,6,6,0)');
-  c.fillStyle = g; c.beginPath(); c.arc(p.x, p.y, 92, 0, TAU); c.fill();
-  for (let k = 0; k < 18; k++) { c.fillStyle = rgba('#ff7a2a', 0.12 + rng() * 0.2); c.beginPath(); c.arc(p.x + (rng() - 0.5) * 120, p.y + (rng() - 0.5) * 110, 1 + rng() * 1.6, 0, TAU); c.fill(); }
+  if (S.forge) {
+    p = at('forge');
+    g = c.createRadialGradient(p.x, p.y, 4, p.x, p.y, 92);
+    g.addColorStop(0, 'rgba(10,6,6,0.55)'); g.addColorStop(1, 'rgba(10,6,6,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(p.x, p.y, 92, 0, TAU); c.fill();
+    for (let k = 0; k < 18; k++) { c.fillStyle = rgba('#ff7a2a', 0.12 + rng() * 0.2); c.beginPath(); c.arc(p.x + (rng() - 0.5) * 120, p.y + (rng() - 0.5) * 110, 1 + rng() * 1.6, 0, TAU); c.fill(); }
+  }
   // chronicle: a long teal rug
-  p = at('chronicle');
-  c.save(); c.translate(p.x + 20, p.y + 14); c.rotate(-0.08);
-  c.fillStyle = 'rgba(20,70,74,0.55)'; c.fillRect(-46, -62, 92, 124);
-  c.strokeStyle = 'rgba(127,240,232,0.35)'; c.lineWidth = 2; c.strokeRect(-40, -56, 80, 112);
-  c.strokeStyle = 'rgba(232,194,122,0.3)'; c.lineWidth = 1; c.strokeRect(-35, -51, 70, 102);
-  for (let k = -50; k <= 50; k += 10) { c.fillStyle = 'rgba(127,240,232,0.25)'; c.fillRect(-48, k, 4, 2); c.fillRect(44, k, 4, 2); }
-  c.restore();
+  if (S.chronicle) {
+    p = at('chronicle');
+    c.save(); c.translate(p.x + 20, p.y + 14); c.rotate(-0.08);
+    c.fillStyle = 'rgba(20,70,74,0.55)'; c.fillRect(-46, -62, 92, 124);
+    c.strokeStyle = 'rgba(127,240,232,0.35)'; c.lineWidth = 2; c.strokeRect(-40, -56, 80, 112);
+    c.strokeStyle = 'rgba(232,194,122,0.3)'; c.lineWidth = 1; c.strokeRect(-35, -51, 70, 102);
+    for (let k = -50; k <= 50; k += 10) { c.fillStyle = 'rgba(127,240,232,0.25)'; c.fillRect(-48, k, 4, 2); c.fillRect(44, k, 4, 2); }
+    c.restore();
+  }
+  // the Hall of Guardians: three long runners, one per Circle, each in its Circle's colour
+  if (S.hall) {
+    p = at('hall');
+    const cols = ['#ffb35a', '#ffc860', '#d8d8ff'];
+    for (let row = 0; row < 3; row++) {
+      const y = p.y + HALL_PLINTHS[row * 3][1] * T + 8;
+      c.fillStyle = 'rgba(34,18,26,0.55)'; c.fillRect(p.x - T * 2.4, y - 20, T * 4.8, 40);
+      c.strokeStyle = rgba(cols[row], 0.3); c.lineWidth = 1.5; c.strokeRect(p.x - T * 2.3, y - 16, T * 4.6, 32);
+    }
+  }
   // oathstone: a ring of carved stones
-  p = at('oath');
-  ring(p.x, p.y, 44, '#e8c27a', 0.24, 2.5);
-  for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU + 0.3; c.fillStyle = 'rgba(30,22,26,0.6)'; c.beginPath(); c.ellipse(p.x + Math.cos(a) * 44, p.y + Math.sin(a) * 44, 7, 5, a, 0, TAU); c.fill(); }
+  if (S.oath) {
+    p = at('oath');
+    ring(p.x, p.y, 44, '#e8c27a', 0.24, 2.5);
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU + 0.3; c.fillStyle = 'rgba(30,22,26,0.6)'; c.beginPath(); c.ellipse(p.x + Math.cos(a) * 44, p.y + Math.sin(a) * 44, 7, 5, a, 0, TAU); c.fill(); }
+  }
   // shrine: a deep red rug
-  p = at('shrine');
-  c.save(); c.translate(p.x, p.y + 6);
-  c.fillStyle = 'rgba(90,20,30,0.5)'; c.beginPath(); c.ellipse(0, 0, 50, 40, 0, 0, TAU); c.fill();
-  c.strokeStyle = 'rgba(255,179,90,0.32)'; c.lineWidth = 2; c.beginPath(); c.ellipse(0, 0, 44, 34, 0, 0, TAU); c.stroke();
-  c.restore();
-  // a worn path from the gate to the pyre
-  const gx = room.cx, gy = room.y0 + T;
-  for (let y = gy; y < room.cy - 70; y += 26) { c.fillStyle = 'rgba(0,0,0,0.13)'; c.beginPath(); c.ellipse(gx + (rng() - 0.5) * 10, y, 16, 9, 0, 0, TAU); c.fill(); }
+  if (S.shrine) {
+    p = at('shrine');
+    c.save(); c.translate(p.x, p.y + 6);
+    c.fillStyle = 'rgba(90,20,30,0.5)'; c.beginPath(); c.ellipse(0, 0, 50, 40, 0, 0, TAU); c.fill();
+    c.strokeStyle = 'rgba(255,179,90,0.32)'; c.lineWidth = 2; c.beginPath(); c.ellipse(0, 0, 44, 34, 0, 0, TAU); c.stroke();
+    c.restore();
+  }
+  // worn paths: from the pyre (or the way in) to every door
+  const from = room.hub === 'hearth' ? { x: room.cx, y: room.cy - 70 } : { x: room.spawn.x, y: room.spawn.y - 30 };
+  for (const d of room.doors) path(d.x, d.y + T, from.x + (d.x - from.x) * 0.15, from.y);
+  // the causeway back: a long runner to the edge
+  if (room.back) {
+    const b = room.back;
+    c.fillStyle = 'rgba(96,24,30,0.6)'; c.fillRect(b.x - 22, room.spawn.y - T * 0.6, 44, b.y - room.spawn.y + T * 0.9);
+    c.strokeStyle = 'rgba(255,179,90,0.35)'; c.lineWidth = 2; c.strokeRect(b.x - 17, room.spawn.y - T * 0.5, 34, b.y - room.spawn.y + T * 0.7);
+  }
 }
 
 function drawEmblem(c, room, rng) {
@@ -1190,7 +1260,8 @@ function makePillarSprite(B, rng) {
  * Floor clutter (rubble, bones, candles, fallen stones) that never blocks: along the walls and the rim, away
  * from the doors, the spawn point, the pools and anything solid. Only when the Blender decor sheet is loaded.
  */
-const HUB_KEEP = ['keeper', 'reliquary', 'forge', 'ilsa', 'yard', 'chronicle', 'ondine', 'oath', 'shrine'];
+/** True near one of this hub room's stations (or the Hall of Guardians), where clutter must not go. */
+const nearHubSpot = (room, x, y, d) => Object.entries(hubSpots(room)).some(([k, s]) => Math.hypot(room.cx + s[0] * T - x, room.cy + s[1] * T - y) < (k === 'hall' ? 170 : k === 'yard' ? 140 : d));
 function placeDecor(room, rng) {
   const id = 'decor_' + room.biome.id;
   if (!spriteReady(id)) return;
@@ -1211,8 +1282,9 @@ function placeDecor(room, rng) {
     if (room.doors.some((d) => Math.abs(d.x - x) < 70 && y - d.y < 120)) continue;
     if (room.props.some((p) => Math.hypot(p.x - x, p.y - y) < (p.kind === 'decor' ? 70 : 44))) continue;
     if (room.hazards.some((h) => Math.hypot(h.x - x, h.y - y) < 60)) continue;
-    if (hub && HUB_KEEP.some((k) => Math.hypot(room.cx + HUB_SPOTS[k][0] * T - x, room.cy + HUB_SPOTS[k][1] * T - y) < 80)) continue;
-    if (hub && Math.hypot(room.cx - x, room.cy - y) < 110) continue;
+    if (hub && nearHubSpot(room, x, y, 80)) continue;
+    if (hub && room.hub === 'hearth' && Math.hypot(room.cx - x, room.cy - y) < 110) continue;
+    if (room.back && Math.hypot(room.back.x - x, room.back.y - y) < 150) continue;
     room.props.push({ kind: 'decor', spr: id, frame: 'd' + ((rng() * 6) | 0), x, y, sortY: y - 6, solid: false, r: 0, flip: rng() < 0.5 });
     placed++;
   }
@@ -1290,7 +1362,8 @@ function placeFlora(room, rng) {
     if (room.doors.some((d) => Math.abs(d.x - x) < 70 && y - d.y < 120)) continue;
     if (room.props.some((p) => Math.hypot(p.x - x, p.y - y) < (p.kind === 'flora' ? 110 : 40))) continue;
     if (room.hazards.some((h) => Math.hypot(h.x - x, h.y - y) < 56)) continue;
-    if (room.kind === 'hub' && HUB_KEEP.some((k) => Math.hypot(room.cx + HUB_SPOTS[k][0] * T - x, room.cy + HUB_SPOTS[k][1] * T - y) < 80)) continue;
+    if (room.kind === 'hub' && nearHubSpot(room, x, y, 80)) continue;
+    if (room.back && Math.hypot(room.back.x - x, room.back.y - y) < 150) continue;
     const v = (rng() * 4) | 0;
     room.props.push({ kind: 'flora', bid: B.id, v, x, y, sortY: y - 4, solid: false, r: 0, ph: rng() * 10, flip: rng() < 0.5 });
     room.lights.push({ x: x + 8, y: y - 8, r: 120, color: P.glow, i: 0.6, flicker: 0.06, ph: rng() * 10 });
@@ -1312,7 +1385,7 @@ function placeProps(room, rng) {
     return true;
   };
   if (room.kind === 'hub') {
-    for (const [dx, dy] of HUB_SPOTS.braziers) addBrazier(room.cx + dx * T, room.cy + dy * T);
+    for (const [dx, dy] of (HUB_ROOMS[room.hub] || HUB_ROOMS.hearth).braziers) addBrazier(room.cx + dx * T, room.cy + dy * T);
     placeDecor(room, rng);
     placeFlora(room, rng);
     return;

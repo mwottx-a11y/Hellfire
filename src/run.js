@@ -9,7 +9,9 @@ import { spawnEnemy, ENEMIES } from './enemies.js';
 import { spawnBoss, BOSSES } from './bosses.js';
 import { PATRONS, BOONS, RUNES, pickPatron, rollBoonChoices, rollKindlingChoices, rollRuneChoices, grantBoon, randomQuote } from './boons.js';
 import { rank, saveMeta, penanceMods, WEAPONS, UPGRADES, nextCost, MEMENTOS, memento } from './meta.js';
-import { drawRewardOrb, drawPedestal, drawFountain, drawPyre, drawReliquary, drawKeeper, drawPeddler, drawIlsa, drawOndine, drawForge, drawLectern, drawOathstone, drawShrine } from './props.js';
+import { drawRewardOrb, drawPedestal, drawFountain, drawPeddler } from './props.js';
+import { enterHub, updateHub } from './hub.js';
+import { clearAmbient, spawnCritters } from './ambient.js';
 import { flag, hasNewTalk, talkTo, nextMemory, grantMemory, bossQuote, bossDeathLine, onBossMet, onBossDown, prologue } from './story.js';
 import { anyOathReady } from './oaths.js';
 import { WRATH_MAX } from './wrath.js';
@@ -55,100 +57,9 @@ export function updateTransition(realDt) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Hub
+// Hub (see hub.js)
 // ---------------------------------------------------------------------------------------------
-/** Damage per second dealt to the training dummies over the last few seconds (0 when idle). */
-function yardDps() {
-  const y = G.yard;
-  if (!y || !y.log.length) return 0;
-  const now = G.time;
-  while (y.log.length && now - y.log[0][0] > 4) y.log.shift();
-  if (!y.log.length) return 0;
-  const span = Math.max(1, now - y.log[0][0]);
-  return Math.round(y.log.reduce((a, b) => a + b[1], 0) / span);
-}
-
-export function enterHub(reason) {
-  G.mode = 'hub';
-  G.run = null; G.boss = null; G.uiOpen = false; G.paused = false;
-  clearCombat(); clearParticles(); clearGore(); G.interactables.length = 0;
-  resetHeld();
-  const room = makeRoom({ biome: 'hub', kind: 'hub', seed: 4242, doors: 1 });
-  G.room = room;
-  const gate = room.doors[0];
-  gate.open = true; gate.color = '#ffb35a'; gate.reward = { icon: 'boss', iconColor: '#ffb35a' }; gate.armed = false;
-  const p = createPlayer(room.cx, room.cy + 78);
-  p.aim = -Math.PI / 2;
-  snapCamera(p.x, p.y);
-  const solid = (x, y, r) => room.props.push({ kind: 'collider', x, y, r, solid: true, sortY: -1e9 });
-  const add = (o) => { G.interactables.push(o); return o; };
-  const at = (k) => hubPos(room, k);
-  let q;
-  // the pyre, and Mother Soot beside it
-  add({ kind: 'pyre', x: room.cx, y: room.cy, r: 0, disabled: true, draw: drawPyre, sortY: room.cy + 8 });
-  solid(room.cx, room.cy, 30);
-  q = at('keeper');
-  add({ kind: 'keeper', x: q.x, y: q.y, r: 54, ring: 22, label: 'Talk', title: 'Mother Soot', titleY: 58, draw: drawKeeper, sortY: q.y, alert: () => hasNewTalk('keeper'), use() { talkTo('keeper'); } });
-  solid(q.x, q.y - 4, 12);
-  // the Reliquary
-  q = at('reliquary');
-  add({ kind: 'reliquary', x: q.x, y: q.y, r: 62, ring: 34, label: 'Reliquary', title: 'Reliquary', titleY: 92, draw: drawReliquary, sortY: q.y, use() { ui.reliquary(); } });
-  solid(q.x, q.y - 2, 22);
-  // the forge (weapons), lit once Ilsa is free, and Ilsa herself
-  const ilsa = flag('ilsa');
-  q = at('forge');
-  add({ kind: 'armory', x: q.x, y: q.y, r: 74, ring: 42, label: ilsa ? 'Forge' : 'Armory', title: ilsa ? 'The Forge' : 'Armory', titleY: 98, lit: ilsa, draw: drawForge, sortY: q.y + 18, use() { ui.armory(); } });
-  solid(q.x - 6, q.y + 6, 36);
-  if (ilsa) {
-    q = at('ilsa');
-    add({ kind: 'ilsa', x: q.x, y: q.y, r: 52, ring: 22, label: 'Talk', title: 'Ilsa', titleY: 66, draw: drawIlsa, sortY: q.y, alert: () => hasNewTalk('ilsa'), use() { talkTo('ilsa'); } });
-    solid(q.x, q.y - 4, 13);
-  }
-  // the training yard: three dummies that can't die and a running damage-per-second tally
-  q = at('yard');
-  G.yard = { log: [] };
-  add({ kind: 'yard', x: q.x, y: q.y, r: 0, disabled: true, titleY: 76, get title() { const d = yardDps(); return d ? `Training Yard · ${d} DPS` : 'Training Yard'; } });
-  for (const [dx, dy] of [[-0.95, -0.85], [1.05, -0.35], [-0.2, 1.05]]) {
-    const d = spawnEnemy('dummy', q.x + dx * T, q.y + dy * T, { delay: 0 });
-    d.dummy = true; d.facing = Math.PI * 0.75;
-    solid(d.x, d.y, 13);
-  }
-  // the Chronicle, and Ondine who keeps it
-  const ondine = flag('ondine');
-  q = at('chronicle');
-  add({ kind: 'chronicle', x: q.x, y: q.y, r: 56, ring: 26, label: 'Chronicle', title: 'Chronicle', titleY: 72, lit: ondine, draw: drawLectern, sortY: q.y, alert: () => (G.meta.story.newMem || 0) > 0, use() { ui.chronicle(); } });
-  solid(q.x, q.y - 2, 16);
-  if (ondine) {
-    q = at('ondine');
-    add({ kind: 'ondine', x: q.x, y: q.y, r: 50, ring: 22, label: 'Talk', title: 'Ondine', titleY: 64, draw: drawOndine, sortY: q.y, alert: () => hasNewTalk('ondine'), use() { talkTo('ondine'); } });
-    solid(q.x, q.y - 4, 12);
-  }
-  // the Oathstone and the Shrine of Mementos
-  q = at('oath');
-  add({ kind: 'oath', x: q.x, y: q.y, r: 56, ring: 28, label: 'Oathstone', title: 'Oathstone', titleY: 80, draw: drawOathstone, sortY: q.y, alert: anyOathReady, use() { ui.oaths(); } });
-  solid(q.x, q.y - 2, 17);
-  q = at('shrine');
-  add({ kind: 'shrine', x: q.x, y: q.y, r: 60, ring: 30, label: 'Mementos', title: 'Shrine', titleY: 76, draw: drawShrine, sortY: q.y, memento: () => MEMENTOS[G.meta.memento],
-    alert: () => G.meta.mementos.length > (G.meta.story.mementoSeen || 1), use() { ui.shrine(); } });
-  solid(q.x, q.y - 4, 26);
-  add({ kind: 'gatelabel', x: gate.x, y: gate.y, r: 0, disabled: true, title: 'The Gate Below', titleY: 134 });
-  audio.music('hub'); audio.setIntensity(0);
-  ui.showHud(true);
-  ui.updateHud();
-  if (reason === 'boot') later(0.5, () => prologue(() => { if (hasNewTalk('keeper') && !G.meta.story.seen.k_intro) later(0.4, () => ui.toast('Speak with Mother Soot', 'She tends the pyre')); }));
-  else if (reason === 'abandon') {
-    // nudge toward the meta loop when something is affordable
-    const can = UPGRADES.some((u) => { const c = nextCost(u.id); return c !== null && G.meta.glass >= c; });
-    if (can) later(1.0, () => ui.toast('You have soulglass to spend', 'The Reliquary waits by the west wall', 3600));
-  }
-}
-
-function updateHub(dt) {
-  const room = G.room, p = G.player, gate = room.doors[0];
-  const inZone = Math.abs(p.x - gate.x) < 26 && p.y < gate.y + 30;
-  if (!inZone) gate.armed = true;
-  else if (gate.armed && !G.uiOpen && !G.trans) { gate.armed = false; ui.gate(); }
-}
+export { enterHub };
 
 // ---------------------------------------------------------------------------------------------
 // Run setup
@@ -251,7 +162,7 @@ function genExits(spec) {
 
 function loadRoom(spec) {
   const run = G.run;
-  clearCombat(); clearParticles(); clearGore(); G.interactables.length = 0;
+  clearCombat(); clearParticles(); clearGore(); clearAmbient(); G.interactables.length = 0;
   run.spec = spec;
   run.exits = genExits(spec);
   run.rooms++;
@@ -280,6 +191,9 @@ function loadRoom(spec) {
   for (const cp of p.cape) { cp.x = p.x; cp.y = p.y - 10; }
   snapCamera(p.x, p.y, 40);
   updateFlow(room, p.x, p.y);
+  // a few rats and moths for atmosphere (none in a Guardian's lair)
+  if (spec.kind === 'combat' || spec.kind === 'elite') spawnCritters(room, randInt(0, 3), randInt(1, 3));
+  else if (spec.kind !== 'boss' && spec.kind !== 'final') spawnCritters(room, randInt(0, 1), randInt(1, 2));
   const deep = c * 3 * ROOMS_PER_BIOME + depth;      // across all nine realms
   if (deep > G.meta.deepest) { G.meta.deepest = deep; }
   // quiet embers

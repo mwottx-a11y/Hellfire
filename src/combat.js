@@ -1,4 +1,5 @@
 // Shared combat rules: damage, status effects, lightning, explosions, telegraphs, projectiles, zones, pickups.
+import { hitAmbient } from './ambient.js';
 import { G, hooks } from './state.js';
 import { TAU, clamp, rand, randInt, angDiff, dist, dist2, compact, chance, lerp } from './util.js';
 import { fx, sparks, embers, smoke, debris, floatText, shake, hitstop, flash, flashLight, slowmo, drawGlow, particle, P_GLOW, up, PROJ_LIFT, kick } from './gfx.js';
@@ -692,6 +693,7 @@ export function drawPickup(c, k) {
 export function breakProps(x, y, r) {
   const room = G.room;
   if (!room) return;
+  hitAmbient(x, y, r);
   for (const p of room.props) {
     if (!p.breakable || p.dead) continue;
     if (dist(x, y, p.x, p.y - 8) > r + p.r) continue;

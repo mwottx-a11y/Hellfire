@@ -12,7 +12,7 @@ import { oathsShown, oathDone, oathReady, oathProgress, claimOath, rewardText } 
 import { audio } from './audio.js';
 import { resetHeld, clearInput } from './input.js';
 import { editLayout } from './layout.js';
-import { BIOMES } from './world.js';
+import { BIOMES, HUB_ROOMS } from './world.js';
 import { WRATH_MAX, WRATHS, wrathPatron } from './wrath.js';
 
 const $ = (id) => document.getElementById(id);
@@ -97,7 +97,7 @@ export const ui = {
     if (last.g !== g) { if (last.g !== undefined && g > last.g) { el.glass.classList.remove('bump'); void el.glass.offsetWidth; el.glass.classList.add('bump'); } last.g = g; el.glass.querySelector('span').textContent = g; }
     // room label
     let label = '';
-    if (G.mode === 'hub') label = 'THE LAST HEARTH';
+    if (G.mode === 'hub') label = G.hubRoom && G.hubRoom !== 'hearth' ? 'THE LAST HEARTH · ' + HUB_ROOMS[G.hubRoom].name.replace('The ', '').toUpperCase() : 'THE LAST HEARTH';
     else if (run) {
       const B = BIOMES[realmId(run)];
       label = (run.circle ? CIRCLES[run.circle].num + ' · ' : '') + `${B.name.replace('The ', '').toUpperCase()} · ${run.room + 1} / 7` + (run.penance ? ` · PENANCE ${run.penance}` : '');

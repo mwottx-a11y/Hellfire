@@ -17,6 +17,7 @@ import {
   updatePickups, drawPickup, updateDelayed, tickCombatTimers,
 } from './combat.js';
 import { enterHub, updateRun, updateTransition } from './run.js';
+import { ambient, updateAmbient, drawAmbientBubbles } from './ambient.js';
 import { drawPromptRing, drawAlert } from './props.js';
 import { ui } from './ui.js';
 import { initLayout } from './layout.js';
@@ -136,6 +137,7 @@ function step(realDt) {
     updateDelayed(dt);
     tickCombatTimers(dt);
     updateRun(dt);
+    updateAmbient(dt);
     updateParticles(dt);
     updateGore(dt);
     updateEffects(dt);
@@ -226,6 +228,7 @@ function render(fade) {
   for (const pl of room.pillars) push(pl.cx, pl.cy, 0, pl);
   for (const pr of room.props) if (!pr.dead && pr.kind !== 'collider') push(pr.x, pr.sortY, 1, pr);
   for (const it of G.interactables) if (!it.dead && it.draw) push(it.x, it.sortY !== undefined ? it.sortY : it.y, 2, it);
+  for (const a of ambient) push(a.x, a.y, 2, a);
   for (const e of G.enemies) if (!e.dead) push(e.x, e.y, 3, e);
   for (const k of G.pickups) push(k.x, k.y, 4, k);
   for (const pr of G.projectiles) push(pr.x, pr.y + 4, 5, pr);
@@ -270,6 +273,7 @@ function render(fade) {
   for (const e of G.enemies) if (!e.dead) { applyBillboard(c, e.x, e.y); drawEnemyBar(c, e); }
   applyCamera(c);
   drawLabels(c);
+  drawAmbientBubbles(c);
   drawGhosts(c);
   drawTexts(c);
   resetTransform(c);
