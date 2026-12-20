@@ -4,7 +4,7 @@
   "description": "An original action roguelite: descend three infernal realms as a small flame.",
   "start_url": "./index.html",
   "display": "fullscreen",
-  "orientation": "any",
+  "orientation": "landscape",
   "background_color": "#0a0508",
   "theme_color": "#0a0508",
   "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]

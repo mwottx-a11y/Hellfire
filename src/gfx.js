@@ -1,4 +1,5 @@
 // Rendering core: canvas setup, glow sprites, particles, transient effects, lighting and floating text.
+import { stage, updateStage } from './screen.js';
 import { G } from './state.js';
 import { TAU, clamp, lerp, rand, easeOut, easeOut3, rgba, hexRgb } from './util.js';
 
@@ -23,7 +24,8 @@ export function setMaxDpr(v) { maxDpr = v; resize(); }
 export function getMaxDpr() { return maxDpr; }
 
 export function resize() {
-  const w = Math.max(200, window.innerWidth), h = Math.max(200, window.innerHeight);
+  updateStage();
+  const w = Math.max(200, stage.w), h = Math.max(200, stage.h);
   const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   G.view.w = w; G.view.h = h; G.view.dpr = dpr;
   // Show roughly the same amount of world on the short axis regardless of device.

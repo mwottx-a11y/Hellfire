@@ -20,6 +20,7 @@ import { enterHub, updateRun, updateTransition } from './run.js';
 import { drawPromptRing, drawAlert } from './props.js';
 import { ui } from './ui.js';
 import { initLayout } from './layout.js';
+import { initStage } from './screen.js';
 import { audio } from './audio.js';
 import { updateGore, flushGore, drawGoreDrops, drawGhosts, drawGib, goreLights, drawScreenGore, gibs } from './gore.js';
 import * as boonsMod from './boons.js';
@@ -38,6 +39,7 @@ const perf = { ms: 0, fps: 60 };
 function boot() {
   loadMeta();
   const spritesReady = Promise.all([spritesMod.loadSprites(), loadEnv()]);
+  initStage();
   initGfx(document.getElementById('game'));
   initInput();          // must register its key listener before the UI's (Escape ordering)
   ui.init();

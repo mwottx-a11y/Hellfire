@@ -1,15 +1,17 @@
-// Player-arranged touch controls: where the five action buttons sit and how big they are, kept separately for
-// portrait and landscape. The movement stick follows automatically: it takes the half of the screen the attack
-// button is not on, so the whole layout can be mirrored for left-handed play just by dragging.
+// Player-arranged touch controls: where the five action buttons sit and how big they are. The game always plays in
+// landscape (screen.js), so there is one layout (stored under 'landscape'; older saves also kept a portrait one).
+// The movement stick follows automatically: it takes the half of the screen the attack button is not on, so the
+// whole layout can be mirrored for left-handed play just by dragging.
 import { G } from './state.js';
 import { saveMeta } from './meta.js';
 import { clamp } from './util.js';
+import { stage, updateStage, toStage, stageRect } from './screen.js';
 
 const ACTS = ['attack', 'dash', 'special', 'cast', 'wrath'];
 const BASE = { attack: 88, dash: 66, special: 62, cast: 62, wrath: 56 };     // default diameters, matching style.css
 const MIN_SCALE = 0.75, MAX_SCALE = 1.4, EDGE = 4;
 const btn = (a) => document.getElementById('btn-' + a);
-const orient = () => (window.innerHeight > window.innerWidth ? 'portrait' : 'landscape');
+const orient = () => 'landscape';
 
 let editing = false;
 let bar = null;
@@ -32,10 +34,10 @@ function store(create) {
 /** Stored anchor -> centre on the current screen. Positions are kept as a distance from the nearer edge on each
  *  axis, so a layout survives the browser bars appearing, a notch, or a slightly different screen. */
 function centre(p) {
-  return { x: p.h === 'l' ? p.x : window.innerWidth - p.x, y: p.v === 't' ? p.y : window.innerHeight - p.y };
+  return { x: p.h === 'l' ? p.x : stage.w - p.x, y: p.v === 't' ? p.y : stage.h - p.y };
 }
 function anchor(cx, cy) {
-  const W = window.innerWidth, H = window.innerHeight;
+  const W = stage.w, H = stage.h;
   return {
     h: cx < W / 2 ? 'l' : 'r', x: Math.round(cx < W / 2 ? cx : W - cx),
     v: cy < H / 2 ? 't' : 'b', y: Math.round(cy < H / 2 ? cy : H - cy),
@@ -43,8 +45,8 @@ function anchor(cx, cy) {
 }
 function place(el, cx, cy, size) {
   const r = size / 2;
-  cx = clamp(cx, r + EDGE, window.innerWidth - r - EDGE);
-  cy = clamp(cy, r + EDGE, window.innerHeight - r - EDGE);
+  cx = clamp(cx, r + EDGE, stage.w - r - EDGE);
+  cy = clamp(cy, r + EDGE, stage.h - r - EDGE);
   el.style.left = (cx - r) + 'px'; el.style.top = (cy - r) + 'px';
   el.style.right = 'auto'; el.style.bottom = 'auto';
   return [cx, cy];
@@ -71,18 +73,18 @@ export function applyLayout() {
 function placeStick() {
   const zone = document.getElementById('stick-zone'), a = btn('attack');
   if (!zone || !a) return;
-  const r = a.getBoundingClientRect();
-  const leftHanded = r.width > 0 && r.left + r.width / 2 < window.innerWidth / 2;
+  const r = stageRect(a);
+  const leftHanded = r.width > 0 && r.left + r.width / 2 < stage.w / 2;
   zone.classList.toggle('right', leftHanded);
 }
 
 // ------------------------------------------------------------------------------------------------ editing
 function down(e) {
   if (!editing) return;
-  const el = e.currentTarget, r = el.getBoundingClientRect();
+  const el = e.currentTarget, r = stageRect(el), q = toStage(e.clientX, e.clientY);
   e.preventDefault(); e.stopImmediatePropagation();
   try { el.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-  drags.set(e.pointerId, { act: el.dataset.act, dx: e.clientX - (r.left + r.width / 2), dy: e.clientY - (r.top + r.height / 2) });
+  drags.set(e.pointerId, { act: el.dataset.act, dx: q.x - (r.left + r.width / 2), dy: q.y - (r.top + r.height / 2) });
   el.classList.add('dragging');
 }
 function move(e) {
@@ -90,7 +92,8 @@ function move(e) {
   if (!editing || !d) return;
   e.preventDefault();
   const el = btn(d.act), L = store(true);
-  const [cx, cy] = place(el, e.clientX - d.dx, e.clientY - d.dy, el.getBoundingClientRect().width);
+  const q = toStage(e.clientX, e.clientY);
+  const [cx, cy] = place(el, q.x - d.dx, q.y - d.dy, stageRect(el).width);
   L.pos[d.act] = anchor(cx, cy);
   if (d.act === 'attack') placeStick();
 }
@@ -107,7 +110,7 @@ function setScale(v) {
   // keep every button centred where it is while it grows or shrinks
   for (const a of ACTS) {
     if (L.pos[a]) continue;
-    const r = btn(a).getBoundingClientRect();
+    const r = stageRect(btn(a));
     L.pos[a] = anchor(r.left + r.width / 2, r.top + r.height / 2);
   }
   L.scale = clamp(v, MIN_SCALE, MAX_SCALE);
@@ -118,7 +121,6 @@ function refreshBar() {
   if (!bar) return;
   const L = store(false);
   bar.querySelector('#lb-size').value = Math.round((L ? L.scale || 1 : 1) * 100);
-  bar.querySelector('#lb-orient').textContent = orient() === 'portrait' ? 'This is your portrait layout; landscape keeps its own.' : 'This is your landscape layout; portrait keeps its own.';
 }
 
 /** Open the arrange-controls screen. `done` runs when the player leaves it. */
@@ -129,7 +131,7 @@ export function editLayout(done) {
   bar = document.createElement('div');
   bar.id = 'layout-bar';
   bar.innerHTML = `<div class="lb-title">Arrange your controls</div>
-    <div class="lb-note">Drag each button to where your thumb rests. <span id="lb-orient"></span></div>
+    <div class="lb-note">Drag each button to where your thumb rests.</div>
     <div class="slider"><label>Size</label><input id="lb-size" type="range" min="${MIN_SCALE * 100}" max="${MAX_SCALE * 100}" step="5"></div>
     <div class="lb-row"><button class="btn small ghost" id="lb-reset">Reset</button><button class="btn small" id="lb-done">Done</button></div>`;
   document.getElementById('controls').appendChild(bar);
@@ -166,6 +168,6 @@ export function initLayout() {
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
   }
-  window.addEventListener('resize', () => { applyLayout(); refreshBar(); });
+  window.addEventListener('resize', () => { updateStage(); applyLayout(); refreshBar(); });
   applyLayout();
 }

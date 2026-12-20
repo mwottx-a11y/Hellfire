@@ -1,4 +1,5 @@
 // DOM user interface: HUD, touch-button state, and every panel (boons, shop talk, reliquary, armory, pause, death...).
+import { lockLandscape } from './screen.js';
 import { G, hooks } from './state.js';
 import { clamp, fmtTime } from './util.js';
 import { iconURL, portraitURL } from './icons.js';
@@ -60,11 +61,6 @@ export const ui = {
     el.bSpecial.querySelector('img').src = iconURL('special', 40, { glow: false });
     el.bCast.querySelector('img').src = iconURL('cast', 40, { glow: false });
     if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
-    const orient = () => document.body.classList.toggle('portrait', window.innerHeight > window.innerWidth);
-    orient(); window.addEventListener('resize', orient);
-    // the "turn sideways" tip: shown at the hearth while the phone is upright (the stylesheet does that part), until dismissed
-    el.rotate = $('rotate-hint');
-    $('rh-x').addEventListener('click', () => { G.meta.settings.rotateHint = false; saveMeta(); el.rotate.classList.add('hidden'); });
     on(el.chips, () => { if (G.run && !G.uiOpen) ui.pause(); }, null);
     window.addEventListener('keydown', (e) => { if (panelKeys && !e.repeat) panelKeys(e); });
     hooks.onHud = () => ui.updateHud();
@@ -156,8 +152,6 @@ export const ui = {
   frame() {
     const p = G.player;
     if (!p) return;
-    const tip = G.mode === 'hub' && !G.uiOpen && G.meta.settings.rotateHint !== false && el.title.classList.contains('hidden');
-    if (last.tip !== tip) { last.tip = tip; el.rotate.classList.toggle('hidden', !tip); }
     const hpSig = Math.ceil(p.hp) + '/' + p.stats.maxHp;
     if (last.hpSig !== hpSig) { last.hpSig = hpSig; ui.updateHud(); }
     const cd = clamp(p.specialCd / (p.stats.specialCd || 1), 0, 1);
@@ -589,6 +583,7 @@ export const ui = {
       if (done) return; done = true;
       if (e) e.preventDefault();
       if (unlock) unlock();
+      lockLandscape();
       const fin = () => {
         el.title.classList.add('out');
         setTimeout(() => el.title.classList.add('hidden'), 700);

@@ -3,6 +3,7 @@ import { G } from './state.js';
 import { clamp } from './util.js';
 import { groundAngle } from './gfx.js';
 import { layoutEditing } from './layout.js';
+import { toStage } from './screen.js';
 
 export const input = {
   mx: 0, my: 0,             // movement vector on the ground (world space), length 0..1
@@ -36,16 +37,18 @@ export function initInput() {
     input.touch = true;
     document.body.classList.add('touch');
     if (stick) return;
-    stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY };
+    const q = toStage(e.clientX, e.clientY);
+    stick = { id: e.pointerId, ox: q.x, oy: q.y };
     try { zone.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
     els.base.style.display = 'block';
-    els.base.style.left = e.clientX + 'px'; els.base.style.top = e.clientY + 'px';
+    els.base.style.left = q.x + 'px'; els.base.style.top = q.y + 'px';
     els.knob.style.transform = 'translate(-50%,-50%)';
     e.preventDefault();
   });
   const move = (e) => {
     if (!stick || e.pointerId !== stick.id) return;
-    let dx = e.clientX - stick.ox, dy = e.clientY - stick.oy;
+    const q = toStage(e.clientX, e.clientY);
+    let dx = q.x - stick.ox, dy = q.y - stick.oy;
     const d = Math.hypot(dx, dy);
     if (d > STICK_R) {
       // drag the base along so the thumb never "falls off" the stick
@@ -120,10 +123,11 @@ export function initInput() {
 
   // ---- mouse (desktop) ----
   const cv = document.getElementById('game');
-  window.addEventListener('mousemove', (e) => { input.aimX = e.clientX; input.aimY = e.clientY; input.lastMouse = G.real; });
+  window.addEventListener('mousemove', (e) => { const q = toStage(e.clientX, e.clientY); input.aimX = q.x; input.aimY = q.y; input.lastMouse = G.real; });
   cv.addEventListener('mousedown', (e) => {
     if (input.touch) return;
-    input.aimX = e.clientX; input.aimY = e.clientY; input.lastMouse = G.real;
+    const q = toStage(e.clientX, e.clientY);
+    input.aimX = q.x; input.aimY = q.y; input.lastMouse = G.real;
     if (e.button === 0) { input.attack = true; press('attack'); }
     else if (e.button === 2) press('special');
   });
