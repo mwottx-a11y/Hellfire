@@ -5,7 +5,7 @@ import { clamp, fmtTime } from './util.js';
 import { iconURL, portraitURL } from './icons.js';
 import { BOONS, RUNES, PATRONS, RARITY, RARITY_COLOR, SLOT_NAME, SLOTS, fmt, calcVal, slotPatron } from './boons.js';
 import { UPGRADES, WEAPONS, MEMENTOS, rank, nextCost, buyUpgrade, buyWeapon, saveMeta, penanceMods, savesPersist, wipeMeta, weaponLocked, maxRank, openRanks, upgradeShown, nextRankCircle } from './meta.js';
-import { CIRCLES, BOSS_IDS, circlesOpen, realmId } from './circles.js';
+import { CIRCLES, BOSS_IDS, circlesOpen, realmId, residentCircle } from './circles.js';
 import { BOSSES } from './bosses.js';
 import { MEMORIES, REALM_NAMES, hasMemory, victoryLine } from './story.js';
 import { oathsShown, oathDone, oathReady, oathProgress, claimOath, rewardText } from './oaths.js';
@@ -392,7 +392,7 @@ export const ui = {
         <div class="p-foot"><button class="btn ghost" id="x">Not yet</button><button class="btn" id="go">Descend</button></div></div>`, { quiet });
       on(root.querySelector('#x'), () => close());
       on(root.querySelector('#go'), () => { close(true); hooks.startRun(ci); }, 'boonGet');
-      root.querySelectorAll('[data-circle]').forEach((b) => on(b, () => { m.gateCircle = +b.dataset.circle; saveMeta(); render(true); }, 'uiSelect'));
+      root.querySelectorAll('[data-circle]').forEach((b) => on(b, () => { m.gateCircle = +b.dataset.circle; saveMeta(); residentCircle(m.gateCircle, false); render(true); }, 'uiSelect'));
       on(root.querySelector('#pm'), () => { m.penance = Math.max(0, (m.penance || 0) - 1); saveMeta(); render(true); });
       on(root.querySelector('#pp'), () => { m.penance = Math.min(m.maxPenance || 0, (m.penance || 0) + 1); saveMeta(); render(true); });
       panelKeys = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'Enter' || e.key.toLowerCase() === 'e') { close(true); audio.sfx('boonGet'); hooks.startRun(ci); } };

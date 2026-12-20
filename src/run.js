@@ -19,7 +19,7 @@ import { audio } from './audio.js';
 import { clearGore } from './gore.js';
 import { ui } from './ui.js';
 import { resetHeld } from './input.js';
-import { CIRCLES, CIRCLE_HP, CIRCLE_DMG, CIRCLE_GLASS, CIRCLE_BUDGET, realmOf, realmId } from './circles.js';
+import { CIRCLES, CIRCLE_HP, CIRCLE_DMG, CIRCLE_GLASS, CIRCLE_BUDGET, realmOf, realmId, residentCircle } from './circles.js';
 
 export const ROOMS_PER_BIOME = 7;
 const circleOf = (run) => CIRCLES[run.circle || 0];
@@ -67,6 +67,7 @@ export { enterHub };
 export function startRun(circle = 0) {
   const m = G.meta;
   circle = Math.max(0, Math.min(circle | 0, (m.circle || 0), CIRCLES.length - 1));
+  residentCircle(circle, true);      // this Circle's Guardians and props; the others' sheets can go
   ui.hideToast();                    // a Hearth hint must not follow Wick through the gate
   m.runs++;
   const pen = penanceMods(m.penance || 0);

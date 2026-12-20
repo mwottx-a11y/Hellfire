@@ -1,4 +1,6 @@
 // Boot, main loop and the frame renderer.
+import { SPRITES } from './spritedata.js';
+import { LAZY_SHEETS } from './circles.js';
 import { G, hooks } from './state.js';
 import { clamp, damp, rand, lerp } from './util.js';
 import {
@@ -39,7 +41,7 @@ const perf = { ms: 0, fps: 60 };
 // ------------------------------------------------------------------------------------------------ boot
 function boot() {
   loadMeta();
-  const spritesReady = Promise.all([spritesMod.loadSprites(), loadEnv()]);
+  const spritesReady = Promise.all([spritesMod.loadSprites(Object.keys(SPRITES).filter((id) => !LAZY_SHEETS.has(id))), loadEnv()]);
   initStage();
   initGfx(document.getElementById('game'));
   initInput();          // must register its key listener before the UI's (Escape ordering)

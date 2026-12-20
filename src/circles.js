@@ -1,5 +1,7 @@
 // The Three Circles: nine realms in three descents. A descent is one Circle; beating its last Guardian opens the next.
 import { G } from './state.js';
+import { SPRITES } from './spritedata.js';
+import { loadSprites, releaseSprites } from './sprites.js';
 
 export const CIRCLES = [
   {
@@ -38,3 +40,21 @@ export const circleCleared = (c) => ((G.meta && G.meta.circle) || 0) > c;
 /** Realm index across all nine (0..8) for the current descent. */
 export const realmOf = (run) => (run.circle || 0) * 3 + Math.min(2, run.biome);
 export const realmId = (run) => REALM_IDS[realmOf(run)];
+
+// ------------------------------------------------------------------------------------------------ sheets
+// The Guardians' sheets are big (a phone has to hold each one decoded), so only the Circle being descended
+// keeps its three in memory. Realm props are small, but they too stay loaded only for the Circle at hand.
+const PROP_KINDS = ['pillar', 'column', 'decor', 'urn', 'brazier'];
+const circleSheets = (c, bosses) => [...(bosses ? CIRCLES[c].bosses : []), ...CIRCLES[c].realms.flatMap((r) => PROP_KINDS.map((k) => k + '_' + r))].filter((id) => SPRITES[id]);
+export const LAZY_SHEETS = new Set(CIRCLES.flatMap((_, c) => circleSheets(c, true)));
+let resident = new Set();
+export const isResident = (id) => resident.has(id);
+/** Keep Circle c's realm props (and, with bosses, its Guardians) loaded; let every other lazy sheet go. */
+export function residentCircle(c, bosses) {
+  c = Math.max(0, Math.min(CIRCLES.length - 1, c | 0));
+  resident = new Set(circleSheets(c, bosses));
+  loadSprites([...resident]);
+  releaseSprites([...LAZY_SHEETS].filter((id) => !resident.has(id)));
+}
+/** The Circle the Gate is set to (the deepest open one until the player picks). */
+export const gateCircle = () => Math.min(circlesOpen() - 1, Math.max(0, G.meta.gateCircle === undefined ? circlesOpen() - 1 : G.meta.gateCircle | 0));

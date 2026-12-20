@@ -30,6 +30,17 @@ export function loadSprites(ids = Object.keys(SPRITES)) {
   return Promise.all(ids.filter((id) => SPRITES[id] && !sheets[id]).map(load));
 }
 
+/** Let sheets go (their memory is freed once nothing draws them); loadSprites brings them back. */
+export function releaseSprites(ids) {
+  for (const id of ids) {
+    const s = sheets[id];
+    if (!s) continue;
+    s.img.onload = s.img.onerror = null;
+    s.img.removeAttribute('src');
+    delete sheets[id];
+  }
+}
+
 export const spriteReady = (id) => !!(sheets[id] && sheets[id].ready);
 export const spriteMeta = (id) => SPRITES[id];
 export const hasFrame = (id, f) => !!(SPRITES[id] && SPRITES[id].frames[f] !== undefined);

@@ -1,5 +1,5 @@
 """Collect tools/blender/meta/*.json into src/spritedata.js (what the game imports): characters (chars/) and props (props/)."""
-import os, json, glob, importlib, sys
+import os, json, glob, importlib, sys, ast
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
@@ -11,11 +11,10 @@ for p in sorted(glob.glob(os.path.join(HERE, 'meta', '*.json'))):
     if not os.path.exists(path): path = os.path.join(HERE, 'props', cid + '.py')
     src = open(path).read()
     ns = {}
-    # STATES and WALK are plain literals at module level; read them without importing bpy
-    for name in ('STATES', 'WALK'):
-        for line in src.split('\n'):
-            if line.startswith(name + ' = '):
-                ns[name] = eval(line.split(' = ', 1)[1], {'range': range})
+    # STATES and WALK are plain literals at module level (possibly over several lines); read them without importing bpy
+    for node in ast.parse(src).body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) and node.targets[0].id in ('STATES', 'WALK'):
+            ns[node.targets[0].id] = eval(ast.get_source_segment(src, node.value), {'range': range})
     m['states'] = ns.get('STATES', {}); m['walk'] = ns.get('WALK', [])
     m['frames'] = {n: i for i, n in enumerate(m['frames'])}
     m['file'] = f'assets/sprites/{cid}.webp'

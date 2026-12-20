@@ -10,10 +10,10 @@ import { spawnEnemy } from './enemies.js';
 import { BOSSES } from './bosses.js';
 import { UPGRADES, nextCost, MEMENTOS } from './meta.js';
 import { drawPyre, drawReliquary, drawKeeper, drawIlsa, drawOndine, drawForge, drawLectern, drawOathstone, drawShrine } from './props.js';
-import { drawSprite, spriteReady, spriteMeta } from './sprites.js';
+import { drawSprite, spriteReady, spriteMeta, loadSprites, releaseSprites } from './sprites.js';
 import { flag, hasNewTalk, talkTo, prologue } from './story.js';
 import { anyOathReady } from './oaths.js';
-import { CIRCLES, BOSS_IDS, circlesOpen } from './circles.js';
+import { CIRCLES, BOSS_IDS, circlesOpen, residentCircle, gateCircle, isResident } from './circles.js';
 import { audio } from './audio.js';
 import { clearGore } from './gore.js';
 import { ui } from './ui.js';
@@ -58,6 +58,7 @@ function yardDps() {
 export function enterHub(reason) {
   G.mode = 'hub';
   G.run = null; G.boss = null; G.uiOpen = false; G.paused = false;
+  residentCircle(gateCircle(), false);     // the Guardians' sheets go; the props of the Circle at the Gate stay
   buildHubRoom('hearth', null);
   audio.music('hub'); audio.setIntensity(0);
   ui.showHud(true);
@@ -159,6 +160,7 @@ const STATION = {
   },
   // the Hall of Guardians: a plinth for each of the nine, a stone likeness on it once that Guardian has fallen
   hall(room, q, add) {
+    carveStatues();
     const kills = G.meta.stats.bossKills;
     const slain = BOSS_IDS.filter((b) => kills[b] > 0).length;
     add({ kind: 'hall', x: q.x + T * 0.4, y: q.y + T * 2.7, r: 0, disabled: true, titleY: 6, title: `Hall of Guardians · ${slain} / 9` });
@@ -179,6 +181,32 @@ const STATION = {
 // --------------------------------------------------------------------------------------- statues
 let nearStatue = null;     // only the statue Wick stands closest to shows its name
 const STONE_O = { scale: 1, tint: '#8e8698', tintA: 0.78 };
+// A likeness is carved once from the Guardian's sheet into a small canvas, so the Hall never has to keep nine
+// big sheets in memory: each is loaded in turn, carved, and let go again unless a descent needs it.
+const carved = new Map();
+let carving = false;
+function carveStatues() {
+  if (carving) return;
+  const id = BOSS_IDS.find((b) => G.meta.stats.bossKills[b] > 0 && !carved.has(b));
+  if (!id) return;
+  carving = true;
+  loadSprites([id]).then(() => {
+    carving = false;
+    if (spriteReady(id)) carved.set(id, carve(id));
+    else carved.set(id, null);
+    if (!isResident(id)) releaseSprites([id]);
+    if (G.mode === 'hub' && G.hubRoom === 'archive') carveStatues();
+  });
+}
+function carve(id) {
+  const m = spriteMeta(id), k = Math.min(0.62, 64 / (m.ay / m.scale)), R = 2, kk = k * R;
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil((m.cell / m.scale) * kk); cv.height = Math.ceil((m.cell / m.scale) * kk);
+  const fx = (m.ax / m.scale) * kk, fy = (m.ay / m.scale) * kk;
+  STONE_O.scale = kk;
+  drawSprite(cv.getContext('2d'), id, 'idle', 2, fx, fy, STONE_O);
+  return { cv, fx: fx / R, fy: fy / R, w: cv.width / R, h: cv.height / R };
+}
 function drawStatue(c, it, t) {
   const x = it.x, y = it.y, col = CIRCLES[it.circle].color;
   shadow(c, x, y + 3, 20, 7, 0.4);
@@ -187,11 +215,10 @@ function drawStatue(c, it, t) {
   c.beginPath(); c.moveTo(x - 17, y - 2); c.lineTo(x - 17, y - 18); c.lineTo(x + 17, y - 18); c.lineTo(x + 17, y - 2); c.quadraticCurveTo(x, y + 5, x - 17, y - 2); c.closePath(); c.fill(); c.stroke();
   c.fillStyle = '#4a4052'; c.beginPath(); c.ellipse(x, y - 18, 17, 6, 0, 0, TAU); c.fill(); c.stroke();
   c.fillStyle = it.k ? col : 'rgba(255,255,255,0.12)'; c.globalAlpha = it.k ? 0.8 : 1; c.fillRect(x - 6, y - 12, 12, 2.5); c.globalAlpha = 1;
-  if (it.k && spriteReady(it.boss)) {
-    // a stone likeness, scaled to stand about 64 px tall
-    const m = spriteMeta(it.boss);
-    STONE_O.scale = Math.min(0.62, 64 / (m.ay / m.scale));
-    drawSprite(c, it.boss, 'idle', 2, x, y - 20, STONE_O);
+  const st = it.k && carved.get(it.boss);
+  if (st) {
+    // a stone likeness, about 64 px tall
+    c.drawImage(st.cv, x - st.fx, y - 20 - st.fy, st.w, st.h);
     // and a votive flame in the Guardian's Circle colour
     drawFlame(c, x + 12, y - 18, 3.5, 7, t + it.circle, [col, '#fff0c0', '#ffffff'], it.circle);
     c.globalCompositeOperation = 'lighter'; drawGlow(c, x + 12, y - 22, 14, col, 0.5); c.globalCompositeOperation = 'source-over';

@@ -508,7 +508,7 @@ function drawBigFoe(c, e, C, t) {
 
 // How the rendered sheets are presented, and the live effects drawn over them.
 const FLAME_WAX = ['#ff9a2a', '#ffd060', '#fff6d0'], FLAME_GOLD = ['#ff9a2a', '#ffd060', '#fffbe0'], FLAME_PALE = ['#8a8aff', '#e8e8ff', '#ffffff'];
-const WICKS = ['wick0', 'wick1', 'wick2', 'wick3'];
+const WICKS = ['wick0', 'wick1', 'wick2', 'wick3', 'wick4'];
 const front = (dir) => dir < 5;
 Object.assign(SPR, {
   tallow: {
