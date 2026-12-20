@@ -264,7 +264,7 @@ function render(fade) {
   for (const pr of G.projectiles) light(...up(pr.x, pr.y, PROJ_LIFT), 70, pr.color || null, 0.6);
   for (const tg of G.telegraphs) { if (tg.shape === 'line') continue; light(tg.x, tg.y, (tg.r || 60) * 1.5, null, 0.5); }
   goreLights();
-  renderLighting(B.ambient, B.ambientA);
+  renderLighting(B.ambient, Math.min(0.8, B.ambientA + ((G.boss && !G.boss.dead && G.boss.dark) || 0)));   // Nox's eclipse dims the room
 
   // unlit overlays
   for (const e of G.enemies) if (!e.dead) { applyBillboard(c, e.x, e.y); drawEnemyBar(c, e); }

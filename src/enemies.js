@@ -340,6 +340,184 @@ function* execBrain(e) {
   }
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// Circle II and III foes
+// ---------------------------------------------------------------------------------------------
+/** Snuffer (the Tallow Warrens): a bell-headed candle-snuffer that hops in and claps down. */
+function* snufferBrain(e) {
+  yield* wait(e, rand(0.1, 0.6));
+  while (true) {
+    setState(e, 'idle');
+    while (!(dP(e) < 150 && canSee(e))) { const dt = yield; chase(e, dt); }
+    setState(e, 'windup');
+    e.lockAng = aP(e); e.facing = e.lockAng;
+    const tg = telegraph({ shape: 'line', x: e.x, y: e.y, angle: e.lockAng, len: 150, width: 64, dur: 0.55, dmg: 0, silent: true, src: e, color: '#ffc860' });
+    let w = 0.55;
+    while (w > 0) { const dt = yield; w -= dt; if (w > 0.22) { e.lockAng = angApproach(e.lockAng, aP(e), 4 * dt); e.facing = e.lockAng; tg.angle = e.lockAng; tg.x = e.x; tg.y = e.y; } }
+    setState(e, 'attack');
+    audio.sfx('swing2', { pitch: 1.3, volume: 0.6 });
+    let t = 0.22;
+    while (t > 0) { const dt = yield; t -= dt; moveEntity(G.room, e, Math.cos(e.lockAng) * 560 * dt, Math.sin(e.lockAng) * 560 * dt); }
+    // the clap: a puff of black smoke that snuffs whatever is under it
+    audio.sfx('slam', { volume: 0.45, pitch: 1.5 }); shake(3);
+    smoke(...up(e.x, e.y, 6), 6, '#1a1210', { size: 14, speed: 120 });
+    fx.ring(e.x, e.y, 10, 56, '#ffc860', 0.25, 4, true);
+    const p = G.player;
+    if (!p.dead && dist(e.x, e.y, p.x, p.y) < 52 + p.r) damagePlayer(13 * e.dmg, { x: e.x, y: e.y });
+    setState(e, 'recover');
+    yield* wait(e, 0.8);
+  }
+}
+
+/** Puffcap (the Gloam Garden): a mushroom that keeps its distance and lobs spore pods that leave poison clouds. */
+function* puffcapBrain(e) {
+  yield* wait(e, rand(0.4, 1.2));
+  while (true) {
+    setState(e, 'idle');
+    let cd = rand(2, 3);
+    while (cd > 0 || !canSee(e)) { const dt = yield; cd -= dt; kite(e, dt, 170, 290); }
+    setState(e, 'windup');
+    audio.sfx('telegraph', { pitch: 1.6, volume: 0.5 });
+    yield* wait(e, 0.6);
+    setState(e, 'attack');
+    audio.sfx('enemyShoot', { pitch: 0.55 });
+    const p = G.player, n = e.elite ? 5 : 3;
+    for (let i = 0; i < n; i++) {
+      const pt = i === 0 ? { x: p.x + p.vx * 0.4, y: p.y + p.vy * 0.4 } : randomFloorPoint(G.room, (x, y) => dist(x, y, p.x, p.y) < 150 && dist(x, y, p.x, p.y) > 40, 30);
+      telegraph({ x: pt.x, y: pt.y, r: 44, dur: 0.85 + i * 0.12, dmg: 9 * e.dmg, color: e.color, persist: true,
+        onFire: (tt) => { spawnZone({ x: tt.x, y: tt.y, r: 44, dur: 2.6, tick: 0.45, dmg: 5 * e.dmg, team: 'enemy', color: e.color }); smoke(...up(tt.x, tt.y, 8), 5, '#3a5a20', { size: 18, a: 0.5 }); } });
+    }
+    yield* wait(e, 0.45);
+  }
+}
+
+/** Gearling (the Rime Clockworks): a wind-up soldier that zips across the room, bounces once off a wall, then unwinds. */
+function* gearlingBrain(e) {
+  yield* wait(e, rand(0.2, 0.7));
+  let cd = rand(0.3, 1.2);
+  while (true) {
+    setState(e, 'idle');
+    while (!(cd <= 0 && dP(e) < 360 && canSee(e))) { const dt = yield; cd -= dt; if (dP(e) > 200) chase(e, dt); else { face(e, dt, 6); e.moving = false; } }
+    setState(e, 'windup');
+    audio.sfx('charge', { pitch: 1.8, volume: 0.5 });
+    e.lockAng = aP(e); e.facing = e.lockAng;
+    const tg = telegraph({ shape: 'line', x: e.x, y: e.y, angle: e.lockAng, len: 420, width: 30, dur: 0.7, dmg: 0, silent: true, src: e, color: e.color });
+    let w = 0.7;
+    while (w > 0) { const dt = yield; w -= dt; if (w > 0.25) { e.lockAng = angApproach(e.lockAng, aP(e), 2.6 * dt); e.facing = e.lockAng; tg.angle = e.lockAng; tg.x = e.x; tg.y = e.y; } }
+    setState(e, 'attack');
+    let t = 0.75, hit = false, bounced = false;
+    while (t > 0) {
+      const dt = yield; t -= dt;
+      const ox = e.x, oy = e.y, sp = 640;
+      const blocked = moveEntity(G.room, e, Math.cos(e.lockAng) * sp * dt, Math.sin(e.lockAng) * sp * dt);
+      if (chance(dt * 30)) sparks(...up(e.x, e.y, 8), 1, e.color, 120);
+      if (!hit && touching(e, 5)) hit = damagePlayer(12 * e.dmg, { x: e.x, y: e.y }) || true;
+      if (blocked && dist(ox, oy, e.x, e.y) < sp * dt * 0.5) {
+        if (bounced) break;
+        bounced = true; e.lockAng = aP(e) + rand(-0.25, 0.25); e.facing = e.lockAng;
+        audio.sfx('hitHeavy', { volume: 0.35, pitch: 1.8 }); sparks(...up(e.x, e.y, 10), 6, '#ffffff', 220);
+      }
+    }
+    setState(e, 'dazed');
+    yield* wait(e, 1.05);
+    cd = rand(1, 2);
+  }
+}
+
+/** Scarab (the Ossuary Dunes): burrows under the sand, bursts up beneath you, and sprays bone grit. */
+function* scarabBrain(e) {
+  yield* wait(e, rand(0.1, 0.5));
+  while (true) {
+    setState(e, 'burrow'); e.untargetable = true;
+    let t = 2.4;
+    while (t > 0 && dP(e) > 30) { const dt = yield; t -= dt; chase(e, dt, 1.15); if (chance(dt * 16)) smoke(e.x, e.y, 1, '#8a7050', { size: 6, a: 0.45 }); }
+    setState(e, 'windup');
+    audio.sfx('telegraph', { pitch: 1.1, volume: 0.6 });
+    telegraph({ x: e.x, y: e.y, r: 54, dur: 0.62, dmg: 12 * e.dmg, src: e, color: e.color, onFire: () => audio.sfx('slam', { volume: 0.4, pitch: 1.6 }) });
+    yield* wait(e, 0.62);
+    e.untargetable = false;
+    setState(e, 'attack');
+    smoke(...up(e.x, e.y, 4), 6, '#8a7050', { size: 12, speed: 140 });
+    const off = rand(TAU), k = e.elite ? 8 : 5;
+    for (let i = 0; i < k; i++) bullet(e.x, e.y, off + (i / k) * TAU, 190, 7 * e.dmg, { color: '#ffe0a0', r: 6 });
+    yield* wait(e, 0.35);
+    setState(e, 'idle');
+    let walkT = rand(0.8, 1.4);
+    while (walkT > 0) { const dt = yield; walkT -= dt; chase(e, dt, 0.6); }
+  }
+}
+
+/** Gnasher (the Crimson Maw): a ball of teeth on stubby legs. Fast, and it always bites twice. */
+function* gnasherBrain(e) {
+  yield* wait(e, rand(0.1, 0.4));
+  while (true) {
+    setState(e, 'idle');
+    while (!(dP(e) < 96 && canSee(e))) { const dt = yield; chase(e, dt); }
+    for (let b = 0; b < (e.elite ? 3 : 2); b++) {
+      setState(e, 'windup'); e.lockAng = aP(e);
+      let w = b ? 0.2 : 0.36;
+      while (w > 0) { const dt = yield; w -= dt; if (w > 0.1) e.lockAng = aP(e); e.facing = e.lockAng; }
+      setState(e, 'attack');
+      audio.sfx('swing1', { pitch: 1.5, volume: 0.6 });
+      let t = 0.2, hit = false;
+      while (t > 0) {
+        const dt = yield; t -= dt;
+        moveEntity(G.room, e, Math.cos(e.lockAng) * 380 * dt, Math.sin(e.lockAng) * 380 * dt);
+        if (!hit && touching(e, 6)) hit = damagePlayer(10 * e.dmg, { x: e.x, y: e.y }) || true;
+      }
+    }
+    setState(e, 'recover');
+    yield* wait(e, 0.7);
+  }
+}
+
+/** Shade (the Lightless Throne): a scrap of the dark that throws crescents, or slips behind you and cuts. */
+function* shadeBrain(e) {
+  yield* wait(e, rand(0.4, 1.0));
+  let n = 0;
+  while (true) {
+    setState(e, 'idle');
+    let t = rand(1.3, 2.1);
+    while (t > 0) { const dt = yield; t -= dt; kite(e, dt, 190, 310); }
+    if (n++ % 2 === 0) {
+      setState(e, 'windup');
+      yield* wait(e, 0.5);
+      setState(e, 'attack');
+      audio.sfx('enemyShoot', { pitch: 0.65 });
+      const a = aP(e), k = e.elite ? 5 : 3;
+      for (let i = 0; i < k; i++) bullet(e.x, e.y, a + (i - (k - 1) / 2) * 0.24, 235, 9 * e.dmg, { color: e.color, r: 8, turn: (i - (k - 1) / 2) * -0.35 });
+      yield* wait(e, 0.35);
+    } else {
+      // slip through the dark to a spot behind the player
+      setState(e, 'blink'); e.untargetable = true;
+      smoke(...up(e.x, e.y, 14), 5, '#060608', { size: 14 }); audio.sfx('teleport', { pitch: 0.7, volume: 0.6 });
+      yield* wait(e, 0.35);
+      const p = G.player, back = (p.moving ? p.moveAng : p.aim) + Math.PI;
+      let pt = { x: p.x + Math.cos(back) * 130, y: p.y + Math.sin(back) * 130 };
+      if (!(tileAt(G.room, Math.floor(pt.x / T), Math.floor(pt.y / T)) === FLOOR)) pt = randomFloorPoint(G.room, (x, y) => { const d = dist(x, y, p.x, p.y); return d > 110 && d < 180; });
+      e.x = pt.x; e.y = pt.y; e.untargetable = false;
+      fx.ring(...up(e.x, e.y, 14), 4, 34, e.color, 0.25, 4);
+      setState(e, 'windup');
+      e.lockAng = aP(e); e.facing = e.lockAng;
+      const tg = telegraph({ shape: 'line', x: e.x, y: e.y, angle: e.lockAng, len: 190, width: 40, dur: 0.48, dmg: 0, silent: true, src: e, color: e.color });
+      let w = 0.48;
+      while (w > 0) { const dt = yield; w -= dt; if (w > 0.2) { e.lockAng = aP(e); e.facing = e.lockAng; tg.angle = e.lockAng; } }
+      setState(e, 'attack');
+      audio.sfx('swing3', { pitch: 1.4, volume: 0.7 });
+      fx.thrust(...up(e.x, e.y, 14), e.lockAng, 190, e.color, 0.22, 20);
+      let dt2 = 0.24, hit = false;
+      while (dt2 > 0) {
+        const dt = yield; dt2 -= dt;
+        moveEntity(G.room, e, Math.cos(e.lockAng) * 790 * dt, Math.sin(e.lockAng) * 790 * dt);
+        if (!hit && touching(e, 10)) hit = damagePlayer(14 * e.dmg, { x: e.x, y: e.y }) || true;
+      }
+      setState(e, 'recover');
+      yield* wait(e, 0.75);
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Definitions
 // ---------------------------------------------------------------------------------------------
@@ -365,6 +543,14 @@ export const ENEMIES = {
   seer: { name: 'Brimstone Eye', hp: 150, r: 17, speed: 0, mass: 99, cost: 4, color: '#f06bff', body: '#2a1838', cinders: [2, 4], flying: true, brain: seerBrain, draw: drawSeer },
   priest: { name: 'Bone Priest', hp: 118, r: 15, speed: 90, mass: 1.2, cost: 4, color: '#d890ff', body: '#2a1c3a', cinders: [2, 4], brain: priestBrain, draw: drawPriest, interruptible: true },
   exec: { name: 'Executioner', hp: 185, r: 16, speed: 150, mass: 1.6, cost: 5, color: '#ff3a5a', body: '#1a1220', cinders: [3, 5], brain: execBrain, draw: drawExec },
+  // Circle II
+  snuffer: { name: 'Snuffer', hp: 70, r: 13, speed: 125, mass: 1, cost: 2, color: '#ffc860', body: '#3a2a2a', cinders: [1, 2], brain: snufferBrain, draw: drawFoe, interruptible: true },
+  puffcap: { name: 'Puffcap', hp: 76, r: 14, speed: 62, mass: 1.2, cost: 2.5, color: '#b8ff5a', body: '#5a2aa0', cinders: [1, 3], brain: puffcapBrain, draw: drawFoe, interruptible: true },
+  gearling: { name: 'Gearling', hp: 78, r: 13, speed: 105, mass: 1, cost: 2.5, color: '#bfeaff', body: '#8a6a30', cinders: [1, 3], brain: gearlingBrain, draw: drawFoe },
+  // Circle III
+  scarab: { name: 'Ossuary Scarab', hp: 66, r: 13, speed: 150, mass: 0.9, cost: 2, color: '#ffd060', body: '#2a4aa0', cinders: [1, 2], brain: scarabBrain, draw: drawFoe },
+  gnasher: { name: 'Gnasher', hp: 92, r: 14, speed: 158, mass: 1.1, cost: 2.5, color: '#ff6a8a', body: '#a02040', cinders: [1, 3], brain: gnasherBrain, draw: drawFoe, interruptible: true },
+  shade: { name: 'Shade', hp: 84, r: 12, speed: 115, mass: 0.8, cost: 3, color: '#e8e8ff', body: '#14141c', cinders: [2, 3], flying: true, brain: shadeBrain, draw: drawFoe, interruptible: true },
 };
 for (const k in ENEMIES) ENEMIES[k].id = k;
 
@@ -436,7 +622,7 @@ export function updateEnemies(dt) {
       if (!e.boss) {
         for (const t of G.telegraphs) if (t.src === e) t.dead = true;
         e.shieldDown = false;
-        if (e.type === 'lurker') e.untargetable = false;
+        if (e.type === 'lurker' || e.type === 'scarab' || e.type === 'shade') e.untargetable = false;
         if (!e.fused) { e.brain = e.def.brain(e); e.brain.next(); setState(e, 'idle'); }
       }
     }
@@ -648,6 +834,37 @@ export const SPR = {
     },
   },
 };
+Object.assign(SPR, {
+  snuffer: {
+    rate: 2,
+    post(c, e, fr, dir, t, y) { const a = spriteAnchor('snuffer', 'eye', fr, dir, SPR_AN); if (a && dir < 5) addGlow(c, a[0], a[1] + y, 9, e.color, 0.5); },
+  },
+  puffcap: {
+    rate: 1.6,
+    pre(c, e, fr, dir, t, o) { if (e.state === 'windup') o.sx = o.sy = 1 + Math.min(1, e.stateT / 0.6) * 0.14; },
+    post(c, e, fr, dir, t, y) { const a = spriteAnchor('puffcap', 'cap', fr, dir, SPR_AN); if (a) addGlow(c, a[0], a[1] + y, 16 + (e.state === 'windup' ? 10 : 0), e.color, 0.3 + 0.1 * Math.sin(t * 4 + e.anim)); },
+  },
+  gearling: {
+    rate: 2.2,
+    pre(c, e, fr, dir, t) { if (e.state === 'dazed') c.rotate(Math.sin(t * 16) * 0.08); },
+    post(c, e, fr, dir, t, y) { const a = spriteAnchor('gearling', 'eye', fr, dir, SPR_AN); if (a && dir < 5 && e.state !== 'dazed') addGlow(c, a[0], a[1] + y, 8, e.color, 0.6); },
+  },
+  scarab: {
+    rate: 2.6,
+    frame: (e) => (e.state === 'burrow' ? 'burrow' : G.time - (e.lastHit || -9) < 0.22 && e.state === 'idle' && hasFrame('scarab', 'hit') ? 'hit' : entityFrame('scarab', e, 2.6)),
+  },
+  gnasher: { rate: 2.4 },
+  shade: {
+    bob: 3, bobRate: 2.6,
+    skip: (e) => e.state === 'blink',
+    post(c, e, fr, dir, t, y) {
+      let a = spriteAnchor('shade', 'flame', fr, dir, SPR_AN);
+      if (a) drawFlame(c, a[0], a[1] + y + 4, 7, 12 + Math.sin(t * 9 + e.anim) * 2, t, ['#8a8aff', '#e8e8ff', '#ffffff'], e.anim);
+      a = dir < 5 && spriteAnchor('shade', 'eyes', fr, dir, SPR_AN);
+      if (a) addGlow(c, a[0], a[1] + y, 8, '#ffffff', 0.7);
+    },
+  },
+});
 const LURK_SWAY = ['idle', 'swayL', 'idle', 'swayR'];
 const FIRE = ['#ff5a1a', '#ffb347', '#fff3c4'];
 export function addGlow(c, x, y, r, col, a) {
@@ -687,6 +904,21 @@ export function drawEnemyBar(c, e) {
 }
 
 // Each draw function works in local space: origin at the feet, +y down.
+/** Until a foe's sprite sheet loads: a squat body in its colours, with glowing eyes. */
+function drawFoe(c, e, C, t) {
+  if (e.untargetable && (e.state === 'burrow' || e.state === 'blink' || e.state === 'windup')) {
+    c.strokeStyle = C(e.color); c.globalAlpha = 0.5; c.lineWidth = 2;
+    c.beginPath(); c.ellipse(0, 0, e.r * (1 + 0.2 * Math.sin(t * 8)), e.r * 0.45, 0, 0, TAU); c.stroke(); c.globalAlpha = 1;
+    return;
+  }
+  const hop = e.moving ? Math.abs(Math.sin(e.anim * 8)) * 3 : 0, h = e.r * 2.1;
+  c.fillStyle = C(e.bodyColor); c.strokeStyle = '#120812'; c.lineWidth = 2;
+  c.beginPath(); c.ellipse(0, -h * 0.5 - hop, e.r * 1.05, h * 0.55, 0, 0, TAU); c.fill(); c.stroke();
+  c.fillStyle = C(e.color); c.globalAlpha = 0.85;
+  c.beginPath(); c.ellipse(0, -h * 0.78 - hop, e.r * 0.8, h * 0.22, 0, 0, TAU); c.fill(); c.globalAlpha = 1;
+  eyes(c, Math.cos(e.facing) * 3, -h * 0.52 - hop, 3.4, 1.8, C(e.color));
+}
+
 function drawDummy(c, e, C, t) {
   if (e.wob > 0) c.rotate(Math.sin(e.wob * 22) * e.wob * 0.16);
   c.fillStyle = C('#4a3020'); c.fillRect(-2.5, -18, 5, 20);

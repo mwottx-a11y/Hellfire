@@ -240,6 +240,7 @@ button.row { width: 100%; text-align: left; touch-action: manipulation; }
 .row .rk { display: flex; gap: 3px; margin-top: 4px; }
 .row .rk i { width: 14px; height: 5px; border-radius: 2px; background: #2c2030; border: 1px solid rgba(232, 194, 122, 0.25); }
 .row .rk i.on { background: var(--gold); box-shadow: 0 0 5px rgba(232, 194, 122, 0.7); }
+.row .rk i.lk { opacity: 0.35; border-style: dashed; }
 .row .cost { font: 700 13px 'Cinzel', serif; color: var(--glass); display: flex; align-items: center; gap: 3px; white-space: nowrap; }
 .row .cost img { width: 18px; height: 18px; }
 .row .cost.no { color: #8a7a88; }

@@ -11,9 +11,11 @@ import { pick } from './util.js';
 import { saveMeta, giveMemento, MEMENTOS } from './meta.js';
 import { audio } from './audio.js';
 import { ui } from './ui.js';
+import { BOSS_IDS, circlesOpen } from './circles.js';
 
-export const REALM_NAMES = ['the Cinder Vaults', 'the Drowned Choir', 'the Ashen Court'];
-const BOSS_IDS = ['gorvak', 'seraphine', 'azhkar'];
+export const REALM_NAMES = ['the Cinder Vaults', 'the Drowned Choir', 'the Ashen Court',
+  'the Tallow Warrens', 'the Gloam Garden', 'the Rime Clockworks', 'the Ossuary Dunes', 'the Crimson Maw', 'the Lightless Throne'];
+const PRE = 'vckwgrdml';         // memory id prefix per realm
 
 // ------------------------------------------------------------------------------------------------ memories
 export const MEMORIES = [
@@ -61,6 +63,94 @@ export const MEMORIES = [
     'The woman who lit him did not follow. When his light left the world, she had only the stub of his wick, still warm.',
     'So she lit one more candle from it. She called that one Wick.',
   ] },
+  // ---- Circle II: the Guttering, where he threw away what he could not keep
+  { id: 'w0', realm: 3, title: 'The Spent Candles', lines: [
+    'Every candle that guttered in the realms was carried down here. The King could not bear to see them thrown away.',
+    'So he had them stacked in the dark, row on row, wick to wick.',
+    'They were stacked so long they melted into one another. Then into one appetite.',
+  ] },
+  { id: 'w1', realm: 3, title: "The Chandler's Bargain", lines: [
+    'Old Tallow was the King\'s chandler. He was told to keep the spent candles safe.',
+    'He kept them the only way he could think of: inside himself.',
+    'He is still hungry. Spent light is never quite enough.',
+  ] },
+  { id: 'w2', realm: 3, boss: true, portrait: 'tallow', title: 'A Mouthful of Light', lines: [
+    'When Tallow fell, a hundred little flames spilled out of him and rose like sparks from a bonfire.',
+    'Far above, at the Hearth, a hundred cold candles flickered for a moment.',
+    'Mother Soot looked up from the pyre and did not say anything.',
+  ] },
+  { id: 'g0', realm: 4, title: 'The Garden of Dead Lights', lines: [
+    'He planted the lights that had gone out, as if they were bulbs.',
+    'He hoped that in the dark they might root, and come up again in spring.',
+    'There is no spring below the Court.',
+  ] },
+  { id: 'g1', realm: 4, title: 'The Gardener', lines: [
+    'Bryony grew whatever he asked: lanterns on stems, glowing caps, lights that would never need a hand to tend them.',
+    'They need no tending because they are not quite alive.',
+    'She stopped minding a long time ago.',
+  ] },
+  { id: 'g2', realm: 4, boss: true, portrait: 'bryony', title: 'What She Planted', lines: [
+    'Under Bryony\'s hat, in the soil of her own back, grew one seed she never let anyone see.',
+    'It came from the Hearth: a seed of the pyre\'s own wood, given to a young king by an old woman.',
+    'He gave it to his gardener and said: grow me another mother. She is still trying.',
+  ] },
+  { id: 'r0', realm: 5, title: 'The Frozen Hour', lines: [
+    'Every fire has an hour when it goes out.',
+    'The King found the clock that keeps those hours, and stopped it at one minute to midnight.',
+  ] },
+  { id: 'r1', realm: 5, title: "The Clockmaker's Vigil", lines: [
+    'Vigil was built to wind the clock. When the King froze it, Vigil kept winding, and winding, and winding.',
+    'The ice on him is not from the cold.',
+    'It is from standing in the same minute for a thousand years.',
+  ] },
+  { id: 'r2', realm: 5, boss: true, portrait: 'vigil', title: 'Midnight', lines: [
+    'When Vigil fell, the clock struck. One minute late. A thousand years late.',
+    'Somewhere below the clocks, something that had waited exactly that long opened one white eye.',
+    'He had not frozen the hour to keep the Flame burning. He froze it to keep the dark asleep.',
+  ] },
+  // ---- Circle III: the Lightless Deep
+  { id: 'd0', realm: 6, title: 'The Ossuary', lines: [
+    'Below the clocks the realms give way to sand.',
+    'Every grain of it is bone: the bones of lights that burned out long before the First was kindled.',
+  ] },
+  { id: 'd1', realm: 6, title: 'The Riddle', lines: [
+    'Ossira guards the way down with one riddle: what is brightest when it is about to go out?',
+    'Everyone who has answered has said "a candle".',
+    'Everyone who has answered is sand.',
+  ] },
+  { id: 'd2', realm: 6, boss: true, portrait: 'ossira', title: 'The Answer', lines: [
+    'The King told Ossira the answer himself, on his way down.',
+    'It was never "a candle". It was "a mother, watching".',
+    'She has been waiting ever since for someone else to get it right.',
+  ] },
+  { id: 'm0', realm: 7, title: 'The Hungering Deep', lines: [
+    'Past the dunes there is no floor of stone. There is flesh, warm and breathing.',
+    'It goes down a very long way.',
+  ] },
+  { id: 'm1', realm: 7, title: 'Swallowed', lines: [
+    'The King came this far with the First Flame. The Maw swallowed him whole.',
+    'He cut his way out with a blade of ash, and left the blade behind. Part of his crown, too.',
+    'He was smaller afterwards. Everyone is.',
+  ] },
+  { id: 'm2', realm: 7, boss: true, portrait: 'gullet', title: 'The Throat of the Dark', lines: [
+    'Gullet was never a beast. It was a door: the throat of something far larger, opening and closing on its own.',
+    'You have gone through it now.',
+    'There is no light past this point except the one you carry.',
+  ] },
+  { id: 'l0', realm: 8, title: 'The Lightless Throne', lines: [
+    'At the bottom of everything there is a throne no one built.',
+    'The dark sits on it, because the dark was here first.',
+  ] },
+  { id: 'l1', realm: 8, title: 'The Cage', lines: [
+    'The King did not lose the First Flame. He traded it.',
+    'The dark would keep the Flame, and in return it would stay down here, and never climb to the Hearth where an old woman tended her pyre.',
+    'He locked the bargain in a cage on its chest. He thought he was keeping her safe.',
+  ] },
+  { id: 'l2', realm: 8, boss: true, portrait: 'nox', title: 'Carried Home', lines: [
+    'When Nox unravels, the cage falls open. The First Flame is very small. It is warm, and it knows your name.',
+    '"And the first light, lost, shall be carried home by the last."',
+    'You are the last candle she ever lit. It was always going to be you.',
+  ] },
 ];
 const MEM = Object.create(null);
 for (const m of MEMORIES) MEM[m.id] = m;
@@ -75,7 +165,7 @@ const kills = (id) => (G.meta.stats.bossKills[id] || 0);
 
 /** The next ember waiting in this realm's chambers (the third is the Guardian's to give), or null. */
 export function nextMemory(realm) {
-  const pre = 'vck'[realm];
+  const pre = PRE[realm];
   for (const i of [0, 1]) if (!hasMemory(pre + i)) return pre + i;
   return null;
 }
@@ -158,9 +248,36 @@ const TALKS = {
       'Some things are meant to burn down quietly, Wick.',
     ] },
     { id: 'k_mem9', when: () => memCount() >= 9, lines: [
-      'All nine. Every piece of himself he left lying in the dark.',
+      'Nine embers. Every piece of himself he left lying in the Sealed Realms.',
       'Ondine says there is a verse for this. "And the first light, lost, shall be carried home by the last." I always hated that verse.',
       'I think I was wrong to.',
+    ] },
+    { id: 'k_circle2', when: () => circlesOpen() >= 2, lines: [
+      'The Court is broken open. I felt it in the pyre, like a draught under a door.',
+      'Below him lies the Guttering. Every candle that ever went out, every light he could not bear to throw away, he carried down there instead.',
+      'Some of them were mine. Do not look at me like that. Go down, little Wick. Bring back anything that is still warm.',
+    ] },
+    { id: 'k_tallow', when: () => flag('met_tallow') && !flag('tallow'), lines: [
+      'Old Tallow. He was the King\'s chandler. Now he is the King\'s appetite.',
+      'He eats light, Wick. You are light. Do the arithmetic, and then do not let him.',
+    ] },
+    { id: 'k_bryony', when: () => flag('met_bryony') && !flag('bryony'), lines: [
+      'The gardener. She was kind once, in the way of people who talk to plants more than to people.',
+      'Do not stand still in her beds. Things grow very quickly there, and not all of them are flowers.',
+    ] },
+    { id: 'k_vigil', when: () => flag('vigil'), lines: [
+      'The clock struck. I heard it from here, Wick. The whole Hearth heard it.',
+      'Something is awake down there that was not before. I think he froze that clock for my sake.',
+    ] },
+    { id: 'k_circle3', when: () => circlesOpen() >= 3, lines: [
+      'There is a place below the clocks where nothing was ever lit.',
+      'He went there with the Flame. He did not come back up with it.',
+      'I should have followed him. I am too old now. You are not.',
+    ] },
+    { id: 'k_nox', when: () => flag('nox'), lines: [
+      'You... you brought it home.',
+      'It is so small. It was always so small. Give it here.',
+      'No. Keep it. Burn with it. I have kept enough fires.',
     ] },
   ],
   ilsa: [
@@ -192,6 +309,18 @@ const TALKS = {
       'Soot told you, then. About him. About you.',
       'For what it\'s worth, kid: you\'re not the stub of anybody. You\'re the brightest thing I ever forged for.',
     ] },
+    { id: 'i_guttering', when: () => circlesOpen() >= 2, lines: [
+      'The Guttering, they call it. Wax and rot and frozen clocks.',
+      'Someone forged those clocks. Good brass, better than mine. I\'d like a word with whoever it was.',
+    ] },
+    { id: 'i_vigil', when: () => flag('vigil'), lines: [
+      'A clockwork knight with clock hands for blades? That\'s not a guardian. That\'s a showing-off.',
+      'Still. Lovely work. Shame you broke it.',
+    ] },
+    { id: 'i_deep', when: () => circlesOpen() >= 3, lines: [
+      'Nothing I make has ever been past the clocks. Take the best of it anyway.',
+      'If the dark down there has hands, hit them first.',
+    ] },
   ],
   ondine: [
     { id: 'o_intro', when: () => true, after: () => gift('note'), lines: [
@@ -219,6 +348,18 @@ const TALKS = {
     { id: 'o_reveal', when: () => flag('revelation'), lines: [
       'So the verse was about you. "Carried home by the last."',
       'Sorry. I\'ll stop humming it at you. Mostly.',
+    ] },
+    { id: 'o_garden', when: () => hasMemory('g2'), lines: [
+      'The gardener\'s ember. He asked her to grow him another mother.',
+      'Don\'t tell Soot. Or do. I think she already knows.',
+    ] },
+    { id: 'o_riddle', when: () => hasMemory('d2'), lines: [
+      '"A mother, watching." That\'s the answer to the sphinx\'s riddle.',
+      'I\'ve been singing it at the lectern all week. Soot keeps finding reasons to walk past.',
+    ] },
+    { id: 'o_end', when: () => flag('nox'), lines: [
+      'You finished the verse. Carried home, by the last.',
+      'I\'ll sing it properly now. In tune, even. Probably.',
     ] },
   ],
 };
@@ -312,6 +453,48 @@ const BOSS_LINES = {
     known: ['So she told you. Did she send an answer? No. She never does.', 'Seven words, little brother. She never answered seven words.'],
     death: ['Tell her... the dark is not so bad...', 'I will be waiting... little brother...', 'Carry it... home...'],
   },
+  tallow: {
+    first: 'Ooh. A fresh one. Still burning at both ends.',
+    again: ['Back for seconds? So am I.', 'I can smell your wick from here, little snack.'],
+    beaten: ['You gave me terrible indigestion last time. Worth it.', 'Every candle ends up here eventually. You are just early.'],
+    known: ['Soot\'s last candle. She sent me plenty of your brothers, you know. Cold ones.'],
+    death: ['Too... rich...', 'Save me... a bite...', 'Burp.'],
+  },
+  bryony: {
+    first: 'Oh, a new bulb! Let us see what you grow into.',
+    again: ['Back in my beds? You must like the soil.', 'Hold still, dear. I only want a cutting.'],
+    beaten: ['You trampled my beds last time. I replanted them with your ash.', 'Everything that falls here takes root. Even you, eventually.'],
+    known: ['He asked me to grow him a mother. I am still trying, dear.'],
+    death: ['Water... the beds...', 'It will come up... in spring...', 'Prune me... back...'],
+  },
+  vigil: {
+    first: 'You are late. Everyone is late. It is one minute to midnight.',
+    again: ['The same minute, little flame. It is always the same minute.', 'Tick. Tock. You again.'],
+    beaten: ['You broke my hands last time. I rewound them.', 'I have counted this minute a billion times. Now you are in every count.'],
+    known: ['He froze the hour for her sake. Do not make me let it strike.'],
+    death: ['Mid... night...', 'Let it... strike...', 'Tick...'],
+  },
+  ossira: {
+    first: 'Answer, or be sand. What is brightest when it is about to go out?',
+    again: ['Still guessing? So many candles. So much sand.', 'The little flame again. The riddle again.'],
+    beaten: ['You fought well. You still answered wrongly.', 'It is not a candle. Think, little flame.'],
+    known: ['You know the answer now. Say it to her, not to me.'],
+    death: ['A mother... watching...', 'Correct...', 'Pass... little flame...'],
+  },
+  gullet: {
+    first: 'MORE.',
+    again: ['MORE LIGHT.', 'BACK INTO THE THROAT, LITTLE FLAME.'],
+    beaten: ['YOU TASTED OF ASH. TASTE AGAIN.', 'EVERYTHING GOES DOWN. EVERYTHING.'],
+    known: ['THE KING CUT HIS WAY OUT TOO. HE WAS SMALLER AFTER.'],
+    death: ['...hungry...', '...down... you go...', '...more...'],
+  },
+  nox: {
+    first: 'So she sent the last one. How small you are.',
+    again: ['Again, little light. I am patient. I was here first.', 'Every flame goes out. I only have to wait.'],
+    beaten: ['You opened my cage once. I closed it again. I always close it.', 'He traded the Flame so I would never climb. What will you trade?'],
+    known: ['She kept a pyre burning so I would have nothing up there to eat. Clever old woman.'],
+    death: ['The dark... was here... first...', 'Carry it... then...', 'Go... home...'],
+  },
 };
 
 /** What a Guardian says as the fight opens, depending on how often Wick has met and beaten them. */
@@ -343,8 +526,8 @@ export function onBossDown(id, done) {
   if (!first) { done(); return; }
   const realm = BOSS_IDS.indexOf(id);
   const steps = [];
-  steps.push((next) => grantMemory('vck'[realm] + '2', next));
-  const mem = { gorvak: 'key', seraphine: 'shell', azhkar: 'crown' }[id];
+  if (realm >= 0) steps.push((next) => grantMemory(PRE[realm] + '2', next));
+  const mem = { gorvak: 'key', seraphine: 'shell', azhkar: 'crown', tallow: 'wick', bryony: 'seed', vigil: 'hand', ossira: 'ankh', gullet: 'fang', nox: 'cage' }[id];
   if (mem && giveMemento(mem)) steps.push((next) => { ui.toast('Memento: ' + MEMENTOS[mem].name, MEMENTOS[mem].desc, 4200); next(); });
   if (id === 'gorvak' && !flag('ilsa')) steps.push((next) => {
     setFlag('ilsa'); saveMeta(); audio.sfx('rescue');
@@ -356,6 +539,19 @@ export function onBossDown(id, done) {
     setFlag('ondine'); saveMeta(); audio.sfx('rescue');
     ui.storyCard({ kicker: 'Risen from the Choir', title: 'Ondine, the Last Voice', portrait: 'ondine', color: '#7ff0e8',
       lines: ['As the hymn breaks, a girl surfaces from the flooded stalls, still singing under her breath.', 'Ondine will be waiting at the Last Hearth. She keeps the Chronicle of everything you find.'],
+      button: 'Onward', onDone: next });
+  });
+  // the fall of a Circle's last Guardian breaks the floor open onto the next Circle
+  if (id === 'azhkar') steps.push((next) => {
+    audio.sfx('story');
+    ui.storyCard({ kicker: 'Circle II opens', title: 'The Guttering', color: '#ffc860',
+      lines: ['His hands are empty. The First Flame is not here.', 'As the Ashen King falls, the floor of his Court cracks open, and warm, waxy air breathes up from below.', 'Below the Court lies the Guttering: every light he could not bear to throw away. The Gate will take you there now.'],
+      button: 'Onward', onDone: next });
+  });
+  if (id === 'vigil') steps.push((next) => {
+    audio.sfx('story');
+    ui.storyCard({ kicker: 'Circle III opens', title: 'The Lightless Deep', color: '#d8d8ff',
+      lines: ['The clock strikes midnight, a thousand years late.', 'Below the gears the floor falls away into sand, and dark, and something very large that has just woken up.', 'The First Flame is down there. The Gate will take you now.'],
       button: 'Onward', onDone: next });
   });
   const run = (i) => (i < steps.length ? steps[i](() => run(i + 1)) : done());
@@ -381,9 +577,11 @@ export function prologue(done) {
 }
 
 /** The line under the victory banner. */
-export function victoryLine() {
-  if (flag('revelation')) return 'Azhkar falls. You tell him what she never could. For a moment, the King listens.';
-  return 'Azhkar falls. The First Flame burns in your hands, for now.';
+export function victoryLine(circle = 0) {
+  if (circle === 1) return 'The Frozen Hour strikes at last. Below the clocks, the dark opens one white eye.';
+  if (circle === 2) return 'Nox unravels and the cage falls open. The First Flame is small and warm, and it knows your name. Carry it home.';
+  if (flag('revelation')) return 'Azhkar falls. You tell him what she never could. He listens, then points down, into the dark below his throne.';
+  return 'Azhkar falls, and his hands are empty. The First Flame is not here. Below the Court, something is breathing.';
 }
 
 // ------------------------------------------------------------------------------------------------ old saves

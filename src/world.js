@@ -57,7 +57,59 @@ export const BIOMES = {
     hazard: '#a040ff', hazardHot: '#f4d8ff', fire: ['#8a3cf0', '#d890ff', '#ffffff'], fireLight: '#b070ff',
     ambient: '#06030e', ambientA: 0.41, banner: '#3a1860', banner2: '#f0c860', mote: '#d0a8ff', fog: '#1d0f38',
   },
+  // ---- Circle II: the Guttering
+  warrens: {
+    id: 'warrens', name: 'The Tallow Warrens', sub: 'Realm IV',
+    floor: '#5e5040', floor2: '#4c4032', grout: '#1e160e', trim: '#c8a468', inlay: '#ffc860',
+    wallFace: '#3e3226', wallLow: '#5e4c38', wallTop: '#8a7454', wallDark: '#140e08',
+    abyss0: '#0e0804', abyss1: '#3a2408', vein: '#ff9a2a', veinHot: '#ffe0a0',
+    hazard: '#ffc43a', hazardHot: '#fff4c0', fire: ['#ff9a2a', '#ffd060', '#fff6d0'], fireLight: '#ffb04a',
+    ambient: '#0c0806', ambientA: 0.38, banner: '#7a4a1a', banner2: '#ffd060', mote: '#ffd080', fog: '#3a2408',
+  },
+  gloam: {
+    id: 'gloam', name: 'The Gloam Garden', sub: 'Realm V',
+    floor: '#2e4030', floor2: '#243426', grout: '#0c140e', trim: '#6a8a5a', inlay: '#b8ff5a',
+    wallFace: '#1e2c22', wallLow: '#2e4232', wallTop: '#4e6a4a', wallDark: '#08100a',
+    abyss0: '#030a05', abyss1: '#12301a', vein: '#6ad02a', veinHot: '#e0ffa0',
+    hazard: '#7ae03a', hazardHot: '#e0ffa0', fire: ['#6ad02a', '#c0ff6a', '#f0ffe0'], fireLight: '#9aff5a',
+    ambient: '#030a06', ambientA: 0.42, banner: '#3a1a5a', banner2: '#b8ff5a', mote: '#c8ff7a', fog: '#12301a',
+  },
+  rime: {
+    id: 'rime', name: 'The Rime Clockworks', sub: 'Realm VI',
+    floor: '#4a5a6c', floor2: '#3c4a5a', grout: '#141c26', trim: '#c8a060', inlay: '#bfeaff',
+    wallFace: '#2c3a4a', wallLow: '#465a6e', wallTop: '#7a90a8', wallDark: '#0c121a',
+    abyss0: '#040810', abyss1: '#10283a', vein: '#6ac8ff', veinHot: '#f4fdff',
+    hazard: '#9adcff', hazardHot: '#f4fdff', fire: ['#6ac8ff', '#bfeaff', '#ffffff'], fireLight: '#9adcff',
+    ambient: '#04080e', ambientA: 0.36, banner: '#1a3050', banner2: '#d8a850', mote: '#e8f8ff', fog: '#10283a',
+  },
+  // ---- Circle III: the Lightless Deep
+  dunes: {
+    id: 'dunes', name: 'The Ossuary Dunes', sub: 'Realm VII',
+    floor: '#7a6448', floor2: '#6a5438', grout: '#2a1e10', trim: '#d8b070', inlay: '#ffd060',
+    wallFace: '#4a3a28', wallLow: '#6a5438', wallTop: '#9a8060', wallDark: '#1a120a',
+    abyss0: '#0a0604', abyss1: '#1a2a5a', vein: '#3a6aff', veinHot: '#c8d8ff',
+    hazard: '#4a7aff', hazardHot: '#c8d8ff', fire: ['#3a6aff', '#8ab0ff', '#e8f0ff'], fireLight: '#6a90ff',
+    ambient: '#0a0806', ambientA: 0.36, banner: '#2a4aa0', banner2: '#e0a030', mote: '#ffe0a0', fog: '#3a2a18',
+  },
+  maw: {
+    id: 'maw', name: 'The Crimson Maw', sub: 'Realm VIII',
+    floor: '#5a2a34', floor2: '#4a2028', grout: '#1a080c', trim: '#c87080', inlay: '#ff6a8a',
+    wallFace: '#3a141c', wallLow: '#5a2430', wallTop: '#8a3a48', wallDark: '#12040a',
+    abyss0: '#0c0204', abyss1: '#3a0a18', vein: '#ff3a5a', veinHot: '#ffc0d0',
+    hazard: '#c8e040', hazardHot: '#f4ffb0', fire: ['#ff3a5a', '#ff8aa0', '#ffe0e8'], fireLight: '#ff6a8a',
+    ambient: '#0c0206', ambientA: 0.4, banner: '#6a1a2a', banner2: '#f4ead0', mote: '#ffa0b8', fog: '#3a0a18',
+  },
+  lightless: {
+    id: 'lightless', name: 'The Lightless Throne', sub: 'Realm IX',
+    floor: '#2a2a34', floor2: '#22222a', grout: '#0a0a0e', trim: '#8a8aa0', inlay: '#f0f0ff',
+    wallFace: '#18181f', wallLow: '#26262f', wallTop: '#44445a', wallDark: '#060608',
+    abyss0: '#020204', abyss1: '#14142a', vein: '#d8d8ff', veinHot: '#ffffff',
+    hazard: '#2a2a44', hazardHot: '#d8d8ff', fire: ['#e8e8ff', '#ffffff', '#ffffff'], fireLight: '#d8d8ff',
+    ambient: '#020206', ambientA: 0.44, banner: '#1a1a2a', banner2: '#e0c070', mote: '#e8e8ff', fog: '#14142a',
+  },
 };
+// What fills each realm's pools: lava-like crusts, rippling liquid, or curling void
+const POOL_KIND = { choir: 'water', court: 'void', gloam: 'water', rime: 'water', maw: 'water', lightless: 'void' };
 
 // ---------------------------------------------------------------------------------------------
 // Environment textures rendered in Blender (tools/blender/env.py): a seamless floor per biome, a wall face
@@ -866,7 +918,7 @@ function drawPools(c, room, rng) {
   const B = room.biome, th = POOL_TH;
   const g = poolGrid(room, 4);
   const fill = (t, style, dx, dy) => { c.beginPath(); contourFill(c, g, t, dx, dy); c.fillStyle = style; c.fill(); };
-  const kind = B.id === 'choir' ? 'water' : B.id === 'court' ? 'void' : 'lava';
+  const kind = POOL_KIND[B.id] || 'lava';
   // scorched (or wet) stone around the pool, then its raised stone lip
   fill(th * 0.4, rgba(shade(B.grout, -0.4), 0.3));
   fill(th * 0.58, rgba(shade(B.grout, -0.3), 0.55));
@@ -1173,6 +1225,12 @@ const FLORA = {
   vaults: { cap: '#ff7038', dark: '#a8301a', glow: '#ff8a3a', stem: '#f2dcc0', spot: '#ffe8a0', leaf: '#4a3a24' },
   choir: { cap: '#56f0dc', dark: '#16808a', glow: '#4ff0e0', stem: '#dcf6f2', spot: '#f0fffc', leaf: '#1e4a48' },
   court: { cap: '#c47aff', dark: '#6a2aa8', glow: '#b06bff', stem: '#f0e4ff', spot: '#ffe08a', leaf: '#2e2448' },
+  warrens: { cap: '#ffd060', dark: '#c07a20', glow: '#ffc860', stem: '#f3e2c0', spot: '#fff6d0', leaf: '#4a3a24' },
+  gloam: { cap: '#b070ff', dark: '#5a2aa0', glow: '#b8ff5a', stem: '#e0f0d0', spot: '#d8ff8a', leaf: '#2e4a26' },
+  rime: { cap: '#bfeaff', dark: '#4a8ab0', glow: '#9adcff', stem: '#f4fdff', spot: '#ffffff', leaf: '#3a4a5a' },
+  dunes: { cap: '#5a8aff', dark: '#2a3a9a', glow: '#6a90ff', stem: '#efe2c4', spot: '#ffd060', leaf: '#6a5438' },
+  maw: { cap: '#ff6a8a', dark: '#a02040', glow: '#ff6a8a', stem: '#f4ead0', spot: '#c8ff4a', leaf: '#5a2430' },
+  lightless: { cap: '#e8e8ff', dark: '#6a6a8a', glow: '#d8d8ff', stem: '#44445a', spot: '#ffffff', leaf: '#22222a' },
 };
 const floraCache = new Map();
 const FLORA_RES = 4, FLORA_W = 44, FLORA_H = 34, FLORA_K = 1.4;
@@ -1304,7 +1362,7 @@ function abyssTexture(B) {
   c.globalCompositeOperation = 'lighter';
   c.lineCap = 'round'; c.lineJoin = 'round';
   const wrapDraw = (fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { c.save(); c.translate(ox, oy); fn(); c.restore(); } };
-  if (B.id === 'court') {
+  if (B.id === 'court' || B.id === 'lightless') {
     // stars + nebula wisps
     for (let i = 0; i < 16; i++) {
       const x = rng() * S, y = rng() * S, r = 50 + rng() * 90;

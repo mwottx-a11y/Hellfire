@@ -8,6 +8,7 @@
 //
 // Icons are authored in a 100x100 unit box centred on the origin; portraits in a 160x200 box
 // (x -80..80, y 0..200). Every shape is a flat fill over a dark ink outline with a rim highlight.
+import { drawSprite, spriteReady, spriteMeta } from './sprites.js';
 
 const TAU = Math.PI * 2, PI = Math.PI;
 const OL = '#0b0710';
@@ -1386,7 +1387,11 @@ export function drawPortrait(ctx, id, x, y, w, h, t = 0) {
     if (ctx.setLineDash) ctx.setLineDash([]);
     ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
     if (fn) fn(+t || 0);
-    else { OW = 4; ctx.translate(0, 100); P([0, -20, 20, 0, 0, 20, -20, 0], '#8a8094'); F([0, -20, -20, 0, 0, 0], '#b9b0c4'); }
+    else if (spriteReady(id)) {
+      // no painted portrait: the character's own rendered sprite, three-quarter front, filling the frame
+      const m = spriteMeta(id), k = 186 / (m.ay / m.scale);
+      drawSprite(ctx, id, 'idle', 1, 0, 198, { scale: k });
+    } else { OW = 4; ctx.translate(0, 100); P([0, -20, 20, 0, 0, 20, -20, 0], '#8a8094'); F([0, -20, -20, 0, 0, 0], '#b9b0c4'); }
   } finally { ctx.restore(); g = pg; OW = pw; }
 }
 
@@ -1399,6 +1404,7 @@ export function portraitURL(id, w = 160, h = 200) {
   ctx.scale(2, 2);
   drawPortrait(ctx, id, 0, 0, w, h, 0);
   u = c.toDataURL('image/png');
+  if (!PORTRAITS[id] && !spriteReady(id)) return u;      // not cached: the sprite may still be loading
   _urls.set(key, u);
   return u;
 }

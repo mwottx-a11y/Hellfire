@@ -48,13 +48,13 @@ export function recalcStats(fill) {
   const s = p.stats;
   const oldMax = s.maxHp || 0;
   s.maxHp = 100 + rank('vigor') * 10 + Math.round(val('b_vigor')) + ((G.run && G.run.bonusHp) || 0) + (memento('thimble') ? 20 : 0);
-  s.dmg = (1 + rank('might') * 0.05) * (memento('crown') ? 1.1 : 1);
+  s.dmg = (1 + rank('might') * 0.05) * (memento('crown') ? 1.1 : 1) * (memento('cage') ? 1.1 : 1);
   s.crit = 0.05 + rank('keen') * 0.03 + val('d_keen') / 100 + (hasRune('r_crit') ? 0.15 : 0);
-  s.critMult = 1.6 + val('d_calm') / 100;
-  s.speed = 236 * (1 + val('s_quick') / 100);
+  s.critMult = 1.6 + val('d_calm') / 100 + rank('edge') * 0.1;
+  s.speed = 236 * (1 + val('s_quick') / 100) * (1 + rank('quick') * 0.04);
   s.atkSpeed = 1 + val('s_quick') / 100 + (hasRune('r_fury') ? 0.25 : 0) + (hasRune('r_flurry') ? 0.3 : 0) + (hasRune('r_hm_light') ? 0.3 : 0);
   s.castRegen = 3.4 / (memento('shell') ? 1.35 : 1);
-  s.wrathRate = (1 + val('s_thunder') / 100) * (memento('note') ? 1.3 : 1);
+  s.wrathRate = (1 + val('s_thunder') / 100) * (memento('note') ? 1.3 : 1) * (1 + rank('banked') * 0.1);
   s.dashMax = 1 + rank('swift');
   s.castMax = 2 + rank('reservoir');
   const w = weapon();
@@ -448,7 +448,7 @@ export function updatePlayer(dt) {
   if (p.sqState !== p.state) { if (p.state === 'attack' || p.state === 'special') kick(p, 3); p.sqState = p.state; }
   springSq(p, dt, p.state === 'dash' ? 0.22 : 0);
   // recharge
-  if (p.dashCharges < s.dashMax) { p.dashRegen += dt; if (p.dashRegen >= 0.72) { p.dashRegen = 0; p.dashCharges++; if (hooks.onHud) hooks.onHud(); } } else p.dashRegen = 0;
+  if (p.dashCharges < s.dashMax) { p.dashRegen += dt; if (p.dashRegen >= (memento('hand') ? 0.47 : 0.72)) { p.dashRegen = 0; p.dashCharges++; if (hooks.onHud) hooks.onHud(); } } else p.dashRegen = 0;
   if (p.castCharges < s.castMax) { p.castRegen -= dt; if (p.castRegen <= 0) { p.castCharges++; p.castRegen = p.castCharges < s.castMax ? s.castRegen : 0; if (hooks.onHud) hooks.onHud(); } }
   if (p.comboT > 0) { p.comboT -= dt; if (p.comboT <= 0) p.combo = 0; }
 

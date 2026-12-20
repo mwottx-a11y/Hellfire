@@ -12,21 +12,29 @@ import { rank, saveMeta, penanceMods, WEAPONS, UPGRADES, nextCost, MEMENTOS, mem
 import { drawRewardOrb, drawPedestal, drawFountain, drawPyre, drawReliquary, drawKeeper, drawPeddler, drawIlsa, drawOndine, drawForge, drawLectern, drawOathstone, drawShrine } from './props.js';
 import { flag, hasNewTalk, talkTo, nextMemory, grantMemory, bossQuote, bossDeathLine, onBossMet, onBossDown, prologue } from './story.js';
 import { anyOathReady } from './oaths.js';
+import { WRATH_MAX } from './wrath.js';
 import { audio } from './audio.js';
 import { clearGore } from './gore.js';
 import { ui } from './ui.js';
 import { resetHeld } from './input.js';
+import { CIRCLES, CIRCLE_HP, CIRCLE_DMG, CIRCLE_GLASS, CIRCLE_BUDGET, realmOf, realmId } from './circles.js';
 
-export const BIOME_ORDER = ['vaults', 'choir', 'court'];
-const BOSS_OF = ['gorvak', 'seraphine', 'azhkar'];
-const MUSIC_OF = ['vaults', 'choir', 'court'];
 export const ROOMS_PER_BIOME = 7;
+const circleOf = (run) => CIRCLES[run.circle || 0];
 
 // [type, weight, first room index in the realm where it may appear, max per wave]
 const ROSTER = {
   vaults: [['imp', 5, 0, 6], ['wisp', 3, 0, 4], ['bloat', 2, 1, 3], ['hound', 3, 2, 3], ['brute', 2, 3, 2]],
   choir: [['imp', 2, 0, 4], ['knight', 4, 0, 3], ['cantor', 3, 0, 3], ['lurker', 3, 1, 3], ['bloat', 2, 0, 3], ['hound', 2, 0, 2], ['brute', 1.5, 2, 1]],
   court: [['imp', 2, 0, 4], ['exec', 3, 0, 2], ['seer', 2.5, 0, 2], ['priest', 2, 1, 1], ['knight', 2, 0, 2], ['cantor', 2, 0, 2], ['brute', 1.5, 1, 2], ['wisp', 2, 0, 3]],
+  // Circle II: the Guttering
+  warrens: [['snuffer', 5, 0, 5], ['imp', 3, 0, 5], ['wisp', 2, 0, 3], ['bloat', 2.5, 0, 3], ['hound', 2, 1, 2], ['brute', 1.5, 2, 2]],
+  gloam: [['puffcap', 4, 0, 3], ['snuffer', 2, 0, 3], ['lurker', 3, 0, 3], ['bloat', 2, 0, 3], ['cantor', 2, 1, 2], ['knight', 1.5, 1, 2], ['brute', 1, 2, 1]],
+  rime: [['gearling', 4, 0, 4], ['puffcap', 1.5, 0, 2], ['knight', 3, 0, 2], ['cantor', 2, 0, 2], ['seer', 2, 1, 2], ['exec', 2, 1, 2], ['hound', 1.5, 0, 2]],
+  // Circle III: the Lightless Deep
+  dunes: [['scarab', 5, 0, 5], ['gearling', 1.5, 0, 2], ['hound', 2.5, 0, 3], ['exec', 2, 0, 2], ['priest', 2, 1, 1], ['brute', 1.5, 1, 2], ['wisp', 1.5, 0, 3]],
+  maw: [['gnasher', 5, 0, 5], ['scarab', 2, 0, 3], ['bloat', 3, 0, 4], ['lurker', 2.5, 0, 3], ['brute', 1.5, 1, 2], ['hound', 2, 0, 2], ['puffcap', 1.5, 1, 2]],
+  lightless: [['shade', 5, 0, 4], ['gnasher', 2, 0, 3], ['exec', 2.5, 0, 2], ['seer', 2, 0, 2], ['priest', 1.5, 1, 1], ['knight', 1.5, 0, 2], ['wisp', 1.5, 0, 3]],
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -145,18 +153,19 @@ function updateHub(dt) {
 // ---------------------------------------------------------------------------------------------
 // Run setup
 // ---------------------------------------------------------------------------------------------
-export function startRun() {
+export function startRun(circle = 0) {
   const m = G.meta;
+  circle = Math.max(0, Math.min(circle | 0, (m.circle || 0), CIRCLES.length - 1));
   ui.hideToast();                    // a Hearth hint must not follow Wick through the gate
   m.runs++;
   const pen = penanceMods(m.penance || 0);
   G.run = {
-    weapon: m.weapon, biome: 0, room: 0, boons: {}, slots: {}, runes: [], anvils: 0, anvilOffered: -1,
+    weapon: m.weapon, circle, biome: 0, room: 0, boons: {}, slots: {}, runes: [], anvils: 0, anvilOffered: -1,
     cinders: rank('purse') * 30, cindersEarned: 0, glass: 0, kills: 0, dmgDealt: 0, dmgTaken: 0, roomDmgTaken: 0, time: 0,
     secondWind: rank('second'), rerolls: rank('fated'), bonusHp: 0,
     hpScale: 1, dmgScale: 1, speedScale: 1, penance: m.penance || 0, pen,
     phase: 'intro', phaseT: 0, enc: null, spec: null, exits: [], won: false, rooms: 0, flowT: 0,
-    memento: m.memento, wrath: 0, wrathLock: 0, wrathActive: 0, wraths: 0, memOffered: -1, ward: false,
+    memento: m.memento, wrath: m.memento === 'cage' ? WRATH_MAX : 0, wrathLock: 0, wrathActive: 0, wraths: 0, memOffered: -1, ward: false,
   };
   m.stats.weaponsUsed[m.weapon] = (m.stats.weaponsUsed[m.weapon] || 0) + 1;
   const token = MEMENTOS[m.memento];
@@ -166,7 +175,8 @@ export function startRun() {
   transition(() => {
     loadRoom({ kind: 'combat', reward: { type: 'boon', patron: firstPatron } });
     recalcStats(true);
-    ui.banner(BIOMES.vaults.name, BIOMES.vaults.sub);
+    const B0 = BIOMES[CIRCLES[circle].realms[0]];
+    ui.banner(B0.name, circle ? 'Circle ' + CIRCLES[circle].num + ' · ' + CIRCLES[circle].name : B0.sub);
     ui.updateHud();
     if (!m.seen.tut) {
       // first descent: three short lessons, spaced so they never stack
@@ -223,13 +233,13 @@ function genExits(spec) {
     let reward;
     if (t === 'boon') { const pt = pickPatron(usedPatrons); usedPatrons.push(pt); reward = { type: 'boon', patron: pt }; }
     else if (t === 'cinders') reward = { type: 'cinders', amount: Math.round((34 + b * 14 + randInt(0, 10)) * k) };
-    else if (t === 'glass') reward = { type: 'glass', amount: Math.round((14 + b * 8 + randInt(0, 4)) * k) };
+    else if (t === 'glass') reward = { type: 'glass', amount: Math.round((14 + b * 8 + randInt(0, 4)) * k * CIRCLE_GLASS[run.circle]) };
     else reward = { type: t };
     reward.elite = elite;
     out.push({ kind: elite ? 'elite' : 'combat', reward });
   }
   // once per realm, an Ember of Memory may wait behind one of the doors (always by the fourth chamber)
-  const mem = nextMemory(b);
+  const mem = nextMemory(realmOf(run));
   if (mem && run.memOffered !== b && i >= 1 && i <= 3 && (i === 3 || chance(0.45))) {
     run.memOffered = b;
     let k = out.findIndex((x) => x.reward.type !== 'boon');
@@ -246,13 +256,13 @@ function loadRoom(spec) {
   run.exits = genExits(spec);
   run.rooms++;
   const b = run.biome, i = run.room;
-  const depth = b * ROOMS_PER_BIOME + i;
-  run.hpScale = (1 + 0.07 * depth) * [1, 1.25, 1.55][b] * run.pen.hp;
-  run.dmgScale = (1 + 0.035 * depth) * [0.8, 1.15, 1.45][b] * run.pen.dmg;
+  const c = run.circle, depth = b * ROOMS_PER_BIOME + i;
+  run.hpScale = (1 + 0.07 * depth) * [1, 1.25, 1.55][b] * CIRCLE_HP[c] * run.pen.hp;
+  run.dmgScale = (1 + 0.035 * depth) * [0.8, 1.15, 1.45][b] * CIRCLE_DMG[c] * run.pen.dmg;
   run.speedScale = run.pen.speed;
   run.roomDmgTaken = 0;
   run.ward = memento('key');
-  const room = makeRoom({ biome: BIOME_ORDER[b], kind: spec.kind, seed: (Math.random() * 1e9) | 0, doors: Math.max(run.exits.length, spec.kind === 'final' ? 0 : 1) });
+  const room = makeRoom({ biome: realmId(run), kind: spec.kind, seed: (Math.random() * 1e9) | 0, doors: Math.max(run.exits.length, spec.kind === 'final' ? 0 : 1) });
   G.room = room;
   room.doors.forEach((d, k) => {
     const ex = run.exits[k];
@@ -270,7 +280,8 @@ function loadRoom(spec) {
   for (const cp of p.cape) { cp.x = p.x; cp.y = p.y - 10; }
   snapCamera(p.x, p.y, 40);
   updateFlow(room, p.x, p.y);
-  if (depth > G.meta.deepest) { G.meta.deepest = depth; }
+  const deep = c * 3 * ROOMS_PER_BIOME + depth;      // across all nine realms
+  if (deep > G.meta.deepest) { G.meta.deepest = deep; }
   // quiet embers
   const resp = rank('respite');
   if (resp && run.rooms > 1) healPlayer(Math.ceil(p.stats.maxHp * 0.03 * resp), true);
@@ -278,13 +289,13 @@ function loadRoom(spec) {
   const boss = spec.kind === 'boss' || spec.kind === 'final';
   if (spec.kind === 'combat' || spec.kind === 'elite') {
     run.enc = buildEncounter(spec);
-    audio.music(MUSIC_OF[b]); audio.setIntensity(1);
+    audio.music(realmId(run)); audio.setIntensity(1);
   } else if (boss) {
     run.enc = { boss: true, waves: [], idx: 0, t: 0 };
     audio.music(null, { fade: 0.8 });
   } else {
     run.enc = null;
-    audio.music(MUSIC_OF[b]); audio.setIntensity(0);
+    audio.music(realmId(run)); audio.setIntensity(0);
     if (spec.kind === 'shop') setupShop(room);
   }
   ui.updateHud();
@@ -292,9 +303,9 @@ function loadRoom(spec) {
 
 function buildEncounter(spec) {
   const run = G.run, i = run.room, b = run.biome;
-  const budget = 5.8 + i * 1.6 + b * 4.4 + (spec.kind === 'elite' ? 2 : 0) + run.penance * 0.8;
+  const budget = 5.8 + i * 1.6 + b * 4.4 + CIRCLE_BUDGET[run.circle] + (spec.kind === 'elite' ? 2 : 0) + run.penance * 0.8;
   const nw = b === 0 && i === 0 ? 2 : (i >= 3 && chance(0.35)) ? 4 : 3;
-  const roster = ROSTER[BIOME_ORDER[b]].filter((r) => i >= r[2]);
+  const roster = ROSTER[realmId(run)].filter((r) => i >= r[2]);
   const waves = [];
   for (let w = 0; w < nw; w++) {
     let left = budget * (0.5 + 0.14 * w);
@@ -394,9 +405,12 @@ function roomCleared() {
   if (heal) later(0.5, () => healPlayer(heal));
   // every cleared chamber pays a little soulglass, so even a short descent buys progress
   const b = G.run.biome;
-  later(0.7, () => addGlass([4, 5, 7][b] * (G.run.spec.kind === 'elite' ? 2 : 1)));
+  later(0.7, () => addGlass([4, 5, 7][b] * CIRCLE_GLASS[G.run.circle] * (G.run.spec.kind === 'elite' ? 2 : 1)));
   if (G.run.roomDmgTaken === 0 && G.run.spec.kind !== 'shop') G.meta.stats.flawless++;
-  if (G.run.roomDmgTaken === 0 && G.run.spec.kind !== 'shop') later(0.4, () => { floatText(...up(p.x, p.y, 70), 'FLAWLESS', '#ffd166', 16, { dur: 1.2 }); for (let i = 0; i < 6; i++) spawnPickup('cinder', p.x, p.y, 1); });
+  if (G.run.roomDmgTaken === 0 && G.run.spec.kind !== 'shop') later(0.4, () => {
+    floatText(...up(p.x, p.y, 70), 'FLAWLESS', '#ffd166', 16, { dur: 1.2 }); for (let i = 0; i < 6; i++) spawnPickup('cinder', p.x, p.y, 1);
+    if (memento('seed') && G.run) { G.run.bonusHp += 4; recalcStats(); healPlayer(4, true); floatText(...up(p.x, p.y, 90), '+4 MAX HEALTH', '#b8ff5a', 14, { dur: 1.2 }); }
+  });
 }
 
 function spawnReward(r) {
@@ -489,7 +503,7 @@ function useDoor(d) {
     const wasBoss = run.spec.kind === 'boss';
     if (wasBoss) { run.biome++; run.room = 0; } else run.room++;
     loadRoom(ex);
-    if (wasBoss) { const B = BIOMES[BIOME_ORDER[run.biome]]; ui.banner(B.name, B.sub); }
+    if (wasBoss) { const B = BIOMES[realmId(run)]; ui.banner(B.name, B.sub); }
   });
 }
 
@@ -499,12 +513,12 @@ function useDoor(d) {
 function startBossIntro() {
   const run = G.run, room = G.room;
   run.phase = 'bossintro'; run.phaseT = 0;
-  const id = BOSS_OF[run.biome];
+  const id = circleOf(run).bosses[run.biome];
   const pos = nearestFloor(room, room.cx, room.cy - 90);
   const boss = spawnBoss(id, pos.x, pos.y);
   boss.spawnT = 1.5; boss.spawnDur = 1.5;
   audio.sfx('bossRoar');
-  audio.music(run.biome === 2 ? 'finalboss' : 'boss', { fade: 0.4 }); audio.setIntensity(1);
+  audio.music(circleOf(run).bossMusic[run.biome], { fade: 0.4 }); audio.setIntensity(1);
   shake(10);
   onBossMet(id);
   ui.bossIntro(Object.assign({}, BOSSES[id], { quote: bossQuote(id, BOSSES[id].quote) }));
@@ -533,22 +547,26 @@ hooks.onEnemyKilled = (e) => {
 function bossCleared() {
   const run = G.run, p = G.player;
   G.boss = null;
-  addGlass([35, 55, 120][run.biome]);
+  addGlass([35, 55, 120][run.biome] * CIRCLE_GLASS[run.circle]);
   healPlayer(Math.round(p.stats.maxHp * 0.3));
   ui.updateHud();
-  const id = BOSS_OF[run.biome];
+  const id = circleOf(run).bosses[run.biome];
   if (run.spec.kind === 'final') {
     run.won = true;
     audio.music('victory');
-    const m = G.meta;
+    const m = G.meta, c = run.circle;
     m.wins++; m.lastResult = 'win'; m.seen.winTalk = false;
+    m.stats.circleWins[c] = (m.stats.circleWins[c] || 0) + 1;
     if (run.penance >= 1) m.stats.winsPen++;
     if (!m.bestTime || run.time < m.bestTime) m.bestTime = run.time;
     m.maxPenance = Math.max(m.maxPenance || 0, Math.min(10, run.penance + 1));
+    // the first fall of a Circle's last Guardian opens the next Circle
+    run.opened = c + 1 < CIRCLES.length && (m.circle || 0) <= c ? c + 1 : 0;
+    if (run.opened) { m.circle = run.opened; m.gateCircle = run.opened; }
     saveMeta();
     later(1.6, () => onBossDown(id, () => later(0.3, () => ui.victory(runStats()))));
   } else {
-    audio.music(MUSIC_OF[run.biome]); audio.setIntensity(0);
+    audio.music(realmId(run)); audio.setIntensity(0);
     onBossDown(id, () => {});        // memory, memento and rescue cards pause the room until read
   }
 }
@@ -568,7 +586,7 @@ hooks.onPlayerDeath = () => {
 export function runStats() {
   const run = G.run;
   return {
-    realm: BIOMES[BIOME_ORDER[Math.min(2, run.biome)]].name, room: run.room + 1, rooms: run.rooms, time: run.time, kills: run.kills,
+    realm: BIOMES[realmId(run)].name, circle: run.circle, opened: run.opened || 0, room: run.room + 1, rooms: run.rooms, time: run.time, kills: run.kills,
     glass: run.glass, dmg: Math.round(run.dmgDealt), boons: Object.keys(run.boons).length, weapon: WEAPONS[run.weapon].name, penance: run.penance, won: run.won,
     killer: G.boss ? G.boss.name : null,
   };

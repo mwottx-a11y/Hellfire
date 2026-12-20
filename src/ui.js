@@ -4,9 +4,11 @@ import { G, hooks } from './state.js';
 import { clamp, fmtTime } from './util.js';
 import { iconURL, portraitURL } from './icons.js';
 import { BOONS, RUNES, PATRONS, RARITY, RARITY_COLOR, SLOT_NAME, SLOTS, fmt, calcVal, slotPatron } from './boons.js';
-import { UPGRADES, WEAPONS, MEMENTOS, rank, nextCost, buyUpgrade, buyWeapon, saveMeta, penanceMods, savesPersist, wipeMeta, weaponLocked } from './meta.js';
+import { UPGRADES, WEAPONS, MEMENTOS, rank, nextCost, buyUpgrade, buyWeapon, saveMeta, penanceMods, savesPersist, wipeMeta, weaponLocked, maxRank, openRanks, upgradeShown, nextRankCircle } from './meta.js';
+import { CIRCLES, BOSS_IDS, circlesOpen, realmId } from './circles.js';
+import { BOSSES } from './bosses.js';
 import { MEMORIES, REALM_NAMES, hasMemory, victoryLine } from './story.js';
-import { OATHS, oathDone, oathReady, oathProgress, claimOath, rewardText } from './oaths.js';
+import { oathsShown, oathDone, oathReady, oathProgress, claimOath, rewardText } from './oaths.js';
 import { audio } from './audio.js';
 import { resetHeld, clearInput } from './input.js';
 import { editLayout } from './layout.js';
@@ -97,8 +99,8 @@ export const ui = {
     let label = '';
     if (G.mode === 'hub') label = 'THE LAST HEARTH';
     else if (run) {
-      const B = BIOMES[['vaults', 'choir', 'court'][Math.min(2, run.biome)]];
-      label = `${B.name.replace('The ', '').toUpperCase()} · ${run.room + 1} / 7` + (run.penance ? ` · PENANCE ${run.penance}` : '');
+      const B = BIOMES[realmId(run)];
+      label = (run.circle ? CIRCLES[run.circle].num + ' · ' : '') + `${B.name.replace('The ', '').toUpperCase()} · ${run.room + 1} / 7` + (run.penance ? ` · PENANCE ${run.penance}` : '');
     }
     if (last.label !== label) { last.label = label; el.room.textContent = label; }
     // boon chips
@@ -309,20 +311,25 @@ export const ui = {
   reliquary() {
     const render = (quiet) => {
       const m = G.meta;
-      const rows = UPGRADES.map((u) => {
-        const r = rank(u.id), cost = nextCost(u.id), max = u.costs.length;
-        const pips = Array.from({ length: max }, (_, k) => `<i class="${k < r ? 'on' : ''}"></i>`).join('');
+      const rows = UPGRADES.filter(upgradeShown).map((u) => {
+        const r = rank(u.id), cost = nextCost(u.id), open = openRanks(u), max = maxRank(u), wait = nextRankCircle(u);
+        // gold pips bought, dark pips buyable, dim pips waiting on a deeper Circle (shown only for the next one)
+        const shown = Math.min(max, open + (wait >= 0 ? u.costs[wait].length : 0));
+        const pips = Array.from({ length: shown }, (_, k) => `<i class="${k < r ? 'on' : k >= open ? 'lk' : ''}"></i>`).join('');
         const can = cost !== null && m.glass >= cost;
+        const right = cost !== null ? `<button class="btn small ${can ? '' : 'ghost'}" data-up="${u.id}" ${can ? '' : 'disabled'}><span class="cost" style="color:${can ? '#2a1050' : ''}"><img alt="" src="${iconURL('soulglass', 18)}">${cost}</span></button>`
+          : wait >= 0 ? `<div class="cost no" style="text-align:right;font-size:11px;line-height:1.2">OPENS WITH<br>CIRCLE ${CIRCLES[wait].num}</div>` : '<div class="cost no">MAX</div>';
         return `<div class="row"><img class="ic" alt="" src="${iconURL(u.icon, 40)}">
           <div class="tx"><div class="nm">${esc(u.name)}</div><div class="ds">${esc(u.desc)}</div><div class="rk">${pips}</div></div>
-          ${cost === null ? '<div class="cost no">MAX</div>' : `<button class="btn small ${can ? '' : 'ghost'}" data-up="${u.id}" ${can ? '' : 'disabled'}><span class="cost" style="color:${can ? '#2a1050' : ''}"><img alt="" src="${iconURL('soulglass', 18)}">${cost}</span></button>`}
+          ${right}
         </div>`;
       }).join('');
+      const sealed = circlesOpen() < CIRCLES.length ? `<p class="note">Beat ${esc(BOSSES[CIRCLES[circlesOpen() - 1].bosses[2]].name)} to open Circle ${CIRCLES[circlesOpen()].num}: deeper ranks and new relics.</p>` : '';
       const scroll = el.overlay.querySelector('.p-body');
       const top = scroll ? scroll.scrollTop : 0;
       const root = open(`<div class="panel" style="--c:#b89cff">
         <div class="p-head"><img class="hicon" alt="" src="${iconURL('soulglass', 44)}"><div class="grow"><h2>The Reliquary</h2><div class="sub">Lasting power</div></div><div class="purse"><img alt="" src="${iconURL('soulglass', 24)}">${m.glass}</div></div>
-        <div class="p-body scroll"><div class="rows">${rows}</div>${savesPersist() ? '' : '<p class="note">Progress can’t be saved in this browser session.</p>'}</div>
+        <div class="p-body scroll"><div class="rows">${rows}</div>${sealed}${savesPersist() ? '' : '<p class="note">Progress can’t be saved in this browser session.</p>'}</div>
         <div class="p-foot"><button class="btn ghost" id="x">Close</button></div></div>`, { quiet });
       root.querySelector('.p-body').scrollTop = top;
       root.querySelectorAll('[data-up]').forEach((b) => on(b, () => { if (buyUpgrade(b.dataset.up)) { audio.sfx('levelUp'); hooks.onMetaChange && hooks.onMetaChange(); render(true); } else audio.sfx('uiDeny'); }, null));
@@ -364,9 +371,19 @@ export const ui = {
       const pen = (m.maxPenance || 0) > 0 ? `<div class="sec center">Penance</div>
         <div class="pen"><button class="btn small ghost" id="pm">−</button><b>${m.penance || 0}</b><button class="btn small ghost" id="pp">+</button></div>
         <p class="note">${m.penance ? `Foes have +${Math.round((pm.hp - 1) * 100)}% health and hit ${Math.round((pm.dmg - 1) * 100)}% harder. Soulglass +${Math.round((pm.glass - 1) * 100)}%.` : 'A harder descent for greater reward. Unlocked up to ' + m.maxPenance + '.'}</p>` : '';
-      const root = open(`<div class="panel" style="--c:#ffb35a">
-        <div class="p-head"><img class="hicon" alt="" src="${iconURL('boss', 44)}"><div class="grow"><h2>The Gate Below</h2><div class="sub">Three realms. One flame.</div></div></div>
-        <div class="p-body">
+      const nOpen = circlesOpen();
+      let ci = Math.min(nOpen - 1, Math.max(0, m.gateCircle === undefined ? nOpen - 1 : m.gateCircle | 0));
+      const C = CIRCLES[ci];
+      // once a second Circle is open, the Gate asks which one to descend into
+      const circles = nOpen > 1 ? `<div class="sec">Which Circle?</div><div class="rows">${CIRCLES.map((c, k) => {
+        if (k >= nOpen) return `<div class="row" style="opacity:.5"><img class="ic" alt="" src="${iconURL('lock', 40)}"><div class="tx"><div class="nm">Circle ${c.num} · Sealed</div><div class="ds">Beat ${esc(BOSSES[CIRCLES[k - 1].bosses[2]].name)} to open it.</div></div></div>`;
+        const won = m.stats.circleWins[k] || 0;
+        return `<button class="row ${k === ci ? 'sel' : ''}" data-circle="${k}"><img class="ic" alt="" src="${iconURL('boss', 40, { color: c.color })}"><div class="tx"><div class="nm">Circle ${c.num} · ${esc(c.name)}</div><div class="ds">${esc(c.realms.map((r) => BIOMES[r].name.replace(/^The /, '')).join(' · '))}${won ? ` <i style="color:#a8998f">Won ${won}×</i>` : ''}</div></div></button>`;
+      }).join('')}</div>` : '';
+      const root = open(`<div class="panel" style="--c:${C.color}">
+        <div class="p-head"><img class="hicon" alt="" src="${iconURL('boss', 44)}"><div class="grow"><h2>The Gate Below</h2><div class="sub">${nOpen > 1 ? `Circle ${C.num} · ${esc(C.name)}` : 'Three realms. One flame.'}</div></div></div>
+        <div class="p-body scroll">
+          ${circles}
           <div class="row sel"><img class="ic" alt="" src="${iconURL(w.icon, 40)}"><div class="tx"><div class="nm">${esc(w.name)}</div><div class="ds">${esc(w.desc)}</div></div></div>
           ${mrow}
           ${pen}
@@ -374,10 +391,11 @@ export const ui = {
         </div>
         <div class="p-foot"><button class="btn ghost" id="x">Not yet</button><button class="btn" id="go">Descend</button></div></div>`, { quiet });
       on(root.querySelector('#x'), () => close());
-      on(root.querySelector('#go'), () => { close(true); hooks.startRun(); }, 'boonGet');
+      on(root.querySelector('#go'), () => { close(true); hooks.startRun(ci); }, 'boonGet');
+      root.querySelectorAll('[data-circle]').forEach((b) => on(b, () => { m.gateCircle = +b.dataset.circle; saveMeta(); render(true); }, 'uiSelect'));
       on(root.querySelector('#pm'), () => { m.penance = Math.max(0, (m.penance || 0) - 1); saveMeta(); render(true); });
       on(root.querySelector('#pp'), () => { m.penance = Math.min(m.maxPenance || 0, (m.penance || 0) + 1); saveMeta(); render(true); });
-      panelKeys = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'Enter' || e.key.toLowerCase() === 'e') { close(true); audio.sfx('boonGet'); hooks.startRun(); } };
+      panelKeys = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'Enter' || e.key.toLowerCase() === 'e') { close(true); audio.sfx('boonGet'); hooks.startRun(ci); } };
     };
     render();
   },
@@ -407,7 +425,8 @@ export const ui = {
     const m = G.meta, st = m.stats, s = m.story;
     const fresh = s.newMem || 0;
     s.newMem = 0; saveMeta();
-    const realms = [0, 1, 2].map((r) => {
+    const nOpen = circlesOpen();
+    const realms = REALM_NAMES.map((_, r) => r).filter((r) => Math.floor(r / 3) < nOpen).map((r) => {
       const rows = MEMORIES.filter((x) => x.realm === r).map((x, k) => {
         const got = hasMemory(x.id);
         const isNew = got && s.mem.indexOf(x.id) >= s.mem.length - fresh;
@@ -415,17 +434,17 @@ export const ui = {
         return got ? `<button class="row mem" data-mem="${x.id}"><img class="ic" alt="" src="${iconURL('memory', 40)}"><div class="tx"><div class="nm">${esc(x.title)}${isNew ? ' <span class="new">NEW</span>' : ''}</div><div class="ds">${esc(x.lines[0])}</div></div></button>`
           : `<div class="row" style="opacity:.55"><img class="ic" alt="" src="${iconURL('lock', 40)}"><div class="tx"><div class="nm">Unremembered</div><div class="ds">${esc(hint)}</div></div></div>`;
       }).join('');
-      return `<div class="sec">${esc(REALM_NAMES[r].replace(/^the /, ''))}</div><div class="rows">${rows}</div>`;
-    }).join('');
+      return `<div class="sec">${r % 3 === 0 && nOpen > 1 ? `Circle ${CIRCLES[r / 3].num} · ` : ''}${esc(REALM_NAMES[r].replace(/^the /, ''))}</div><div class="rows">${rows}</div>`;
+    }).join('') + (nOpen < CIRCLES.length ? `<p class="note">Deeper Circles hold more embers. ${CIRCLES.length - nOpen === 1 ? 'One Circle is' : 'Two Circles are'} still sealed.</p>` : '');
     const bk = (id) => st.bossKills[id] || 0;
     const records = `<div class="sec">Records</div><div class="stats">
       <div>Descents <b>${m.runs}</b></div><div>Victories <b>${m.wins}</b></div>
       <div>Foes slain <b>${st.kills}</b></div><div>Wraths <b>${st.wraths}</b></div>
       <div>Flawless chambers <b>${st.flawless}</b></div><div>Best time <b>${m.bestTime ? fmtTime(m.bestTime) : '—'}</b></div>
-      <div>Gorvak felled <b>${bk('gorvak')}</b></div><div>Seraphine felled <b>${bk('seraphine')}</b></div>
-      <div>Azhkar felled <b>${bk('azhkar')}</b></div><div>Highest Penance <b>${m.maxPenance ? m.maxPenance - 1 : 0}</b></div></div>`;
+      ${BOSS_IDS.filter((id, k) => k < 3 || st.bossMeets[id]).map((id) => `<div>${esc(BOSSES[id].name)} felled <b>${bk(id)}</b></div>`).join('')}
+      <div>Highest Penance <b>${m.maxPenance ? m.maxPenance - 1 : 0}</b></div></div>`;
     const root = open(`<div class="panel" style="--c:#7ff0e8">
-      <div class="p-head"><img class="hicon" alt="" src="${iconURL('book', 44)}"><div class="grow"><h2>The Chronicle</h2><div class="sub">${s.mem.length} of ${MEMORIES.length} embers remembered</div></div></div>
+      <div class="p-head"><img class="hicon" alt="" src="${iconURL('book', 44)}"><div class="grow"><h2>The Chronicle</h2><div class="sub">${s.mem.length} of ${MEMORIES.filter((x) => Math.floor(x.realm / 3) < nOpen).length} embers remembered</div></div></div>
       <div class="p-body scroll">${realms}${records}</div>
       <div class="p-foot"><button class="btn ghost" id="x">Close</button></div></div>`);
     root.querySelectorAll('[data-mem]').forEach((b) => on(b, () => {
@@ -442,7 +461,7 @@ export const ui = {
   oaths() {
     const render = (quiet) => {
       const m = G.meta;
-      const list = OATHS.slice().sort((a, b) => (oathReady(b) - oathReady(a)) || (oathDone(a) - oathDone(b)));
+      const list = oathsShown().sort((a, b) => (oathReady(b) - oathReady(a)) || (oathDone(a) - oathDone(b)));
       const rows = list.map((o) => {
         const done = oathDone(o), ready = oathReady(o), p = oathProgress(o);
         const bar = `<div class="ob"><i style="width:${Math.round((p / o.goal) * 100)}%"></i><span>${p} / ${o.goal}</span></div>`;
@@ -451,9 +470,9 @@ export const ui = {
         return `<div class="row ${ready ? 'sel' : ''}" style="${done ? 'opacity:.55' : ''}"><img class="ic" alt="" src="${iconURL(o.icon, 40, { color: icColor })}">
           <div class="tx"><div class="nm">${esc(o.name)}</div><div class="ds">${esc(o.desc)} <span style="color:#b89cff">→ ${esc(rewardText(o))}</span></div>${done ? '' : bar}</div>${right}</div>`;
       }).join('');
-      const kept = OATHS.filter(oathDone).length;
+      const kept = oathsShown().filter(oathDone).length;
       const root = open(`<div class="panel" style="--c:#e8c27a">
-        <div class="p-head"><img class="hicon" alt="" src="${iconURL('oath', 44)}"><div class="grow"><h2>The Oathstone</h2><div class="sub">${kept} of ${OATHS.length} oaths kept</div></div><div class="purse"><img alt="" src="${iconURL('soulglass', 24)}">${m.glass}</div></div>
+        <div class="p-head"><img class="hicon" alt="" src="${iconURL('oath', 44)}"><div class="grow"><h2>The Oathstone</h2><div class="sub">${kept} of ${oathsShown().length} oaths kept</div></div><div class="purse"><img alt="" src="${iconURL('soulglass', 24)}">${m.glass}</div></div>
         <div class="p-body scroll"><div class="rows">${rows}</div></div>
         <div class="p-foot"><button class="btn ghost" id="x">Close</button></div></div>`, { quiet });
       root.querySelectorAll('[data-claim]').forEach((b) => on(b, () => {
@@ -560,8 +579,9 @@ export const ui = {
   victory(s) {
     const root = open(`<div class="panel" style="--c:#ffe9b0">
       <div class="p-body">
-        <div class="big win">THE FLAME RETURNS</div>
-        <p class="lead">${esc(victoryLine())}</p>
+        <div class="big win">${['THE KING FALLS', 'THE HOUR STRIKES', 'THE FLAME RETURNS'][s.circle || 0]}</div>
+        <p class="lead">${esc(victoryLine(s.circle || 0))}</p>
+        ${s.opened ? `<p class="lead" style="color:${CIRCLES[s.opened].color}">Circle ${CIRCLES[s.opened].num}, ${esc(CIRCLES[s.opened].name)}, is open at the Gate. The Reliquary has deeper ranks to buy.</p>` : ''}
         <div class="stats"><div>Time <b>${fmtTime(s.time)}</b></div><div>Foes slain <b>${s.kills}</b></div><div>Boons <b>${s.boons}</b></div><div>Damage dealt <b>${s.dmg}</b></div><div>Weapon <b>${esc(s.weapon)}</b></div><div>Penance <b>${s.penance}</b></div></div>
         <div class="glassgain"><img alt="" src="${iconURL('soulglass', 26)}">+${s.glass} soulglass</div>
         <p class="note">Penance ${Math.min(10, s.penance + 1)} is now open at the Gate: a harder descent, richer in soulglass.</p>

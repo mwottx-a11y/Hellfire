@@ -7,7 +7,7 @@ import { blocksProjectile, outOfRoom, tileAt, HAZARD } from './world.js';
 import { audio } from './audio.js';
 import { vibrate } from './input.js';
 import { addWrath } from './wrath.js';
-import { memento } from './meta.js';
+import { memento, rank } from './meta.js';
 import { goreHit, goreKill, gorePlayerHurt } from './gore.js';
 
 export const BURN_DPS = 5;         // per stack
@@ -172,6 +172,8 @@ export function damageEnemy(e, amount, o = {}) {
   let dmg = amount;
   if (isRent(e)) dmg *= 1.2;
   if (e.boss && memento('crown')) dmg *= 1.15;
+  if (e.boss) dmg *= 1 + rank('bane') * 0.08;
+  if (direct && memento('fang') && e.hp < e.maxHp * 0.25) dmg *= 1.4;
   if (direct && p && p.frenzy > 0) dmg *= 1.4;
   if (e.frozen > 0) dmg *= 1.25 + val('i_brittle') / 100;
   if (e.burn > 0 && kind !== 'dot') dmg *= 1 + val('f_heart') / 100;
@@ -349,6 +351,7 @@ export function killEnemy(e, o = {}) {
     const c = e.cinders ? randInt(e.cinders[0], e.cinders[1]) : 0;
     for (let i = 0; i < c; i++) spawnPickup('cinder', e.x, e.y, 1);
     if (e.elite) for (let i = 0; i < 4; i++) spawnPickup('cinder', e.x, e.y, 2);
+    if (memento('wick') && !e.minion && chance(0.14)) spawnPickup('heal', e.x, e.y, 5);
   }
   // boon reactions
   if (e.burn > 0 && has('f_pyro')) {
@@ -377,7 +380,7 @@ export function damagePlayer(amount, o = {}) {
     floatText(...up(p.x, p.y, 56), 'WARDED', '#e8c27a', 14);
     return true;
   }
-  let dmg = amount * (1 - val('i_comfort') / 100);
+  let dmg = amount * (1 - val('i_comfort') / 100) * (1 - rank('hide') * 0.04);
   dmg = Math.max(1, Math.round(dmg));
   addWrath(dmg * 0.8);
   p.hp -= dmg;
@@ -401,7 +404,7 @@ export function damagePlayer(amount, o = {}) {
   if (p.hp <= 0) {
     if (G.run && G.run.secondWind > 0) {
       G.run.secondWind--;
-      p.hp = Math.round(p.stats.maxHp * 0.5);
+      p.hp = Math.round(p.stats.maxHp * (memento('ankh') ? 1 : Math.min(1, 0.5 + rank('phoenix') * 0.15)));
       p.invuln = 2.4;
       audio.sfx('secondWind');
       flash('#ffd166', 0.7); slowmo(0.9, 0.2); shake(14);
