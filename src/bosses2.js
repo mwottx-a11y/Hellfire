@@ -73,7 +73,7 @@ function* tallowBrain(e) {
       for (let v = 0; v < (p2 ? 3 : 2); v++) {
         setState(e, 'windup'); face(e, 1, 99);
         yield* wait(e, v ? 0.28 : 0.45);
-        setState(e, 'spit'); audio.sfx('enemyShoot', { pitch: 0.5 }); audio.sfx('squelch', { volume: 0.5 });
+        setState(e, 'spit'); audio.sfx('enemyShoot', { pitch: 0.5 }); audio.sfx('waxSplat', { volume: 0.7 });
         lob(e, p2 ? 4 : 3, 58, 170, 16 * e.dmg, '#ffc43a', { dur: 3.2, dmg: 6 * e.dmg });
         yield* wait(e, 0.4);
       }
@@ -155,7 +155,7 @@ function* bryonyBrain(e) {
     } else if (k === 1) {
       // ---- sow: seeds scattered across the room sprout into thorn patches ----
       setState(e, 'windup'); yield* wait(e, 0.5);
-      setState(e, 'sow'); audio.sfx('enemyShoot', { pitch: 0.7 });
+      setState(e, 'sow'); audio.sfx('sporePuff', { pitch: 0.8 });
       const p = G.player, n = p2 ? 12 : 8;
       for (let i = 0; i < n; i++) {
         const pt = i < 2 ? nearestFloor(G.room, p.x + rand(-40, 40), p.y + rand(-40, 40)) : randomFloorPoint(G.room, (x, y) => { const d = dist(x, y, p.x, p.y); return d < 300 && d > 50; });
@@ -217,7 +217,7 @@ function* vigilBrain(e) {
       for (let h = 0; h < 12; h++) {
         const a = start + dirn * h * TAU / 12, x = e.x + Math.cos(a) * R, y = e.y + Math.sin(a) * R;
         if (!onFloor(x, y)) continue;
-        telegraph({ x, y, r: 62, dur: 0.7 + h * 0.09, dmg: 16 * e.dmg, color: '#bfeaff', persist: true, onFire: () => audio.sfx('beam', { volume: 0.25, pitch: 1.4 + h * 0.04 }) });
+        telegraph({ x, y, r: 62, dur: 0.7 + h * 0.09, dmg: 16 * e.dmg, color: '#bfeaff', persist: true, onFire: () => { audio.sfx('beam', { volume: 0.25, pitch: 1.4 + h * 0.04 }); audio.sfx('clockTick', { volume: 0.6 }); } });
       }
       for (let r = 0; r < (p2 ? 3 : 2); r++) {
         yield* wait(e, 0.45);
@@ -297,7 +297,7 @@ function* ossiraBrain(e) {
           telegraph({ x, y, r: 66, dur: 1.75, dmg: 18 * e.dmg, color: '#4a7aff', persist: true, silent: (n++ % 3) !== 0 });
         }
         for (let i = 0; i < 5; i++) { fx.ring(safe.x, safe.y, 8, 84, '#fff6d0', 0.5, 4, true); flashLight(safe.x, safe.y, 190, '#ffd060', 0.4); yield* wait(e, 0.35); }
-        shake(8); audio.sfx('slam', { pitch: 0.6 });
+        shake(8); audio.sfx('slam', { pitch: 0.6 }); audio.sfx('sandBurst', { pitch: 0.7 });
         yield* wait(e, 0.35);
       }
       setState(e, 'recover'); yield* wait(e, 0.9);
@@ -369,7 +369,7 @@ function* gulletBrain(e) {
         const tg = telegraph({ shape: 'line', x: e.x, y: e.y, angle: e.lockAng, len: 300, width: 96, dur, dmg: 22 * e.dmg, src: e, color: '#ff6a8a' });
         let w = dur;
         while (w > 0) { const dt = yield; w -= dt; if (w > 0.25) { e.lockAng = angApproach(e.lockAng, aP(e), 1.8 * dt); e.facing = e.lockAng; tg.angle = e.lockAng; } }
-        setState(e, 'bite'); audio.sfx('swing3', { pitch: 0.6 }); audio.sfx('squelch', { volume: 0.6 }); shake(6);
+        setState(e, 'bite'); audio.sfx('swing3', { pitch: 0.6 }); audio.sfx('chomp', { pitch: 0.7 }); shake(6);
         yield* wait(e, 0.3);
       }
       setState(e, 'recover'); yield* wait(e, 0.9);
@@ -414,7 +414,7 @@ function crescent(e, ang, side) {
 function* noxBlink(e) {
   const p = G.player;
   const pt = randomFloorPoint(G.room, (x, y) => { const d = dist(x, y, p.x, p.y); return d > 220 && d < 400; });
-  smoke(...up(e.x, e.y, 30), 8, '#06060a', { size: 22 }); audio.sfx('teleport', { pitch: 0.6 });
+  smoke(...up(e.x, e.y, 30), 8, '#06060a', { size: 22 }); audio.sfx('shadowWhoosh', { pitch: 0.8 });
   setState(e, 'idle'); e.hidden = true; e.untargetable = true;
   yield* wait(e, 0.3);
   e.x = pt.x; e.y = pt.y; e.hidden = false; e.untargetable = false;

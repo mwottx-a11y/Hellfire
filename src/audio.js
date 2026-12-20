@@ -669,6 +669,528 @@ TRACKS.death = {
   order: 'S H', loop: 1,
 };
 
+// ═══════════ expansion: Circle II (the Guttering) and Circle III (the Lightless Deep) ═══════════
+const progOf = (map, s, f) => s.split(' ').map((k) => f(map[k], k)).join(' | ');
+
+// — warrens (realm 4): Bb dorian with a sour blue fifth (e); a lumbering oom-pah under a kazoo-bassoon —
+TRACKS.warrens = (() => {
+  const C = { bm: 'bb3+db4+f4', ab: 'ab3+c4+eb4', eb: 'g3+bb3+eb4', ed: 'g3+bb3+db4+e4', db: 'ab3+db4+f4', cm: 'g3+c4+eb4', fm: 'ab3+c4+f4' };
+  const R = { bm: ['bb1', 'f2'], ab: ['ab1', 'eb2'], eb: ['eb2', 'bb1'], ed: ['e2', 'bb1'], db: ['db2', 'ab1'], cm: ['c2', 'g1'], fm: ['f1', 'c2'] };
+  const Gt = { bm: 'bb2', ab: 'ab2', eb: 'eb2', db: 'db3', cm: 'c3', fm: 'f2' };
+  const oom = (r) => `${r[0]}:3 -:5 ${r[1]}:3 -:5`;
+  const pah = (c) => `-:4 ${c}:2 -:6 ${c}:2 -:2`;
+  const sludge = (g, k) => (k === 'ed' ? "e2' e2' g2' g2' bb2' bb2' db3' db3' e3:8" : `${g}:6 ${g}' ${g}' ${g}:4 ${g}' ${g}' ${g}:2`);
+  const pA = 'bm ab eb ed bm db cm fm', pB = 'eb cm ab bm eb ed fm fm';
+  const layer = (p) => ({ pad: progOf(C, p, (c) => oct(c, -1) + ':16'), tuba: progOf(R, p, oom), pah: progOf(C, p, pah), gtr: progOf(Gt, p, sludge) });
+  const perc = { i: '....x.......x..o', e: 'o.....o.o.....o.' };
+  const A = {
+    bars: 8, ...layer(pA), perc,
+    reed: `bb2' - db3' - f3:2 e3:2 f3:4 -:4 | ab3' - g3' - f3:2 eb3:2 c3:8 | eb3' - g3' - bb3:2 ab3:2 g3:4 eb3:4 | e3:3 g3:3 bb3:2 db4:4 bb3:2 g3:2 |
+           bb2' - db3' - f3:2 e3:2 f3:2 bb3:2 ab3:2 f3:2 | db4:4 c4:2 bb3:2 ab3:4 f3:4 | g3:2 eb3:2 c3:4 ab3:2 f3:2 c3:4 | f3:2 e3:2 eb3:2 db3:2 c3:4 -:4`,
+    drums: { k: 'X.....x...x.....', s: '........X.......', h: 'x...x...x...x...', o: '..............x.', c: once(8), fill: { k: 'X.....x.........', s: '........x.x.x...', m: '............x.x.', l: '.............x.x' } },
+  };
+  const B = {
+    bars: 8, ...layer(pB), perc,
+    reed: `g3:4 bb3:4 eb4:6 db4:2 | c4:6 bb3:2 g3:4 eb3:4 | ab3:4 c4:4 eb4:4 f4:2 eb4:2 | db4:6 c4:2 bb3:8 |
+           g3:4 bb3:4 eb4:6 f4:2 | g4:4 e4:4 db4:4 bb3:4 | ab3:4 c4:4 f4:4 e4:2 eb4:2 | c4:4 ab3:2 g3:2 f3:4 e3:4`,
+    bell: '-:16 | -:8 eb5:8 | -:16 | -:8 db5:8 | -:16 | -:8 e5:8 | -:16 | c5:16',
+    drums: { k: 'X.......x.x.....', s: '....X.......X...', r: 'x.x.x.x.x.x.x.x.', c: once(4), fill: { k: 'X.......x.x.....', s: '....X...x.xxx.x.', l: '..............x.' } },
+  };
+  const Cs = {
+    bars: 8,
+    reed: `-:8 f3' e3' f3' - bb3:4 | -:16 | -:8 eb3' e3' f3' - ab3:4 | -:16 | -:8 e3' f3' g3' - bb3:4 | -:8 db4' c4' bb3' - g3:4 |
+           -:8 f3' g3' ab3' - c4:4 | f3:2 e3:2 eb3:2 db3:2 c3:2 bb2:2 ab2:4`,
+    tuba: 'bb1:8 bb1:4 db2:4 | bb1:8 bb1:4 e2:4 | ab1:8 ab1:4 c2:4 | ab1:8 ab1:4 eb2:4 | e2:8 e2:4 g2:4 | e2:8 e2:4 db2:4 | f1:8 f1:4 ab1:4 | c2:4 db2:4 e2:4 f2:4',
+    pad: 'bb2+db3+f3:32 | ab2+c3+eb3:32 | g2+bb2+db3+e3:32 | ab2+c3+f3:32',
+    pah: `-:8 ${C.bm}:2 -:6 | -:8 ${C.bm}:2 -:6 | -:8 ${C.ab}:2 -:6 | -:8 ${C.ab}:2 -:6 | -:8 ${C.ed}:2 -:6 | -:8 ${C.ed}:2 -:6 | -:8 ${C.fm}:2 -:6 | -:8 ${C.fm}:2 -:6`,
+    gtr: `bb1:8 bb1' bb1' bb1' - db2:4 | bb1:8 bb1' bb1' bb1' - e2:4 | ab1:8 ab1' ab1' ab1' - c2:4 | ab1:8 ab1' ab1' ab1' - eb2:4 |
+          e2:8 e2' e2' e2' - g2:4 | e2:8 e2' e2' e2' - db2:4 | f1:8 f1' f1' f1' - ab1:4 | c2:4 db2:4 e2:4 f2:4`,
+    perc,
+    drums: { k: 'X..x....X.......', b: 'X' + '.'.repeat(31), s: '........X.......', h: 'x.......x.......', c: once(4), fill: { k: 'X.X.X.X.X.......', s: '........x.x.xxxx' } },
+  };
+  return {
+    bpm: 96, bar: 16, beat: 4, gain: 0.74, scale: 'bb c db eb e f g ab',
+    ch: {
+      pad: { inst: 'pad', vol: 0.6, cut: 700, att: 0.5, rel: 1.2, rev: 0.45, lo: 1, hi: 0.6 },
+      tuba: { inst: 'bass', vol: 0.4, cut: 340, wave: 'square' },
+      pah: { inst: 'pluck', vol: 0.7, bright: 0.25, rev: 0.25, lo: 1, hi: 0.5 },
+      reed: { inst: 'lead', vol: 0.2, drive: 0.9, cut: 1600, wave2: 'square', att: 0.012, vib: 9, rev: 0.3, del: 0.2, lo: 1, hi: 0.8 },
+      bell: { inst: 'bell', vol: 0.35, ratio: 2.01, index: 1.5, dec: 1.6, rev: 0.6, del: 0.3, lo: 1, hi: 0.5 },
+      perc: { inst: 'drums', vol: 0.45, rev: 0.2, lo: 1, hi: 0.5 },
+      drums: { inst: 'drums', vol: 0.8, rev: 0.1, lo: 0, hi: 1 },
+      gtr: { inst: 'lead', vol: 0.26, drive: 6, cut: 3200, power: 1, rev: 0.12, lo: 0, hi: 1 },
+    },
+    sec: { A, B, C: Cs },
+    order: 'A B A C B', loop: 0,
+  };
+})();
+
+// — gloam (realm 5): Eb melodic minor, a creeping 3/4 waltz; a singing saw over harp and a hushed choir —
+TRACKS.gloam = (() => {
+  const C = { em: 'eb4+gb4+bb4', ab: 'eb4+ab4+c5', cd: 'eb4+gb4+c5', bb: 'd4+f4+bb4', ga: 'd4+gb4+bb4', fm: 'f4+ab4+c5', dd: 'd4+f4+ab4' };
+  const R = { em: 'eb2', ab: 'ab1', cd: 'c2', bb: 'bb1', ga: 'gb1', fm: 'f2', dd: 'd2' };
+  const Gt = { em: 'eb2', ab: 'ab1', cd: 'eb2', bb: 'bb1', ga: 'bb1', fm: 'f2', dd: 'f2' };
+  const pA = 'em em ab ab em em cd cd bb bb ga ga em ab bb bb', pB = 'fm fm bb bb em em ab ab ga ga fm fm dd dd bb bb';
+  const layer = (p) => ({
+    pad: progOf(C, p, (c) => oct(c, -1) + ':12'), bass: progOf(R, p, (r) => `${r}:4 -:8`),
+    harp: progOf(C, p, (c) => `-:4 ${c}:4 ${c}:4`), gtr: progOf(Gt, p, (g) => `${g}:4 ${g}' ${g}' ${g}' ${g}' ${g}:4`),
+  });
+  const perc = { a: '....o...o...', e: '..........o.' };
+  const drums = { k: 'X.....x.....x.......x...', s: '........X...........X...', h: 'x...x...x...', c: once(8, 12), fill: { k: 'x...x.......', s: '........x.xx', l: '....x.x.....' } };
+  const A = {
+    bars: 16, ...layer(pA), perc, drums,
+    saw: `bb4:8 gb4:4 | eb5:12 | c5:8 eb5:4 | ab4:12 | gb4:4 bb4:4 eb5:4 | d5:8 eb5:4 | gb5:8 eb5:4 | c5:12 |
+          d5:8 f5:4 | bb4:12 | d5:4 bb4:4 gb4:4 | d5:12 | eb5:8 gb5:4 | f5:4 eb5:4 c5:4 | d5:8 c5:2 bb4:2 | f4:12`,
+    bell: '-:24 | d6:12 | -:36 | gb6:12 | -:12',
+  };
+  const B = {
+    bars: 16, ...layer(pB), perc,
+    drums: { k: 'X...........', s: '....X...X...', r: 'x...x...x...', c: once(8, 12), fill: { k: 'x.....x.....', s: '....x...xxxx' } },
+    saw: `c5:8 ab4:4 | f5:12 | d5:8 f5:4 | bb5:12 | gb5:4 f5:4 eb5:4 | bb4:12 | c5:4 eb5:4 ab5:4 | c6:8 bb5:4 |
+          bb5:8 gb5:4 | d5:12 | ab5:4 f5:4 c5:4 | ab4:12 | f5:8 d5:4 | ab4:8 f4:4 | d5:4 f5:4 bb5:4 | bb5:4 ab5:4 f5:4`,
+    bell: 'c6:12 | -:36 | bb5:12 | -:36',
+  };
+  const ar = { em: 'eb4 gb4 bb4 d5 bb4 gb4', dd: 'd4 f4 ab4 c5 ab4 f4', ga: 'gb3 bb3 d4 f4 d4 bb3', cd: 'c4 eb4 gb4 bb4 gb4 eb4', bb: 'bb3 d4 f4 ab4 f4 d4' };
+  const pC = 'em dd em dd ga ga cd bb';
+  const Cs = {
+    bars: 8, perc,
+    saw: '-:12 | gb4:12 | -:12 | f4:12 | -:12 | d5:12 | -:12 | d5:6 c5:6',
+    harp: '/2 ' + progOf(ar, pC, (a) => a),
+    bass: 'eb2:12 | d2:12 | eb2:12 | d2:12 | gb1:12 | gb1:12 | c2:12 | bb1:12',
+    pad: 'eb3+gb3+bb3:12 | d3+f3+ab3:12 | eb3+gb3+bb3:12 | d3+f3+ab3:12 | d3+gb3+bb3:24 | c3+eb3+gb3:12 | d3+f3+bb3:12',
+    gtr: "eb2:12 | d2' d2' d2' d2' f2:8 | eb2:12 | d2' d2' d2' d2' f2:8 | bb1:12 | bb1' bb1' bb1' bb1' d2:8 | eb2:12 | bb1:6 bb1' bb1' d2:4",
+    drums: { k: 'X...........', b: 'X' + '.'.repeat(47), l: '........x.x.', s: '.'.repeat(36) + '....X.......', c: once(4, 12), fill: { k: 'x.x.x.......', s: '......x.xxxx' } },
+  };
+  return {
+    bpm: 112, bar: 12, beat: 4, gain: 0.8, delay: 1, scale: 'eb f gb ab bb c d',
+    ch: {
+      pad: { inst: 'pad', vol: 1.0, choir: 2, att: 1, rel: 2, rev: 0.7, vib: 4, lo: 1, hi: 0.6 },
+      bass: { inst: 'bass', vol: 0.45, cut: 280, wave: 'triangle' },
+      harp: { inst: 'pluck', vol: 0.55, bright: 0.35, rev: 0.5, del: 0.25, lo: 1, hi: 0.5 },
+      saw: { inst: 'pad', vol: 0.55, wave: 'triangle', cut: 2600, att: 0.18, rel: 0.5, vib: 22, rev: 0.6, del: 0.3, lo: 1, hi: 0.85 },
+      bell: { inst: 'bell', vol: 0.35, ratio: 3.01, index: 1.2, dec: 2.4, rev: 0.8, del: 0.4, lo: 1, hi: 0.6 },
+      perc: { inst: 'drums', vol: 0.4, rev: 0.3, lo: 1, hi: 0.5 },
+      drums: { inst: 'drums', vol: 0.8, rev: 0.12, lo: 0, hi: 1 },
+      gtr: { inst: 'lead', vol: 0.24, drive: 5, cut: 3600, power: 1, rev: 0.15, lo: 0, hi: 1 },
+    },
+    sec: { A, B, C: Cs },
+    order: 'A B C A', loop: 0,
+  };
+})();
+
+// — rime (realm 6): B dorian, clockwork; a music box over strings and pizzicato, tick-tock on every beat —
+TRACKS.rime = (() => {
+  const C = { bm: 'b3+d4+f#4', e: 'b3+e4+g#4', d: 'a3+d4+f#4', a: 'a3+c#4+e4', cm: 'g#3+c#4+e4', fm: 'a3+c#4+f#4', gd: 'g#3+b3+d4' };
+  const R = { bm: 'b1', e: 'e2', d: 'd2', a: 'a1', cm: 'c#2', fm: 'f#1', gd: 'g#1' };
+  const AR = { bm: 'b4 f#5 d5 f#5 b5 f#5 d5 f#5', e: 'b4 g#5 e5 g#5 b5 g#5 e5 g#5', d: 'a4 f#5 d5 f#5 a5 f#5 d5 f#5', a: 'a4 e5 c#5 e5 a5 e5 c#5 e5',
+    cm: 'g#4 e5 c#5 e5 g#5 e5 c#5 e5', fm: 'a4 f#5 c#5 f#5 a5 f#5 c#5 f#5', gd: 'g#4 d5 b4 d5 g#5 d5 b4 d5' };
+  const pizz = (r) => `${r}':4 ${oct(r, 1)}':4 ${r}':4 ${oct(r, 1)}':4`;
+  const tock = (r) => { const g = oct(r, 1), o = oct(r, 2); return `${g}:4 ${g}' ${g}' ${o}' ${g}' ${g}:4 ${g}' ${o}' ${g}' ${o}'`; };
+  const pA = 'bm e d a bm e cm fm', pB = 'd a bm e d cm bm fm', pC = 'bm bm gd gd a a fm fm';
+  const perc = { i: 'x.......x.......', e: '....x.......x...', a: 'o.o.o.o.o.o.o.o.' };
+  const drums = { k: 'X..x...xX..x....', s: '....X.......X...', h: 'xoxoxoxoxoxoxoxo', c: once(8), fill: { k: 'X..x...x........', s: '....X...x.x.xxxx', h: 'xoxoxoxo........' } };
+  const A = {
+    bars: 8, perc, drums,
+    box: '/2 ' + progOf(AR, pA, (a) => a),
+    str: progOf(C, pA, (c) => c + ':16'),
+    pizz: progOf(R, pA, pizz),
+    gtr: progOf(R, pA, tock),
+  };
+  const B = {
+    bars: 8, perc,
+    drums: { ...drums, h: undefined, r: 'x.x.x.x.x.x.x.x.', k: 'X.......X.x.....' },
+    box: `f#5:4 e5:2 d5:2 a5:6 f#5:2 | e5:4 c#5:2 e5:2 a4:8 | d5:4 c#5:2 b4:2 f#5:6 d5:2 | e5:4 g#5:4 b5:8 |
+          a5:4 f#5:2 d5:2 e5:4 f#5:4 | g#5:4 e5:2 c#5:2 e5:4 g#5:4 | f#5:4 d5:4 b4:4 d5:4 | c#5:4 f#5:4 e5:2 c#5:2 a4:4`,
+    str: 'f#3+a3:16 | e3+a3:16 | f#3+b3:16 | e3+g#3:16 | f#3+a3:16 | e3+g#3:16 | d3+f#3:16 | c#3+f#3:16',
+    pizz: progOf(R, pB, pizz),
+    gtr: progOf(R, pB, tock),
+    bell: '/2 -:16 | -:8 b5 a5 f#5 e5 | -:16 | -:8 e6 b5 g#5 e5 | -:16 | -:8 c#6 g#5 e5 c#5 | -:16 | -:8 a5 f#5 c#5 a4',
+  };
+  const Cs = {
+    bars: 8, perc,
+    box: 'b5:8 f#5:8 | d5:8 b4:8 | g#5:8 d5:8 | b4:16 | a5:8 e5:8 | c#5:8 a4:8 | f#5:4 c#5:4 a4:4 f#4:4 | c#5:16',
+    str: 'b2+f#3+b3:32 | g#2+d3+g#3:32 | a2+e3+a3:32 | f#2+c#3+f#3:32',
+    pizz: progOf(R, pC, (r) => `${r}':4 -:12`),
+    gtr: progOf(R, pC, (r) => `${r}:8 ${r}' ${r}' ${r}' ${r}' ${oct(r, 1)}:4`),
+    drums: { k: 'X.......X.......', s: '........X.......', h: 'x.x.x.x.x.x.x.x.', c: once(4), fill: { k: 'X.X.X.X.........', s: '........xxxxxxxx' } },
+  };
+  return {
+    bpm: 116, bar: 16, beat: 4, gain: 0.8, delay: 0.5, scale: 'b c# d e f# g# a',
+    ch: {
+      str: { inst: 'pad', vol: 0.78, cut: 1800, att: 0.6, rel: 1.2, vib: 6, rev: 0.6, lo: 1, hi: 0.7 },
+      pizz: { inst: 'bass', vol: 0.34, cut: 520, wave: 'triangle' },
+      box: { inst: 'bell', vol: 0.8, ratio: 5, index: 1.3, dec: 1.3, rev: 0.5, del: 0.3, lo: 1, hi: 0.6 },
+      bell: { inst: 'bell', vol: 0.3, ratio: 3.5, index: 1.5, dec: 1.2, rev: 0.6, del: 0.3, lo: 1, hi: 0.5 },
+      perc: { inst: 'drums', vol: 1.1, rev: 0.2, lo: 1, hi: 0.6 },
+      drums: { inst: 'drums', vol: 0.64, rev: 0.08, lo: 0, hi: 1 },
+      gtr: { inst: 'lead', vol: 0.24, drive: 5, cut: 3800, power: 1, rev: 0.12, lo: 0, hi: 1 },
+    },
+    sec: { A, B, C: Cs },
+    order: 'A B A C B', loop: 0,
+  };
+})();
+
+// — dunes (realm 7): G double harmonic (hijaz), 9/8 aksak (2+2+2+3); a nasal shawm over oud and hand drums —
+TRACKS.dunes = (() => {
+  const C = { g: 'g3+b3+d4', ab: 'ab3+c4+eb4', cm: 'g3+c4+eb4', bm: 'b3+d4+f#4', eb: 'g3+b3+eb4' };
+  const R = { g: 'g1', ab: 'ab1', cm: 'c2', bm: 'b1', eb: 'eb2' };
+  const Gt = { g: 'g2', ab: 'ab2', cm: 'c3', bm: 'b2', eb: 'g2' };
+  const OUD = { g: 'g3 b3 d4 b3 c4 b3 ab3 b3 g3', ab: 'ab3 c4 eb4 c4 d4 c4 b3 c4 ab3', cm: 'c4 eb4 g4 eb4 f#4 eb4 d4 eb4 c4', bm: 'b3 d4 f#4 d4 eb4 d4 c4 d4 b3', eb: 'g3 b3 eb4 b3 d4 b3 c4 b3 g3' };
+  const ost = (r) => { const o = oct(r, 1); return `${r}:4 ${o}:2 ${r}:2 ${r}:4 ${o}:2 ${r}' ${r}' ${o}:2`; };
+  const pA = 'g ab g ab cm cm ab g', pB = 'cm cm bm bm ab ab g g', pC = 'g g ab ab eb eb ab g';
+  const layer = (p) => ({ drone: progOf(C, p, (c) => oct(c.split('+')[0], -1) + '+' + oct(c.split('+')[2], -1) + ':18'), bass: progOf(R, p, ost), gtr: progOf(Gt, p, ost) });
+  const perc = { d: 'X.......X.........', e: '....x.......x.x.x.', a: 'o.o.o.o.o.o.o.o.o.', fill: { d: 'X.......X...x.x.x.', e: '.x.xx.x.x.x.x.x.x.', a: 'o.o.o.o.o.o.o.o.o.' } };
+  const drums = { k: 'X.......X.......x.', s: '....X.......X.....', h: 'x.x.x.x.x.x.x.x.x.', b: 'X' + '.'.repeat(35), c: once(8, 18), fill: { k: 'X.......X.........', s: '....x.x.x.x.xxxxxx', b: 'X.................' } };
+  const A = {
+    bars: 8, ...layer(pA), perc, drums,
+    oud: '/2 ' + progOf(OUD, pA, (o) => o),
+    zurna: `d5:6 eb5:4 d5:4 c5:2 b4:2 | c5:4 b4:2 ab4:2 b4:4 c5:6 | b4:4 ab4:4 g4:10 | ab4:2 b4:2 c5:2 d5:2 eb5:4 d5:6 |
+            g5:6 f#5:2 eb5:2 d5:2 eb5:6 | c5:4 d5:2 eb5:2 d5:4 c5:2 b4:4 | c5:4 b4:4 ab4:4 b4:6 | g4:12 -:6`,
+  };
+  const B = {
+    bars: 8, ...layer(pB), perc, drums: { ...drums, h: undefined, r: 'x.x.x.x.x.x.x.x.x.' },
+    oud: '/2 ' + progOf(OUD, pB, (o) => o),
+    zurna: `g5:4 ab5:2 g5:2 f#5:4 eb5:6 | f#5:2 g5:2 ab5:4 g5:4 eb5:2 c5:4 | d5:4 eb5:2 d5:2 c5:4 b4:6 | f#5:6 eb5:2 d5:2 c5:2 b4:6 |
+            c6:6 b5:2 ab5:2 g5:2 ab5:6 | eb5:4 f#5:2 g5:2 ab5:4 g5:6 | b5:4 ab5:4 g5:4 f#5:2 g5:4 | d5:6 c5:2 b4:2 ab4:2 g4:6`,
+    bell: '-:36 | d6:18 | -:54 | g5:18 | -:18',
+  };
+  const Cs = {
+    bars: 8, ...layer(pC), perc, drums: { ...drums, k: 'X...X...X...X.x.x.' },
+    oud: '/2 ' + progOf({ g: 'g4', ab: 'ab4', eb: 'eb4' }, pC, (n) => rep(n, 9)),
+    zurna: '-:18 | -:18 | -:18 | -:18 | -:18 | -:18 | -:18 | d5:6 c5:4 b4:4 ab4:4',
+  };
+  return {
+    bpm: 132, bar: 18, beat: 4, gain: 0.8, scale: 'g ab b c d eb f#',
+    ch: {
+      drone: { inst: 'pad', vol: 0.55, cut: 600, att: 1.5, rel: 2, rev: 0.5, lo: 1, hi: 0.7 },
+      bass: { inst: 'bass', vol: 0.3, cut: 380 },
+      oud: { inst: 'pluck', vol: 0.8, bright: 0.75, rev: 0.35, del: 0.2, lo: 1, hi: 0.5 },
+      zurna: { inst: 'lead', vol: 0.14, drive: 2.2, cut: 2800, wave2: 'square', att: 0.02, vib: 12, rev: 0.4, del: 0.25, lo: 1, hi: 0.9 },
+      bell: { inst: 'bell', vol: 0.3, ratio: 1.41, index: 2, dec: 2, rev: 0.7, del: 0.3, lo: 1, hi: 0.5 },
+      perc: { inst: 'drums', vol: 0.6, rev: 0.25, lo: 1, hi: 0.8 },
+      drums: { inst: 'drums', vol: 0.7, rev: 0.08, lo: 0, hi: 1 },
+      gtr: { inst: 'lead', vol: 0.22, drive: 6, cut: 3800, power: 1, rev: 0.12, lo: 0, hi: 1 },
+    },
+    sec: { A, B, C: Cs },
+    order: 'A B A C B', loop: 0,
+  };
+})();
+
+// — maw (realm 8): C# phrygian, 86 bpm; a lub-dub heartbeat bass, a moaning choir and a wet, wobbling growl —
+TRACKS.maw = (() => {
+  const C = { cm: 'c#3+e3+g#3', d: 'd3+f#3+a3', a: 'c#3+e3+a3', bm: 'b2+d3+f#3', e: 'b2+e3+g#3', fm: 'c#3+f#3+a3' };
+  const R = { cm: 'c#2', d: 'd2', a: 'a1', bm: 'b1', e: 'e2', fm: 'f#1' };
+  const lub = (r) => `${r}!:2 -:1 ${r}:5 ${r}!:2 -:1 ${r}:5`;
+  const chew = (g) => `${g}:3 ${g}:5 ${g}:3 ${g}' ${g}' ${g}' ${g}' ${g}'`;
+  const pA = 'cm d cm d a bm d cm', pB = 'fm e d cm fm e d d', pC = 'cm cm d d bm bm d cm';
+  const layer = (p) => ({ pad: progOf(C, p, (c) => c + ':16'), heart: progOf(R, p, lub), gtr: progOf(R, p, chew) });
+  const perc = { d: 'X..x....X..x....', a: '..o.....o.o.....' };
+  const A = {
+    bars: 8, ...layer(pA), perc,
+    throat: `c#4:6 d4:2 c#4:8 | a3:4 b3:2 a3:2 f#3:8 | g#3:4 a3:4 b3:4 c#4:4 | d4:6 e4:2 d4:4 a3:4 |
+             e4:6 d4:2 c#4:4 a3:4 | b3:6 c#4:2 d4:4 f#4:4 | e4:4 d4:4 c#4:4 b3:2 a3:2 | c#4:12 -:4`,
+    drip: '-:6 g#5:2 -:8 | -:2 c#6:2 -:4 e5:2 -:6',
+    drums: { k: 'X..x....X..x....', s: '........X.......', l: '......x.......x.', h: 'x.x.x.x.x.x.x.x.', c: once(8), fill: { k: 'X..x....X.......', s: '........x.x.x.xx', l: '....x.x.........' } },
+  };
+  const B = {
+    bars: 8, ...layer(pB), perc,
+    throat: `f#4:6 g#4:2 a4:8 | g#4:4 e4:4 b3:8 | a4:6 g#4:2 f#4:4 d4:4 | e4:6 d4:2 c#4:8 |
+             f#4:4 a4:4 c#5:8 | b4:6 a4:2 g#4:4 e4:4 | f#4:4 e4:4 d4:4 a3:4 | d4:8 e4:4 d4:4`,
+    drip: '-:6 a5:2 -:8 | -:2 f#5:2 -:4 c#6:2 -:6',
+    drums: { k: 'X..x..x.X..x..x.', s: '....X.......X...', r: 'x.x.x.x.x.x.x.x.', c: once(4), fill: { k: 'X..x..x.X.......', s: '....X...x.xxxxxx', m: '..x.x...........' } },
+  };
+  const Cs = {
+    bars: 8, ...layer(pC), perc: { ...perc, a: 'o.o.o.o.o.o.o.o.' },
+    heart: progOf(R, pC, (r) => rep(`${r}!:2 - ${r}`, 4)),
+    pad: 'c#3+e3+g#3:32 | d3+f#3+a3:32 | b2+d3+f#3:32 | d3+f#3+a3:16 | c#3+e3+g#3:16',
+    drip: 'c#6:2 -:6 g#5:2 -:6 | -:4 e5:2 -:10',
+    drums: { k: 'X.xxX.xxX.xxX.xx', s: '....X.......X...', l: 'x...x...x...x...', c: once(4), fill: { k: 'XxxxXxxxXxxxXxxx', s: '....X...xxxxxxxx' } },
+  };
+  return {
+    bpm: 86, bar: 16, beat: 4, gain: 0.8, scale: 'c# d e f# g# a b',
+    ch: {
+      pad: { inst: 'pad', vol: 0.8, choir: 2, att: 0.9, rel: 1.6, rev: 0.6, vib: 9, lo: 1, hi: 0.6 },
+      heart: { inst: 'bass', vol: 0.3, cut: 240, wave: 'triangle' },
+      throat: { inst: 'lead', vol: 0.15, drive: 3, cut: 900, wave2: 'sawtooth', att: 0.05, vib: 28, rev: 0.4, del: 0.3, lo: 1, hi: 0.8 },
+      drip: { inst: 'pluck', vol: 1.1, bright: 0.15, rev: 0.6, del: 0.5, lo: 1, hi: 0.5 },
+      perc: { inst: 'drums', vol: 0.5, rev: 0.25, lo: 1, hi: 0.7 },
+      drums: { inst: 'drums', vol: 0.66, rev: 0.1, lo: 0, hi: 1 },
+      gtr: { inst: 'lead', vol: 0.22, drive: 7, cut: 3000, power: 1, rev: 0.12, lo: 0, hi: 1 },
+    },
+    sec: { A, B, C: Cs },
+    order: 'A B A C B', loop: 0,
+  };
+})();
+
+// — lightless (realm 9): F lydian, 5/4 (3+2) at 66 bpm; vast and sparse, one fragile glass melody (the First Flame) —
+const FLAME = 'f4:4 c5:4 b4:4 c5:8 | e5:8 d5:4 c5:8';          // the First Flame's motif (two 5/4 bars), reprised in finale3
+TRACKS.lightless = (() => {
+  const gtr = (s) => s.split(' ').map((r) => `${r}:12 ${r}' ${r}' ${r}' ${r}' ${oct(r, 1)}:4`).join(' | ');
+  const perc = { b: once(2, 20), r: '..........o.........' };
+  const A = {
+    bars: 8, perc,
+    glass: `${FLAME} | -:4 d5:4 b4:4 g4:8 | a4:20 | f4:4 c5:4 b4:4 c5:8 | a5:8 g5:4 e5:8 | d5:4 b4:4 g4:4 a4:8 | f4:20`,
+    air: 'a3+c4+e4:40 | b3+d4+g4:40 | a3+c4+f4:40 | a3+c4+e4:40',
+    choir: 'a2+c3+e3:40 | b2+d3+g3:40 | a2+c3+f3:40 | a2+c3+e3:40',
+    void: 'f1+c2:160',
+    bass: 'f2:20 | f2:20 | g2:20 | f2:20 | d2:20 | a1:20 | g1:20 | f1:20',
+    gtr: gtr('f2 f2 g2 f2 d2 a1 g2 f2'),
+    drums: { k: 'X.....x.....X.......', s: '........X.......X...', h: 'x...x...x...x...x...', c: once(8, 20), fill: { k: 'X.....x.....X.......', s: '........x.x.x.x.xxxx', l: '..........x.x.......' } },
+  };
+  const B = {
+    bars: 8, perc,
+    glass: `-:4 a4:4 d5:4 f5:8 | e5:8 c5:4 a4:8 | b4:4 d5:4 g5:12 | e5:4 c5:4 a4:12 |
+            f5:4 e5:4 d5:4 a4:8 | g5:8 e5:4 b4:8 | d5:4 c5:4 b4:4 g4:8 | b4:20`,
+    air: 'f3+a3+d4:20 | e3+a3+c4:20 | d3+g3+b3:20 | c3+f3+a3:20 | d3+f3+a3:20 | e3+g3+b3:20 | d3+g3+b3:40',
+    choir: 'd2+f2+a2:20 | c2+e2+a2:20 | b1+d2+g2:20 | a1+c2+f2:20 | a1+d2+f2:20 | b1+e2+g2:20 | b1+d2+g2:40',
+    void: 'd2+a2:80 | g1+d2:80',
+    bass: 'd2:20 | a1:20 | g1:20 | f1:20 | d2:20 | e2:20 | g1:40',
+    gtr: gtr('d2 a1 g2 f2 d2 e2 g2 g2'),
+    drums: { k: 'X.....x.....X...x...', s: '........X.......X...', r: 'x...x...x...x...x...', c: once(4, 20), fill: { k: 'X.....x.....X.......', s: '........x...x.x.xxxx' } },
+  };
+  const Cs = {
+    bars: 8, perc: { b: once(4, 20) },
+    glass: '-:40 | f5:4 c6:4 b5:12 | -:40 | e6:8 d6:4 c6:8 | -:40',
+    air: 'b3+e4+a4:80 | a3+d4+g4:80',
+    choir: 'e2+a2+b2:80 | d2+g2+a2:80',
+    void: 'f1+c2:160',
+    gtr: 'f2:20 | f2:20 | e2:20 | e2:20 | d2:20 | d2:20 | c2:20 | c2:20',
+    drums: { k: 'X...................', b: 'X' + '.'.repeat(39), s: '................X...', l: '........x.x.x.......', c: once(4, 20) },
+  };
+  return {
+    bpm: 66, bar: 20, beat: 4, gain: 0.85, delay: 1, scale: 'f g a b c d e',
+    ch: {
+      void: { inst: 'pad', vol: 0.45, cut: 300, att: 4, rel: 4, rev: 0.5 },
+      air: { inst: 'pad', vol: 0.3, wave: 'sine', cut: 3000, att: 2.5, rel: 3, vib: 4, rev: 0.8, lo: 1, hi: 0.7 },
+      bass: { inst: 'bass', vol: 0.22, cut: 220, wave: 'triangle' },
+      glass: { inst: 'bell', vol: 1.0, ratio: 1, index: 0.9, dec: 3.2, rev: 0.9, del: 0.5, lo: 1, hi: 0.8 },
+      perc: { inst: 'drums', vol: 0.5, rev: 0.6, lo: 1, hi: 0.6 },
+      choir: { inst: 'pad', vol: 0.9, choir: 1, att: 1.2, rel: 2, rev: 0.7, lo: 0, hi: 0.9 },
+      drums: { inst: 'drums', vol: 0.85, rev: 0.2, lo: 0, hi: 1 },
+      gtr: { inst: 'lead', vol: 0.22, drive: 5, cut: 3000, power: 1, rev: 0.25, lo: 0, hi: 1 },
+    },
+    sec: { A, B, C: Cs },
+    order: 'A B A C', loop: 0,
+  };
+})();
+
+// — boss2 (Circle II Guardians): G# minor with a phrygian a, 7/8 (2+2+3); a carnival calliope over a lurching riff —
+TRACKS.boss2 = (() => {
+  const r1 = "g#2' g#2' d#3:2 g#2' g#2' e3:2 g#2' g#2' f#3:2 e3:2", r2 = "g#2' g#2' d#3:2 g#2' g#2' e3:2 a3:2 g#3:2 f#3 e3";
+  const r3 = "e2' e2' b2:2 e2' e2' c#3:2 e2' e2' d#3:2 b2:2", r4 = "f#2' f#2' c#3:2 f#2' f#2' d#3:2 a2:2 a#2:2 b2 c#3";
+  const riff = [r1, r2, r1, r3, r1, r2, r3, r4].join(' | ');
+  const perc = { b: once(2, 14), a: 'o.o.o.o.o.o.o.' };
+  const A = {
+    bars: 8, lead: riff, bass: oct(riff, -1), perc,
+    organ: 'g#4:4 b4:4 d#5:6 | e5:4 d#5:4 b4:6 | c#5:4 b4:4 g#4:6 | g#4:4 b4:4 e5:6 | d#5:4 e5:4 f#5:6 | g#5:4 f#5:2 e5:2 d#5:6 | e5:4 b4:4 g#4:6 | f#4:4 a4:4 a#4:6',
+    pad: 'g#3+b3+d#4:42 | g#3+b3+e4:14 | g#3+b3+d#4:14 | g#3+b3+e4:14 | f#3+a#3+c#4:28',
+    drums: { k: 'X.x.....X.x...', s: '....X......X..', h: 'x.x.x.x.x.x.x.', c: once(4, 14), fill: { k: 'X.x.....X.....', s: '....X...x.xxxx', l: '.........x.x..' } },
+  };
+  const pmp = (r) => `${r}' ${r}' ${r}:2 ${r}' ${r}' ${r}:2 ${r}:6`;
+  const roots = 'e2 f#2 g#2 g#2 e2 f#2 d#2 d#2'.split(' ');
+  const B = {
+    bars: 8, perc,
+    organ: 'b5:4 g#5:4 e5:6 | f#5:4 a#5:4 c#6:6 | b5:4 d#6:4 g#5:6 | g#5:2 a5:2 b5:2 c#6:2 b5:6 | e6:4 d#6:4 b5:6 | c#6:4 a#5:4 f#5:6 | d#5:4 f#5:4 a#5:6 | a#5:4 a5:4 g#5:6',
+    lead: roots.map(pmp).join(' | '),
+    bass: roots.map((r) => pmp(oct(r, -1))).join(' | '),
+    pad: 'e3+g#3+b3:14 | f#3+a#3+c#4:14 | g#3+b3+d#4:28 | e3+g#3+b3:14 | f#3+a#3+c#4:14 | f#3+a#3+d#4:28',
+    bell: 'g#5:14 | -:42 | e5:14 | -:28 | d#5:14',
+    drums: { k: 'X.x.X.x.X.x.x.', s: '....X......X..', r: 'x.x.x.x.x.x.x.', c: once(4, 14), fill: { k: 'X.x.X.x.......', s: '........xxxxxx' } },
+  };
+  const g = "g#2:6 g#2' g#2' a2:6 | g#2:6 g#2' g#2' e2:6 | g#2:6 g#2' g#2' a2:6 | f#2:6 f#2' f#2' d#2:6";
+  const Cs = {
+    bars: 8, lead: g, bass: oct(g, -1), perc,
+    organ: 'd#5:14 | e5:14 | d#5:14 | c#5:7 a#4:7',
+    pad: 'g#2+d#3+g#3:28 | e2+b2+e3:14 | f#2+c#3+f#3:14',
+    bell: 'g#4:14 | -:14 | a4:14 | -:14',
+    drums: { k: 'X.....x.......', s: '........X.....', h: 'x...x...x...x.', c: once(4, 14), fill: { k: 'X.X.X.X.......', s: '........xxxxxx' } },
+  };
+  return {
+    bpm: 146, bar: 14, beat: 4, gain: 0.8, scale: 'g# a a# b c# d# e f#',
+    ch: {
+      pad: { inst: 'pad', vol: 1.0, choir: 1, att: 0.3, rel: 0.9, rev: 0.5, lo: 1, hi: 0.6 },
+      bass: { inst: 'bass', vol: 0.36, cut: 430 },
+      organ: { inst: 'lead', vol: 0.18, drive: 1.2, cut: 3200, wave2: 'square', oct2: 1, att: 0.01, rev: 0.35, del: 0.2 },
+      bell: { inst: 'bell', vol: 0.5, ratio: 1.41, index: 3, rev: 0.6, del: 0.3 },
+      perc: { inst: 'drums', vol: 0.32, rev: 0.3, lo: 1, hi: 0.5 },
+      drums: { inst: 'drums', vol: 0.58, rev: 0.07, lo: 0, hi: 1 },
+      lead: { inst: 'lead', vol: 0.26, drive: 7, cut: 4300, power: 1, rev: 0.12, lo: 0, hi: 1 },
+    },
+    sec: { A, B, C: Cs },
+    order: 'A A B A C B', loop: 0,
+  };
+})();
+
+// — finale2 (Vigil, the Frozen Hour): B harmonic minor, 140 bpm; a clockwork harpsichord over a gallop, then midnight tolls —
+TRACKS.finale2 = (() => {
+  const roots = 'b2 b2 g2 f#2 b2 b2 e2 f#2'.split(' ');
+  const tri = { b2: 'b3+d4+f#4', g2: 'b3+d4+g4', 'f#2': 'a#3+c#4+f#4', e2: 'b3+e4+g4' };
+  const tick = { i: 'x.......x.......', e: '....x.......x...' };
+  const I = {
+    bars: 4, perc: { ...tick, b: once(1) },
+    box: '/2 b4 f#5 d5 f#5 b5 f#5 d5 f#5 | g4 e5 b4 e5 g5 e5 b4 e5 | f#4 c#5 a#4 c#5 f#5 c#5 a#4 c#5 | f#4 c#5 a#4 c#5 f#5 a#5 c#6 a#5',
+    bass: 'b1:16 | b1:16 | f#1:16 | f#1:8 f#1:2 a#1:2 c#2:2 e2:2',
+    pad: 'b2+f#3+b3:32 | a#2+c#3+f#3:32',
+    drums: { l: '.'.repeat(48) + 'x...x...x.x.xxxx', s: '.'.repeat(56) + 'x.x.xxxx' },
+  };
+  const A = {
+    bars: 8, perc: tick,
+    lead: roots.map(chug).join(' | '),
+    bass: roots.map((r) => gal(oct(r, -1))).join(' | '),
+    pad: roots.map((r) => tri[r] + ':16').join(' | '),
+    harp: `b4 c#5 d5 e5 f#5 e5 d5 c#5 b4 c#5 d5 f#5 b5:4 | a#5 b5 c#6 b5 a#5 f#5 d5 b4 f#5:4 d5:4 |
+           g5 f#5 e5 d5 e5 d5 c#5 b4 c#5 d5 e5 g5 b5:4 | a#5 f#5 c#5 a#4 c#5 f#5 a#5 c#6 a#5:8 |
+           d6 c#6 b5 a#5 b5 f#5 d5 f#5 b4:4 d5:4 | f#5 g5 f#5 e5 d5 e5 d5 c#5 b4:8 |
+           e5 f#5 g5 a#5 b5 a#5 g5 e5 g5:4 b5:4 | c#6:2 a#5:2 f#5:2 c#5:2 a#4:2 c#5:2 f#5:4`,
+    drums: { k: 'x.x.x.x.x.x.x.x.', s: '....X.......X...', h: 'x.x.x.x.x.x.x.x.', c: once(4), fill: { k: 'x.x.x.x.x.x.....', s: '....X...x.x.xxxx', h: 'x.x.x.x.........' } },
+  };
+  const B = {
+    bars: 8, perc: tick,
+    box: `f#5:4 e5:2 d5:2 b5:6 f#5:2 | g5:4 f#5:2 e5:2 d5:8 | e5:4 g5:2 b5:2 e6:6 d6:2 | c#6:4 a#5:4 f#5:8 |
+          d6:4 c#6:2 b5:2 f#5:6 b5:2 | b5:4 a#5:2 b5:2 g5:8 | e5:4 g5:4 b5:4 c#6:4 | a#5:8 c#6:4 a#5:4`,
+    harp: '/2 ' + 'b3 f#4 d4 f#4 b3 f#4 d4 f#4 | b3 g4 d4 g4 b3 g4 d4 g4 | b3 g4 e4 g4 b3 g4 e4 g4 | a#3 f#4 c#4 f#4 a#3 f#4 c#4 f#4 | b3 f#4 d4 f#4 b3 f#4 d4 f#4 | b3 g4 d4 g4 b3 g4 d4 g4 | b3 g4 e4 g4 b3 g4 e4 g4 | a#3 f#4 c#4 f#4 a#3 f#4 c#4 f#4',
+    lead: 'b2:16 | g2:16 | e2:16 | f#2:16 | b2:16 | g2:16 | e2:16 | f#2:8 f#2:2 f#2:2 f#2:2 f#2:2',
+    bass: [x16('b1'), x16('g1'), x16('e1'), x16('f#1'), x16('b1'), x16('g1'), x16('e1'), x16('f#1')].join(' | '),
+    pad: 'b2+d3+f#3:16 | b2+d3+g3:16 | b2+e3+g3:16 | a#2+c#3+f#3:16 | b2+d3+f#3:16 | b2+d3+g3:16 | b2+e3+g3:16 | a#2+c#3+f#3:16',
+    drums: { k: 'x.....x.x.....x.', s: '....X.......X...', r: 'x.x.x.x.x.x.x.x.', c: once(4), fill: { k: 'x.....x.x.......', s: '....X...xxxxxxxx' } },
+  };
+  const C = {                                     // midnight: twelve tolls, then the clock lunges
+    bars: 8, perc: tick,
+    toll: rep('b3:8', 12) + ' | -:32',
+    lead: rep('b2:8', 12) + " f#2:2 f#2:2 g2:2 g2:2 a#2:2 a#2:2 b2:2 c#3:2 | d3' d3' e3' e3' f#3:4 a#3:8",
+    bass: 'b1:16 | b1:16 | b1:16 | b1:16 | b1:16 | b1:16 | f#1:16 | f#1:16',
+    pad: 'b2+f#3+b3:96 | a#2+c#3+f#3:32',
+    drums: { b: 'X.......'.repeat(12) + '.'.repeat(32), k: '.'.repeat(96) + 'x.x.x.x.x.x.x.x.xxxxxxxxxxxxxxxx', s: '.'.repeat(112) + '....x.x.x.xxxxxx', c: once(8) },
+  };
+  return {
+    bpm: 140, bar: 16, beat: 4, gain: 0.8, delay: 0.5, scale: 'b c# d e f# g a#',
+    ch: {
+      pad: { inst: 'pad', vol: 1.1, choir: 2, att: 0.3, rel: 1, rev: 0.6, vib: 5, lo: 1, hi: 0.7 },
+      bass: { inst: 'bass', vol: 0.35, cut: 430 },
+      box: { inst: 'bell', vol: 1.1, ratio: 5, index: 1.3, dec: 1.4, rev: 0.5, del: 0.3 },
+      harp: { inst: 'pluck', vol: 1.3, bright: 0.95, rev: 0.3, del: 0.15 },
+      toll: { inst: 'bell', vol: 0.8, ratio: 1.41, index: 3, dec: 3, rev: 0.7, del: 0.2 },
+      perc: { inst: 'drums', vol: 0.9, rev: 0.25, lo: 1, hi: 0.8 },
+      drums: { inst: 'drums', vol: 0.66, rev: 0.08, lo: 0, hi: 1 },
+      lead: { inst: 'lead', vol: 0.21, drive: 7, cut: 4300, power: 1, rev: 0.12, lo: 0, hi: 1 },
+    },
+    sec: { I, A, B, C },
+    order: 'I A A B C A B', loop: 1,
+  };
+})();
+
+// — boss3 (Circle III Guardians): E Hungarian minor, 12/8 triplet gallop at 126; a dark brass section over the riff —
+TRACKS.boss3 = (() => {
+  const r1 = "e2' e2' e2' g2' g2' f#2' e2' e2' e2' a#2' a#2' b2", r2 = "e2' e2' e2' g2' g2' f#2' e2' e2' e2' c3:2 b2";
+  const r3 = "e2' e2' e2' g2' g2' a#2' b2:3 d#3:2 e3", r4 = "c3:3 b2:3 g2' g2' g2' f#2' e2' d#2'";
+  const riff = [r1, r2, r1, r3, r1, r2, r4, "b2:2 b2 b2:2 b2 d#3:2 d#3 f#3' f#3' f#3'"].join(' | ');
+  const perc = { b: once(2, 12), d: 'x.....x.....', a: 'o.oo.oo.oo.o' };
+  const A = {
+    bars: 8, lead: riff, bass: oct(riff, -1), perc,
+    horns: 'e4+b4:6 f#4+b4:3 g4+b4:3 | b4:9 a#4:3 | c5+e4:6 b4+d#4:3 a#4+c4:3 | b4+d#4:12 | g4+c4:6 c5+e4:3 e5+g4:3 | d#5+g4:9 b4+d#4:3 | c5+e4:3 a#4:3 g4:3 e4:3 | f#4+b3:6 d#4+b3:6',
+    pad: 'e3+g3+b3:24 | e3+g3+c4:12 | d#3+f#3+b3:12 | e3+g3+c4:12 | d#3+g3+b3:12 | e3+a#3+c4:12 | d#3+f#3+b3:12',
+    drums: { k: 'X.xX.xX.xX.x', s: '...X.....X..', r: 'x..x..x..x..', c: once(8, 12), fill: { k: 'x..x..x.....', s: '......x.xxxx' } },
+  };
+  const gal3 = (r) => (r === 'g2' ? "g2' g2' g2' b2' b2' b2' d#3' d#3' d#3' b2' b2' b2'" : rep(`${r}:2 ${r}`, 4));
+  const roots = 'c3 c3 b2 b2 e2 e2 g2 b2'.split(' ');
+  const B = {
+    bars: 8, perc,
+    horns: 'e5+c5:6 g5+c5:3 e5+g4:3 | c5+e4:9 e5+g4:3 | d#5+b4:6 f#5+b4:3 d#5+f#4:3 | b4+d#4:12 | g5+b4:6 f#5+b4:3 e5+g4:3 | b4+e4:9 e5+g4:3 | d#5+g4:6 b4+d#4:3 g4+d#4:3 | f#4+d#4:3 a#4+e4:3 b4+d#4:6',
+    lead: roots.map(gal3).join(' | '),
+    bass: roots.map((r) => rep(`${oct(r, -1)}:2 ${oct(r, -1)}`, 4)).join(' | '),
+    pad: 'e3+g3+c4:24 | d#3+f#3+b3:24 | e3+g3+b3:24 | d#3+g3+b3:12 | d#3+f#3+b3:12',
+    bell: 'e5:12 | -:36 | b4:12 | -:36',
+    drums: { k: 'X..X..X..X..', s: '...X.....X..', h: 'x.xx.xx.xx.x', c: once(4, 12), fill: { k: 'X..X..X.....', s: '......xxxxxx' } },
+  };
+  const g = "e2:12 | c3:12 | a#2' a#2' a#2' a#2' a#2' a#2' b2:6 | b2:12";
+  const Cs = {
+    bars: 8, lead: g, bass: oct(g, -1), perc,
+    horns: 'b4+e5:12 | c5+g5:12 | a#4+e5:6 b4+d#5:6 | b4+f#5:12',
+    pad: 'e3+g3+b3:12 | e3+g3+c4:12 | e3+a#3+c4:6 d#3+f#3+b3:6 | d#3+f#3+b3:12',
+    bell: 'e5:12 | -:36',
+    drums: { k: 'X.....X.....', s: '......X.....', l: '...x.....x.x', c: once(4, 12), fill: { k: 'X.X.X.X.....', s: '......xxxxxx' } },
+  };
+  return {
+    bpm: 126, bar: 12, beat: 3, gain: 0.8, scale: 'e f# g a# b c d#',
+    ch: {
+      pad: { inst: 'pad', vol: 1.0, choir: 1, att: 0.3, rel: 0.9, rev: 0.5, lo: 1, hi: 0.6 },
+      bass: { inst: 'bass', vol: 0.36, cut: 430 },
+      horns: { inst: 'lead', vol: 0.26, drive: 1.6, cut: 1800, wave2: 'sawtooth', att: 0.04, vib: 6, rev: 0.4, del: 0.2 },
+      bell: { inst: 'bell', vol: 0.5, ratio: 1.41, index: 3, rev: 0.6, del: 0.3 },
+      perc: { inst: 'drums', vol: 0.32, rev: 0.3, lo: 1, hi: 0.5 },
+      drums: { inst: 'drums', vol: 0.62, rev: 0.07, lo: 0, hi: 1 },
+      lead: { inst: 'lead', vol: 0.25, drive: 7, cut: 4300, power: 1, rev: 0.12, lo: 0, hi: 1 },
+    },
+    sec: { A, B, C: Cs },
+    order: 'A A B A C B', loop: 0,
+  };
+})();
+
+// — finale3 (Nox, the Hunger Below the Flame): F minor against F lydian, 160 bpm; the First Flame motif becomes the
+//   battle hymn (brass and choir in unison), then modulates up a tone. The biggest piece in the game. —
+TRACKS.finale3 = (() => {
+  const FLAME4 = 'f4:4 c5:4 b4:2 c5:6 | e5:6 d5:2 c5:8';            // lightless's motif in 4/4
+  const r1 = "f2' f2' f2' f2' ab2:2 f2' f2' g2:2 f2' f2' db3:2 c3:2", r2 = "f2' f2' f2' f2' ab2:2 f2' f2' e2:2 f2:2 c3:2 db3:2";
+  const r3 = "db2' db2' db2' db2' f2:2 db2' db2' eb2:2 db2' db2' ab2:2 g2:2", r4 = "c2' c2' c2' c2' e2:2 c2' c2' g2:2 bb2:2 ab2 g2 e2:2";
+  const riff = [r1, r2, r1, r3, r1, r2, r3, r4].join(' | ');
+  const perc = { b: 'X.....x...x.....', a: 'o.o.o.o.o.o.o.o.', i: '....x.......x...' };
+  const I = {
+    bars: 8, perc: { b: 'X' + '.'.repeat(31) },
+    void: 'f1+c2:128',
+    glass: 'f4:8 c5:8 | b4:4 c5:12 | e5:12 d5:4 | c5:16 | -:64',
+    pad: '-:64 | f3+ab3+c4:32 | db3+f3+ab3:16 | c3+e3+g3:16',
+    bass: '-:64 | f1:16 | f1:16 | db2:16 | c2:8 c2:2 e2:2 g2:2 bb2:2',
+    drums: { l: '.'.repeat(96) + 'x...x...x...x...x.x.x.x.xxxxxxxx', s: '.'.repeat(112) + '........x.x.xxxx' },
+  };
+  const N = {
+    bars: 8, lead: riff, bass: oct(riff, -1), perc,
+    pad: 'f3+ab3+c4:48 | db3+f3+ab3:16 | f3+ab3+c4:32 | db3+f3+ab3:16 | c3+e3+g3:16',
+    bell: 'f5:16 | -:48 | db5:16 | -:32 | e5:16',
+    drums: { k: 'x.xx..x.x.xx..x.', s: '....X.......X...', h: 'x.x.x.x.x.x.x.x.', c: once(4), fill: { k: 'x.xx..x.x.......', s: '....X...x.x.xxxx', t: '............xx..', l: '..............xx' } },
+  };
+  const hero = `${FLAME4} | d5:4 f5:4 e5:2 d5:6 | d5:6 c5:2 bb4:8 |
+                f4:4 c5:4 b4:2 c5:6 | e5:6 f5:2 g5:8 | a5:6 g5:2 f5:4 d5:4 | b4:4 d5:4 g5:8 |
+                f5:6 g5:2 a5:4 bb5:4 | c6:8 bb5:4 g5:4 | a5:6 g5:2 e5:4 c5:4 | d5:4 e5:4 f5:4 a5:4 |
+                bb5:6 a5:2 g5:4 f5:4 | e5:4 g5:4 c6:8 | f5:4 c6:4 b5:2 c6:6 | e6:6 d6:2 c6:8`;
+  const hr = 'f2 f2 d2 bb2 f2 c3 d2 g2 bb2 c3 a2 d2 bb2 c3 f2 f2'.split(' ');
+  const tri = { f2: 'f3+a3+c4', d2: 'd3+f3+a3', bb2: 'd3+f3+bb3', c3: 'c3+e3+g3', g2: 'd3+g3+b3', a2: 'c3+e3+a3' };
+  const H = {
+    bars: 16, hero, voice: oct(hero, -1),
+    lead: hr.map(chug).join(' | '),
+    bass: hr.map((r) => gal(oct(r, -1))).join(' | '),
+    pad: hr.map((r) => tri[r] + ':16').join(' | '),
+    bell: 'f5:16 | -:48 | f5:16 | -:48 | bb5:16 | -:48 | bb5:16 | -:16 | c6:16 | f6:16',
+    perc,
+    drums: { k: 'x.x.x.x.x.x.x.x.', s: '....X.......X...', r: 'x.x.x.x.x.x.x.x.', l: '.'.repeat(28) + 'x.x.', c: once(4), fill: { k: 'x.x.x.x.x.x.x.x.', s: '....X...x.xxxxxx', c: '................' } },
+  };
+  const C = {                                     // eclipse: the flame flickers between minor and lydian
+    bars: 8, perc: { b: once(2), i: '........x.......' },
+    glass: 'f5:4 c6:4 db6:2 c6:6 | -:16 | f5:4 c6:4 b5:2 c6:6 | -:16',
+    void: 'f1+c2:64 | db2+ab2:32 | c2+g2:32',
+    pad: 'f3+ab3+c4:16 | e3+g3+b3:16 | db3+f3+ab3:16 | c3+e3+g3:16',
+    bass: 'f1:16 | e1:16 | db2:16 | c2:16',
+    lead: 'f2:16 | e2:16 | db2:16 | c2:16 | f2:16 | e2:16 | db2:16 | c2:8 e2:4 g2:4',
+    drums: { k: 'X.......X.......', s: '........X.......', l: '......x.......x.', c: once(4), fill: { k: 'X.X.X.X.X.X.X.X.', s: '....x.x.xxxxxxxx' } },
+  };
+  return {
+    bpm: 160, bar: 16, beat: 4, gain: 0.8, scale: 'f g ab a bb b c db d eb e',
+    ch: {
+      void: { inst: 'pad', vol: 0.65, cut: 300, att: 3, rel: 3, rev: 0.5 },
+      pad: { inst: 'pad', vol: 1.1, choir: 1, att: 0.3, rel: 1, rev: 0.6, vib: 5, lo: 1, hi: 0.7 },
+      voice: { inst: 'pad', vol: 0.8, choir: 1, att: 0.06, rel: 0.4, vib: 7, rev: 0.6 },
+      bass: { inst: 'bass', vol: 0.35, cut: 430 },
+      glass: { inst: 'bell', vol: 1.0, ratio: 1, index: 0.9, dec: 3, rev: 0.8, del: 0.4 },
+      bell: { inst: 'bell', vol: 0.5, ratio: 1.41, index: 3, rev: 0.6, del: 0.3 },
+      perc: { inst: 'drums', vol: 0.32, rev: 0.3, lo: 1, hi: 0.5 },
+      drums: { inst: 'drums', vol: 0.52, rev: 0.08, lo: 0, hi: 1 },
+      lead: { inst: 'lead', vol: 0.25, drive: 7, cut: 4300, power: 1, rev: 0.12, lo: 0, hi: 1 },
+      hero: { inst: 'lead', vol: 0.26, drive: 2, cut: 4500, wave2: 'sawtooth', oct2: 1, att: 0.02, vib: 9, rev: 0.3, del: 0.3, lo: 0.25, hi: 1 },
+    },
+    sec: { I, N, H, C, H2: { ...H, tr: 2 } },
+    order: 'I N N H C N H2', loop: 1,
+  };
+})();
+
 const TRACK_NAMES = Object.keys(TRACKS);
 
 // ───────────────────────────── 6. compiler ─────────────────────────────────
@@ -1038,6 +1560,14 @@ def('rescue', 0.55, (V) => { notes(V, 'triangle', [62, 66, 69, 74, 78, 81], 0.08
 def('oath', 0.5, (V) => { fm(V, 220, 2.61, 3, 1.2, 0.7); fm(V, 330, 1.71, 2, 0.9, 0.4, { at: 0.05 }); notes(V, 'triangle', [69, 76, 81], 0.1, 0.8, 0.4, { at: 0.12 }); tone(V, 'sine', 110, 55, 0.5, 0.7); }, { rev: 0.6, del: 0.2 });
 def('talk', 0.22, (V) => { tone(V, 'triangle', rnd(420, 520), rnd(380, 460), 0.06, 0.6); nz(V, 'bandpass', 1400, 900, 0.05, 0.3, { q: 3 }); }, C1);
 def('dummyHit', 0.45, (V) => { nz(V, 'lowpass', 1400, 300, 0.1, 1); tone(V, 'sine', 140, 70, 0.1, 0.8); nz(V, 'bandpass', 600, 300, 0.08, 0.5, { q: 4, at: 0.02 }); }, C1);
+
+// — expansion: Circles II and III —
+def('clockTick', 0.32, (V) => { nz(V, 'highpass', 4500, 0, 0.012, 1, { q: 2 }); fm(V, 2100, 3.1, 1.2, 0.05, 0.6); tone(V, 'sine', 900, 700, 0.03, 0.4); nz(V, 'highpass', 3500, 0, 0.012, 0.7, { at: 0.16 }); fm(V, 1500, 3.1, 1, 0.05, 0.45, { at: 0.16 }); }, { vary: 1, rev: 0.2 });
+def('chomp', 0.65, (V) => { nz(V, 'bandpass', 900, 300, 0.12, 1, { q: 2 }); tone(V, 'sine', 220, 70, 0.1, 0.8); fm(V, 1300, 1.5, 2, 0.05, 0.5, { at: 0.06 }); nz(V, 'highpass', 3000, 0, 0.03, 0.6, { at: 0.06 }); tone(V, 'square', 140, 60, 0.08, 0.3, { at: 0.06 }); nz(V, 'bandpass', 500, 160, 0.16, 0.5, { q: 3, at: 0.08 }); }, { vary: 1, rev: 0.1 });
+def('sporePuff', 0.45, (V) => { nz(V, 'lowpass', 2200, 500, 0.35, 1, { att: 0.03 }); nz(V, 'bandpass', 900, 2600, 0.3, 0.4, { q: 1.5, att: 0.08 }); tone(V, 'sine', 320, 180, 0.12, 0.4); for (let i = 0; i < 4; i++) tone(V, 'sine', rnd(2500, 4000), 0, 0.1, 0.15, { at: 0.08 + i * 0.05 }); }, { vary: 1, rev: 0.3 });
+def('waxSplat', 0.55, (V) => { nz(V, 'lowpass', 1200, 150, 0.18, 1); tone(V, 'sine', 260, 60, 0.16, 0.9); nz(V, 'bandpass', 600, 200, 0.2, 0.6, { q: 4, at: 0.03 }); tone(V, 'triangle', 180, 420, 0.06, 0.3, { at: 0.1 }); }, { vary: 1, rev: 0.1 });
+def('sandBurst', 0.45, (V) => { nz(V, 'bandpass', 800, 3500, 0.5, 1, { q: 0.7, att: 0.05, trem: [45, 0.5] }); nz(V, 'highpass', 5000, 0, 0.45, 0.5, { att: 0.1 }); tone(V, 'sine', 90, 40, 0.25, 0.8); }, { vary: 1, rev: 0.2 });
+def('shadowWhoosh', 0.38, (V) => { nz(V, 'bandpass', 300, 1400, 0.45, 1, { q: 2, att: 0.35 }); tone(V, 'sawtooth', 70, 140, 0.45, 0.25, { att: 0.35 }); tone(V, 'sine', 1800, 600, 0.4, 0.15, { att: 0.3, vib: [7, 40] }); tone(V, 'sine', 120, 45, 0.2, 0.7, { at: 0.42 }); }, { vary: 1, rev: 0.4 });
 
 const SFX_NAMES = Object.keys(SFX);
 

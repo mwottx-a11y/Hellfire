@@ -360,7 +360,7 @@ function* snufferBrain(e) {
     let t = 0.22;
     while (t > 0) { const dt = yield; t -= dt; moveEntity(G.room, e, Math.cos(e.lockAng) * 560 * dt, Math.sin(e.lockAng) * 560 * dt); }
     // the clap: a puff of black smoke that snuffs whatever is under it
-    audio.sfx('slam', { volume: 0.45, pitch: 1.5 }); shake(3);
+    audio.sfx('waxSplat', { volume: 0.7, pitch: 0.9 }); shake(3);
     smoke(...up(e.x, e.y, 6), 6, '#1a1210', { size: 14, speed: 120 });
     fx.ring(e.x, e.y, 10, 56, '#ffc860', 0.25, 4, true);
     const p = G.player;
@@ -381,7 +381,7 @@ function* puffcapBrain(e) {
     audio.sfx('telegraph', { pitch: 1.6, volume: 0.5 });
     yield* wait(e, 0.6);
     setState(e, 'attack');
-    audio.sfx('enemyShoot', { pitch: 0.55 });
+    audio.sfx('sporePuff');
     const p = G.player, n = e.elite ? 5 : 3;
     for (let i = 0; i < n; i++) {
       const pt = i === 0 ? { x: p.x + p.vx * 0.4, y: p.y + p.vy * 0.4 } : randomFloorPoint(G.room, (x, y) => dist(x, y, p.x, p.y) < 150 && dist(x, y, p.x, p.y) > 40, 30);
@@ -434,7 +434,7 @@ function* scarabBrain(e) {
     while (t > 0 && dP(e) > 30) { const dt = yield; t -= dt; chase(e, dt, 1.15); if (chance(dt * 16)) smoke(e.x, e.y, 1, '#8a7050', { size: 6, a: 0.45 }); }
     setState(e, 'windup');
     audio.sfx('telegraph', { pitch: 1.1, volume: 0.6 });
-    telegraph({ x: e.x, y: e.y, r: 54, dur: 0.62, dmg: 12 * e.dmg, src: e, color: e.color, onFire: () => audio.sfx('slam', { volume: 0.4, pitch: 1.6 }) });
+    telegraph({ x: e.x, y: e.y, r: 54, dur: 0.62, dmg: 12 * e.dmg, src: e, color: e.color, onFire: () => audio.sfx('sandBurst') });
     yield* wait(e, 0.62);
     e.untargetable = false;
     setState(e, 'attack');
@@ -459,7 +459,7 @@ function* gnasherBrain(e) {
       let w = b ? 0.2 : 0.36;
       while (w > 0) { const dt = yield; w -= dt; if (w > 0.1) e.lockAng = aP(e); e.facing = e.lockAng; }
       setState(e, 'attack');
-      audio.sfx('swing1', { pitch: 1.5, volume: 0.6 });
+      audio.sfx('chomp', { pitch: 1.2, volume: 0.8 });
       let t = 0.2, hit = false;
       while (t > 0) {
         const dt = yield; t -= dt;
@@ -491,7 +491,7 @@ function* shadeBrain(e) {
     } else {
       // slip through the dark to a spot behind the player
       setState(e, 'blink'); e.untargetable = true;
-      smoke(...up(e.x, e.y, 14), 5, '#060608', { size: 14 }); audio.sfx('teleport', { pitch: 0.7, volume: 0.6 });
+      smoke(...up(e.x, e.y, 14), 5, '#060608', { size: 14 }); audio.sfx('shadowWhoosh');
       yield* wait(e, 0.35);
       const p = G.player, back = (p.moving ? p.moveAng : p.aim) + Math.PI;
       let pt = { x: p.x + Math.cos(back) * 130, y: p.y + Math.sin(back) * 130 };
