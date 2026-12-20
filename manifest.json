@@ -1,7 +1,7 @@
 {
   "name": "Hellfire",
   "short_name": "Hellfire",
-  "description": "An original action roguelite: descend three infernal realms as a small flame.",
+  "description": "An original action roguelite: descend nine infernal realms as a small flame.",
   "start_url": "./index.html",
   "display": "fullscreen",
   "orientation": "landscape",

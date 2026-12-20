@@ -1,9 +1,9 @@
 # Hellfire
 
 An original isometric action roguelite for phones (and desktop browsers). You are Wick, a small flame.
-The Ashen King stole the First Flame and sealed it below three realms. Go and take it back.
+The Ashen King stole the First Flame and sealed it below nine realms in three Circles. Go and take it back.
 
-No build step and no runtime dependencies: about 11,500 lines of plain JavaScript modules.
+No build step and no runtime dependencies: about 15,000 lines of plain JavaScript modules.
 The world, effects, icons, music and sound are drawn and synthesised at runtime. The characters
 are small 3D models, scripted and rendered in Blender, shipped as sprite sheets in
 `assets/sprites/` (see `tools/blender/README.md`).
@@ -45,19 +45,28 @@ side the attack button is not on, so dragging the buttons to the left gives a le
 
 ## The loop
 
-- **The Last Hearth** (hub) grows as the story does:
-  - **Mother Soot** at the pyre, and later **Ilsa the Chainsmith** (freed from the Vaults) and
-    **Ondine, the Last Voice** (risen from the Choir). Each has conversations that unlock as you progress;
-    a "!" marks someone with something new to say.
-  - **Reliquary**: permanent upgrades for soulglass.
-  - **Armory / Forge**: weapons. Ilsa forges the bow and hammer once she is free.
-  - **Training Yard**: three dummies that can't die, with a running damage-per-second readout.
-  - **Chronicle**: the Embers of Memory you have found, and your records.
-  - **Oathstone**: sixteen long-term goals that pay soulglass or mementos.
-  - **Shrine of Mementos**: carry one keepsake into each descent (more health, a ward against the first
-    blow in each chamber, faster Wrath, a patron's favour, and so on).
-- **A descent** is three realms of seven chambers: five fights, a peddler's shop with a healing
-  font, then a guardian. Each cleared chamber gives the reward shown over the door you chose.
+- **The Last Hearth** (home) is four rooms, joined by doors in their north walls and causeways back
+  off their south edges. Candle folk live there: they wander, sit by the pyre, cheer at the training
+  yard and chatter. A "!" over a door means someone behind it has something new.
+  - **The Hearth**: the pyre, **Mother Soot**, and the Gate Below.
+  - **The Sanctum**: the **Reliquary** (permanent upgrades for soulglass, with deeper ranks and new
+    relics as each Circle opens), the **Shrine of Mementos** (carry one keepsake into each descent) and
+    the **Oathstone** (twenty long-term goals that pay soulglass or mementos).
+  - **The Forge**: weapons, **Ilsa the Chainsmith** once she is freed from the Vaults (she forges the bow
+    and hammer), and a training yard with three dummies that can't die and a damage-per-second readout.
+  - **The Archive**: the **Chronicle** (Embers of Memory and records), **Ondine, the Last Voice** once
+    she rises from the Choir, and the **Hall of Guardians**: a plinth for each of the nine, which gets a
+    stone likeness once that Guardian has fallen.
+- **Three Circles** of three realms each, nine Guardians in all. A descent is one Circle: three realms
+  of seven chambers (five fights, a peddler's shop with a healing font, then a Guardian). Beating a
+  Circle's last Guardian opens the next one at the Gate; deeper Circles hit harder and pay more.
+  - **I, the Sealed Realms**: the Cinder Vaults, the Drowned Choir, the Ashen Court
+    (Gorvak, Seraphine, the Ashen King Azhkar).
+  - **II, the Guttering**: the Tallow Warrens, the Gloam Garden, the Rime Clockworks
+    (Old Tallow, Bryony, Vigil).
+  - **III, the Lightless Deep**: the Ossuary Dunes, the Crimson Maw, the Lightless Throne
+    (Ossira, Gullet, Nox).
+- **Rats and moths** share every room. They run from you and go splat if you catch them.
 - **Boons** come from five exiled patrons (fire, storm, frost, shadow, blood). Each can rewrite
   your Attack, Special, Dash or Cast, or grant a passive blessing. Holding boons from two patrons
   unlocks their Pact. Boons come in four rarities and can be stoked to higher levels.
@@ -66,9 +75,9 @@ side the attack button is not on, so dragging the buttons to the left gives a le
   most boons from (Pyrefall, Storm Crown, Long Winter, Night of Knives, Feeding Frenzy), or Wick's own
   Flare before any patron has answered. Holding two boons from one patron can bring a **Legendary** boon.
 - **Dash strike**: attack right out of a dash for a harder, lunging hit with any weapon.
-- **The story** comes in pieces: nine Embers of Memory (two wait behind doors in each realm, the third
-  is the Guardian's to give), conversations at the Hearth, and Guardians whose words change each time
-  you return.
+- **The story** comes in pieces: twenty-seven Embers of Memory (two wait behind doors in each realm, the
+  third is the Guardian's to give), conversations at the Hearth, and Guardians whose words change each
+  time you return.
 - Death sends you home with the soulglass you found. Winning unlocks **Penance** levels: harder
   descents that pay more.
 
@@ -109,11 +118,14 @@ Glowing toadstools grow against the walls of every room. The pause menu's Gore s
 | `src/wrath.js` | the Wrath meter and the six ultimates |
 | `src/story.js` | memories, conversations, Guardian lines, rescues, migrating older saves |
 | `src/oaths.js` | the Oathstone's goals and rewards |
-| `src/enemies.js`, `src/bosses.js` | enemy and boss behaviours (generator-based), sprite presentation, fallback drawings |
+| `src/enemies.js`, `src/bosses.js`, `src/bosses2.js` | enemy and Guardian behaviours (generator-based), sprite presentation, fallback drawings |
+| `src/circles.js` | the three Circles: their realms, Guardians, music and difficulty |
 | `src/combat.js` | damage, status effects, projectiles, telegraphs, pickups |
 | `src/gore.js` | blood, gibs, floor splatter, footprints, screen splats, kill callouts |
 | `src/boons.js` | patrons, boons, pacts, runes and the offer logic |
-| `src/run.js` | the run: encounters, rewards, shop, bosses, the hub and its stations |
+| `src/run.js` | the run: encounters, rewards, shop, Guardians |
+| `src/hub.js` | the Last Hearth: its four rooms, stations, doors and the Hall of Guardians |
+| `src/ambient.js` | candle folk, rats and moths |
 | `src/meta.js` | saved progress, permanent upgrades, weapons, mementos |
 | `src/props.js` | hub stations, shop wares and the people of the Hearth |
 | `src/ui.js` | HUD and every menu (DOM) |
