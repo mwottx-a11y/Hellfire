@@ -3,7 +3,7 @@
 // flutter round the lights, and either goes splat if you catch it with a blow or a dash. None of it fights back,
 // blocks shots or counts as a foe. Drawn through main.js's depth list; speech bubbles after the lighting.
 import { G, T } from './state.js';
-import { TAU, rand, randInt, chance, pick, clamp, dist } from './util.js';
+import { TAU, rand, randInt, chance, pick, clamp, dist, mix } from './util.js';
 import { drawSprite, spriteReady, spriteAnchor, hasFrame, dirIndex } from './sprites.js';
 import { drawFlame, drawGlow, shadow, isoX, isoY, floatText, up, particle, P_GLOW, roundRect } from './gfx.js';
 import { randomFloorPoint, resolveCircle, tileAt, FLOOR } from './world.js';
@@ -14,7 +14,7 @@ export const ambient = [];
 export function clearAmbient() { ambient.length = 0; }
 
 // --------------------------------------------------------------------------------------- looks
-const WAX = ['#fff0d0', '#ffb0b8', '#b8f0d0', '#b8d8ff', '#d8c0ff', '#ffe08a', '#ffc8a0', '#f0f0f0', '#8a8090'];
+const WAX = ['#ffffff', '#ffc0cc', '#a8eac4', '#aaccff', '#d4b4ff', '#ffe070', '#ffbe90', '#ff9a86', '#a098b0', '#f4e2c0'];
 const FIRE = [
   ['#ff5a1a', '#ffb347', '#fff3c4'], ['#ff5a1a', '#ffb347', '#fff3c4'], ['#ff5a1a', '#ffb347', '#fff3c4'],
   ['#2a6aff', '#6ab0ff', '#e8f4ff'], ['#2aa040', '#8aff8a', '#efffe8'], ['#c02a8a', '#ff7ad8', '#ffe8f8'],
@@ -230,7 +230,7 @@ export function hitAmbient(x, y, r) {
 }
 
 // --------------------------------------------------------------------------------------- drawing
-const SO = { scale: 1, tint: null, tintA: 0, sx: 1, sy: 1 }, AN = [0, 0];
+const SO = { scale: 1, tint: null, tintA: 0, sx: 1, sy: 1, mul: null }, AN = [0, 0];
 function frameOf(a) {
   const id = a.spr;
   const s = a.state;
@@ -247,7 +247,7 @@ function drawFolk(c, f, t) {
   const y = f.y - hop;
   if (spriteReady(f.spr)) {
     const fr = frameOf(f);
-    SO.scale = f.scale; SO.tint = f.wax; SO.tintA = 0.42;
+    SO.scale = f.scale; SO.mul = f.wax; SO.tint = null; SO.tintA = 0;
     SO.sx = 1; SO.sy = f.state === 'idle' ? 1 + Math.sin(t * 2.2 + f.ph) * 0.02 : 1;
     drawSprite(c, f.spr, fr, f.dir, f.x, y, SO);
     const a = spriteAnchor(f.spr, 'flame', fr, f.dir, AN);
@@ -278,7 +278,7 @@ function drawRat(c, a, t) {
   shadow(c, a.x, a.y + 1, 7, 3, 0.3);
   a.dir = dirIndex(a.face, a.dir);
   if (spriteReady('rat')) {
-    SO.scale = 1; SO.tint = a.tint; SO.tintA = 0.35; SO.sx = 1; SO.sy = 1;
+    SO.mul = a.mul || (a.mul = mix(a.tint, '#ffffff', 0.35)); SO.scale = 1; SO.tint = null; SO.tintA = 0; SO.sx = 1; SO.sy = 1;
     drawSprite(c, 'rat', frameOf(a), a.dir, a.x, a.y, SO);
     return;
   }
@@ -298,8 +298,8 @@ function drawMoth(c, a, t) {
   a.dir = dirIndex(a.face, a.dir);
   if (spriteReady('moth')) {
     const fr = hasFrame('moth', 'fly0') ? 'fly' + (((t * 18 + a.ph * 3) | 0) % 4) : 'idle';
-    SO.scale = 0.9; SO.tint = a.tint; SO.tintA = 0.3; SO.sx = 1; SO.sy = 1;
-    drawSprite(c, 'moth', fr, a.dir, a.x, y + 6, SO);
+    SO.mul = null; SO.scale = 0.9; SO.tint = a.tint; SO.tintA = 0.3; SO.sx = 1; SO.sy = 1;
+    drawSprite(c, 'moth', fr, a.dir, a.x, y + 11, SO);
   } else {
     const flap = Math.abs(Math.sin(t * 22 + a.ph));
     c.fillStyle = a.tint; c.strokeStyle = '#1a0a10'; c.lineWidth = 0.9;

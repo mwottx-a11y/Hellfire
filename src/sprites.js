@@ -71,7 +71,16 @@ export function drawSprite(c, id, frame, dir, x, y, o) {
   const k = (o && o.scale) || 1, kx = k * ((o && o.sx) || 1), ky = k * ((o && o.sy) || 1);
   const w = cell / m.scale;
   let src = s.img, su = u, sv = v;
-  if (o && o.tint && o.tintA > 0) {
+  if (o && o.mul) {
+    // multiply: colours the sheet and keeps its shading (for models rendered in neutral wax)
+    if (!scratch) { scratch = document.createElement('canvas'); sctx = scratch.getContext('2d'); }
+    if (scratch.width < cell || scratch.height < cell) { scratch.width = scratch.height = Math.max(cell, scratch.width); }
+    sctx.globalAlpha = 1;
+    sctx.globalCompositeOperation = 'copy'; sctx.drawImage(s.img, u, v, cell, cell, 0, 0, cell, cell);
+    sctx.globalCompositeOperation = 'multiply'; sctx.fillStyle = o.mul; sctx.fillRect(0, 0, cell, cell);
+    sctx.globalCompositeOperation = 'destination-in'; sctx.drawImage(s.img, u, v, cell, cell, 0, 0, cell, cell);
+    src = scratch; su = 0; sv = 0;
+  } else if (o && o.tint && o.tintA > 0) {
     if (!scratch) { scratch = document.createElement('canvas'); sctx = scratch.getContext('2d'); }
     if (scratch.width < cell || scratch.height < cell) { scratch.width = scratch.height = Math.max(cell, scratch.width); }
     sctx.globalCompositeOperation = 'copy'; sctx.globalAlpha = 1;

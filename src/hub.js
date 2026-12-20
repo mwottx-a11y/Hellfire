@@ -225,9 +225,10 @@ function populate(room, id) {
   const wander = (n) => { for (let i = 0; i < n; i++) { const q = randomFloorPoint(room, free); addFolk(q.x, q.y); } };
   if (id === 'hearth') {
     // a few warming themselves round the pyre, and others about their business
-    const sit = 2 + ((Math.random() * 2) | 0), a0 = rand(TAU);
+    // on the west and north sides only: Mother Soot sits east and Wick wakes to the south
+    const sit = 2 + ((Math.random() * 2) | 0), a0 = 2.25, span = 3.75;
     for (let i = 0; i < sit; i++) {
-      const a = a0 + (i / sit) * TAU * 0.75 + 2.2, q = at('pyre');
+      const a = a0 + ((i + 0.5) / sit) * span + rand(-0.15, 0.15), q = at('pyre');
       addFolk(q.x + Math.cos(a) * T * 1.75, q.y + Math.sin(a) * T * 1.75, { sit: true }).face = a + Math.PI;
     }
     wander(3 + ((Math.random() * 2) | 0));
