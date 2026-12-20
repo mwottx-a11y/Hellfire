@@ -24,6 +24,13 @@ BIOME = {
     'vaults': dict(ambient='#0b0410', ambientA=0.47, abyss0='#100306', abyss1='#3a0d05', fireLight='#ff7a2a', wallTop='#6d4a44', fire='#ffb347'),
     'choir': dict(ambient='#020a12', ambientA=0.47, abyss0='#020b10', abyss1='#06303a', fireLight='#5ce8e0', wallTop='#4f7a7e', fire='#7ff0e8'),
     'court': dict(ambient='#06030e', ambientA=0.47, abyss0='#05030c', abyss1='#1d0f38', fireLight='#b070ff', wallTop='#5a4668', fire='#d890ff'),
+    # Circles II and III (CIRCLES.md)
+    'warrens': dict(ambient='#0c0804', ambientA=0.47, abyss0='#0c0804', abyss1='#3a2410', fireLight='#ffb040', wallTop='#8a7454', fire='#ffd060'),
+    'gloam': dict(ambient='#020a04', ambientA=0.47, abyss0='#020804', abyss1='#10301a', fireLight='#9aff4a', wallTop='#4e6a4a', fire='#c0ff6a'),
+    'rime': dict(ambient='#040a14', ambientA=0.47, abyss0='#030810', abyss1='#0e2a44', fireLight='#8ad8ff', wallTop='#7a90a8', fire='#bfeaff'),
+    'dunes': dict(ambient='#0a0604', ambientA=0.47, abyss0='#0a0604', abyss1='#2a1c0c', fireLight='#5a8aff', wallTop='#9a8060', fire='#8ab0ff'),
+    'maw': dict(ambient='#0e0206', ambientA=0.47, abyss0='#0e0206', abyss1='#3a0814', fireLight='#ff5a78', wallTop='#8a3a48', fire='#ff8aa0'),
+    'lightless': dict(ambient='#04040a', ambientA=0.5, abyss0='#020204', abyss1='#10101e', fireLight='#d8d8ff', wallTop='#44445a', fire='#ffffff'),
 }
 
 

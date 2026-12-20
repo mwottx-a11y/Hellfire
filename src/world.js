@@ -114,7 +114,7 @@ export const BIOMES = {
     id: 'dunes', name: 'The Ossuary Dunes', sub: 'Realm VII',
     floor: '#7a6448', floor2: '#6a5438', grout: '#2a1e10', trim: '#d8b070', inlay: '#ffd060',
     wallFace: '#4a3a28', wallLow: '#6a5438', wallTop: '#9a8060', wallDark: '#1a120a',
-    abyss0: '#0a0604', abyss1: '#1a2a5a', vein: '#3a6aff', veinHot: '#c8d8ff',
+    abyss0: '#0a0604', abyss1: '#2a1c0c', vein: '#3a6aff', veinHot: '#c8d8ff',
     hazard: '#4a7aff', hazardHot: '#c8d8ff', fire: ['#3a6aff', '#8ab0ff', '#e8f0ff'], fireLight: '#6a90ff',
     ambient: '#0a0806', ambientA: 0.36, banner: '#2a4aa0', banner2: '#e0a030', mote: '#ffe0a0', fog: '#3a2a18',
   },
