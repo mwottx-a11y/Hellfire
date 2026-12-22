@@ -386,6 +386,25 @@ def('fountain', '#6ff2a0', (T, S) => {
   E(0, -11, 31, 6.5, T.m); E(-4, -11.5, 18, 2.4, T.h, false);
 }, '#cfd6e6');
 def('skull', '#e9e3d5', (T) => { skull(T, OL); });
+// badges for chamber twists: many small foes, a bomb, one big foe, a jar
+def('swarm', '#ff9a6a', (T) => {
+  at(-21, 15, 0.56, -0.12, () => skull(T, OL)); at(21, 15, 0.56, 0.12, () => skull(T, OL)); at(0, -17, 0.56, 0, () => skull(T, OL));
+});
+def('keg', '#a88ab4', (T, S) => {
+  C(-4, 10, 31, T.m); C(-14, -1, 9, T.h, false);
+  at(17, -17, 1, 0.75, () => R(-9, -8, 18, 13, 3, T.l));
+  g.beginPath(); g.moveTo(20, -22); g.quadraticCurveTo(28, -38, 38, -30); stk(OL, 10); g.beginPath(); g.moveTo(20, -22); g.quadraticCurveTo(28, -38, 38, -30); stk('#e8c27a', 5);
+  spark(39, -31, 13, S.h);
+}, '#ff9a3a');
+def('giant', '#a8ff7a', (T) => {
+  P([0, -44, 36, -8, 17, -8, 17, 10, -17, 10, -17, -8, -36, -8], T.m); F([0, -44, -36, -8, -17, -8, -4, -30], T.h);
+  P([-17, 20, 17, 20, 17, 38, -17, 38], T.m);
+});
+def('jar', '#e8a05a', (T, S) => {
+  bez([-15, -26, -14, -16, -36, -8, -34, 12, -32, 30, -18, 42, 0, 42, 18, 42, 32, 30, 34, 12, 36, -8, 14, -16, 15, -26]); g.closePath(); ink(T.m);
+  E(-15, 6, 6, 13, T.h, false); R(-20, -38, 40, 13, 5, T.l);
+  g.beginPath(); g.moveTo(8, -12); g.lineTo(2, 2); g.lineTo(13, 8); g.lineTo(5, 24); stk(OL, 4);
+}, '#ffe14a');
 def('boss', '#ff5a3c', (T, S) => {
   mir(() => {
     bez([20, 4, 44, 4, 50, -24, 40, -46, 40, -30, 32, -20, 16, -18, 14, -10, 16, -2, 20, 4]); ink(T.h);

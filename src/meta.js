@@ -30,7 +30,7 @@ export const UPGRADES = [
 
 export const WEAPONS = {
   blade: {
-    id: 'blade', name: 'Ashbrand', sub: 'The Ember Blade', icon: 'blade', cost: 0,
+    id: 'blade', name: 'Ashbrand', sub: 'The Ember Blade', icon: 'blade', cost: 0, melee: true,
     desc: 'A balanced three-strike combo with a heavy finisher.', special: 'Cinder Wheel — a whirling slash that hits everything around you.',
   },
   chakram: {
@@ -38,11 +38,11 @@ export const WEAPONS = {
     desc: 'Hurl a blazing ring that cuts through foes and flies back to your hand.', special: 'Orbit — rings circle you, shredding anything close.',
   },
   fists: {
-    id: 'fists', name: 'Cinder Gauntlets', sub: 'The Twin Furnaces', icon: 'fists', cost: 180,
+    id: 'fists', name: 'Cinder Gauntlets', sub: 'The Twin Furnaces', icon: 'fists', cost: 180, melee: true,
     desc: 'A relentless flurry of close-range blows. Fast, risky, devastating.', special: 'Rising Ember — an invulnerable lunging uppercut.',
   },
   spear: {
-    id: 'spear', name: 'Pyrelance', sub: 'The Long Ember', icon: 'spear', cost: 120,
+    id: 'spear', name: 'Pyrelance', sub: 'The Long Ember', icon: 'spear', cost: 120, melee: true,
     desc: 'Long thrusts that keep foes at bay, ending in a lunging skewer.', special: 'Hurl — throw a burning spear that bursts where it lands.',
   },
   bow: {
@@ -50,7 +50,7 @@ export const WEAPONS = {
     desc: 'Hold to draw, release to loose. Let go in the flash for a perfect, piercing shot.', special: 'Volley — a fan of seven burning arrows.',
   },
   hammer: {
-    id: 'hammer', name: 'Anvilfall', sub: 'The Hearthbreaker', icon: 'hammer', cost: 260, req: 'ilsa',
+    id: 'hammer', name: 'Anvilfall', sub: 'The Hearthbreaker', icon: 'hammer', cost: 260, req: 'ilsa', melee: true,
     desc: 'Slow, crushing blows that shake the floor and scatter crowds.', special: 'Skyfall — leap onto a foe and land like a falling anvil.',
   },
 };

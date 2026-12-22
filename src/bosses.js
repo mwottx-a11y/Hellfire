@@ -301,11 +301,11 @@ function* dashSlash(e, tele, len = 300) {
   while (t > 0) {
     const dt = yield; t -= dt;
     moveEntity(G.room, e, Math.cos(e.lockAng) * (len / 0.24) * dt, Math.sin(e.lockAng) * (len / 0.24) * dt);
-    if (!hit && touching(e, 14)) hit = damagePlayer(22 * e.dmg, { x: e.x, y: e.y }) || true;
+    if (!hit && touching(e, 14)) hit = damagePlayer(16 * e.dmg, { x: e.x, y: e.y }) || true;
   }
 }
 function swordWave(e, ang, speed = 400) {
-  bullet(e.x + Math.cos(ang) * 30, e.y + Math.sin(ang) * 30, ang, speed, 14 * e.dmg, {
+  bullet(e.x + Math.cos(ang) * 30, e.y + Math.sin(ang) * 30, ang, speed, 11 * e.dmg, {
     color: '#c060ff', r: 16, life: 3,
     draw(c, pr) {
       const a = velAngle(pr.vx, pr.vy);
@@ -342,9 +342,9 @@ function* azhkarBrain(e) {
       setState(e, 'windup'); yield* wait(e, 0.3);
       const a = aP(e); audio.sfx('swing3');
       for (let i = -2; i <= 2; i++) swordWave(e, a + i * 0.3, 360);
-      setState(e, 'recover'); yield* wait(e, 1.25);
+      setState(e, 'recover'); yield* wait(e, 1.5);
     } else if (k === 1) {
-      const reps = e.phase === 2 ? 6 : 4;
+      const reps = e.phase === 2 ? 5 : 4;
       for (let i = 0; i < reps; i++) {
         setState(e, 'windup'); face(e, 1, 99);
         yield* wait(e, 0.3);
@@ -360,11 +360,11 @@ function* azhkarBrain(e) {
     } else if (k === 2) {
       // meteor rain
       setState(e, 'channel'); audio.sfx('bossRoar', { volume: 0.5, pitch: 1.5 });
-      const cnt = e.phase === 2 ? 16 : 11;
+      const cnt = e.phase === 2 ? 14 : 11;
       for (let i = 0; i < cnt; i++) {
         const p = G.player;
         const pt = i % 3 === 0 ? { x: p.x + p.vx * 0.3, y: p.y + p.vy * 0.3 } : randomFloorPoint(G.room, (x, y) => dist(x, y, p.x, p.y) < 280);
-        telegraph({ x: pt.x, y: pt.y, r: 68, dur: 0.9, dmg: 20 * e.dmg, color: '#c060ff', persist: true, onFire: (tt) => { explosion(tt.x, tt.y, 68, '#c060ff'); fx.beam(tt.x, tt.y, tt.x, tt.y, '#e8c0ff', 0.2, 14, 420); } });
+        telegraph({ x: pt.x, y: pt.y, r: 68, dur: 0.95, dmg: 17 * e.dmg, color: '#c060ff', persist: true, onFire: (tt) => { explosion(tt.x, tt.y, 68, '#c060ff'); fx.beam(tt.x, tt.y, tt.x, tt.y, '#e8c0ff', 0.2, 14, 420); } });
         yield* wait(e, 0.2);
       }
       setState(e, 'recover'); yield* wait(e, 0.9);
@@ -376,9 +376,9 @@ function* azhkarBrain(e) {
       setState(e, 'channel'); audio.sfx('telegraph', { pitch: 0.6 });
       yield* wait(e, 0.6);
       let a = rand(TAU);
-      const arms = e.phase === 2 ? 5 : 4, shots = e.phase === 2 ? 30 : 24;
+      const arms = e.phase === 2 ? 5 : 4, shots = e.phase === 2 ? 26 : 22;
       for (let i = 0; i < shots; i++) {
-        for (let j = 0; j < arms; j++) bullet(e.x, e.y, a + (j / arms) * TAU, 200, 10 * e.dmg, { color: i % 2 ? '#f0c860' : '#c060ff', turn: 0.35 });
+        for (let j = 0; j < arms; j++) bullet(e.x, e.y, a + (j / arms) * TAU, 190, 8 * e.dmg, { color: i % 2 ? '#f0c860' : '#c060ff', turn: 0.35 });
         a += 0.16;
         if (i % 3 === 0) audio.sfx('enemyShoot', { volume: 0.45, pitch: 0.9 });
         yield* wait(e, 0.1);

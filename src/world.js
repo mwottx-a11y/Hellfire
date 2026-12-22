@@ -368,26 +368,7 @@ export function resolveCircle(room, e, rad = e.r) {
   let hit = false;
   for (let iter = 0; iter < 2; iter++) {
     if (!walkable(tileAt(room, e.x, e.y))) { rescueCentre(room, e, rad); hit = true; }
-    const c0 = Math.floor((e.x - rad) / T), c1 = Math.floor((e.x + rad) / T);
-    const r0 = Math.floor((e.y - rad) / T), r1 = Math.floor((e.y + rad) / T);
-    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-      const code = tileCR(room, c, r);
-      if (code === FLOOR || code === HAZARD) continue;
-      const nx = clamp(e.x, c * T, c * T + T), ny = clamp(e.y, r * T, r * T + T);
-      let dx = e.x - nx, dy = e.y - ny;
-      const d2 = dx * dx + dy * dy;
-      if (d2 >= rad * rad) continue;
-      hit = true;
-      if (d2 > 0.0001) {
-        const d = Math.sqrt(d2);
-        e.x = nx + (dx / d) * rad; e.y = ny + (dy / d) * rad;
-      } else {
-        // centre inside the tile: push toward the nearest walkable neighbour
-        const tx = (c + 0.5) * T, ty = (r + 0.5) * T;
-        dx = e.x - tx; dy = e.y - ty;
-        if (Math.abs(dx) > Math.abs(dy)) e.x = tx + Math.sign(dx || 1) * (T / 2 + rad); else e.y = ty + Math.sign(dy || 1) * (T / 2 + rad);
-      }
-    }
+    if (pushFromTiles(room, e, rad)) hit = true;
   }
   let shoved = false;
   for (const p of room.props) {
@@ -406,16 +387,30 @@ export function resolveCircle(room, e, rad = e.r) {
 }
 function pushOutOfTiles(room, e, rad) {
   if (!walkable(tileAt(room, e.x, e.y))) rescueCentre(room, e, rad);
-  const c0 = Math.floor((e.x - rad) / T), c1 = Math.floor((e.x + rad) / T);
-  const r0 = Math.floor((e.y - rad) / T), r1 = Math.floor((e.y + rad) / T);
-  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-    if (walkable(tileCR(room, c, r))) continue;
-    const nx = clamp(e.x, c * T, c * T + T), ny = clamp(e.y, r * T, r * T + T);
-    const dx = e.x - nx, dy = e.y - ny, d2 = dx * dx + dy * dy;
-    if (d2 >= rad * rad || d2 < 0.0001) continue;
-    const d = Math.sqrt(d2);
-    e.x = nx + (dx / d) * rad; e.y = ny + (dy / d) * rad;
+  pushFromTiles(room, e, rad);
+}
+/**
+ * Push a circle whose centre is on walkable ground out of the solid tiles it overlaps. Flat faces go first and corners
+ * second: the corner of a wall tile whose neighbour is also wall is not a corner at all, and treating it as one makes a
+ * circle that leans on the wall catch at every seam between tiles.
+ */
+function pushFromTiles(room, e, rad) {
+  let hit = false;
+  for (let pass = 0; pass < 2; pass++) {
+    const c0 = Math.floor((e.x - rad) / T), c1 = Math.floor((e.x + rad) / T);
+    const r0 = Math.floor((e.y - rad) / T), r1 = Math.floor((e.y + rad) / T);
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      if (walkable(tileCR(room, c, r))) continue;
+      const nx = clamp(e.x, c * T, c * T + T), ny = clamp(e.y, r * T, r * T + T);
+      const dx = e.x - nx, dy = e.y - ny, d2 = dx * dx + dy * dy;
+      if (d2 >= rad * rad || d2 < 0.0001) continue;
+      if (pass === 0 && dx !== 0 && dy !== 0) continue;
+      hit = true;
+      const d = Math.sqrt(d2);
+      e.x = nx + (dx / d) * rad; e.y = ny + (dy / d) * rad;
+    }
   }
+  return hit;
 }
 /** Is every tile within rad of (x, y) walkable? */
 export function clearAround(room, x, y, rad) {
@@ -1302,7 +1297,7 @@ const FLORA = {
   rime: { cap: '#bfeaff', dark: '#4a8ab0', glow: '#9adcff', stem: '#f4fdff', spot: '#ffffff', leaf: '#3a4a5a' },
   dunes: { cap: '#5a8aff', dark: '#2a3a9a', glow: '#6a90ff', stem: '#efe2c4', spot: '#ffd060', leaf: '#6a5438' },
   maw: { cap: '#ff6a8a', dark: '#a02040', glow: '#ff6a8a', stem: '#f4ead0', spot: '#c8ff4a', leaf: '#5a2430' },
-  lightless: { cap: '#e8e8ff', dark: '#6a6a8a', glow: '#d8d8ff', stem: '#44445a', spot: '#ffffff', leaf: '#22222a' },
+  lightless: { cap: '#9a9ac0', dark: '#4a4a68', glow: '#b8b8f0', stem: '#3a3a50', spot: '#dcdcf4', leaf: '#22222a' },
 };
 const floraCache = new Map();
 const FLORA_RES = 4, FLORA_W = 44, FLORA_H = 34, FLORA_K = 1.4;
@@ -1366,7 +1361,7 @@ function placeFlora(room, rng) {
     if (room.back && Math.hypot(room.back.x - x, room.back.y - y) < 150) continue;
     const v = (rng() * 4) | 0;
     room.props.push({ kind: 'flora', bid: B.id, v, x, y, sortY: y - 4, solid: false, r: 0, ph: rng() * 10, flip: rng() < 0.5 });
-    room.lights.push({ x: x + 8, y: y - 8, r: 120, color: P.glow, i: 0.6, flicker: 0.06, ph: rng() * 10 });
+    room.lights.push({ x: x + 8, y: y - 8, r: 120, color: P.glow, i: room.kind === 'hub' ? 0.6 : 0.38, flicker: 0.06, ph: rng() * 10 });
     placed++;
   }
 }
@@ -1537,11 +1532,13 @@ export function drawProp(c, p, room, time) {
     const f = floraImage(p.bid, p.v), P = FLORA[p.bid];
     c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(p.x, p.y + 1, 20, 7, 0, 0, TAU); c.fill();
     // the caps breathe light, each on its own beat (a halo behind them, so the caps keep their colour)
-    const k = FLORA_K, sx = p.flip ? -1 : 1;
+    // (softer below than in the Hearth: down there the foes should be the brightest things in the room)
+    const k = FLORA_K, sx = p.flip ? -1 : 1, quiet = room.kind === 'hub' ? 1 : 0.5;
     c.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < f.caps.length; i++) { const [cx, cy, w] = f.caps[i]; drawGlow(c, p.x + cx * k * sx, p.y + cy * k, w * 3.4 * k, P.glow, 0.36 + 0.16 * Math.sin(time * 1.7 + p.ph + i * 1.9)); }
+    for (let i = 0; i < f.caps.length; i++) { const [cx, cy, w] = f.caps[i]; drawGlow(c, p.x + cx * k * sx, p.y + cy * k, w * 3.4 * k, P.glow, (0.36 + 0.16 * Math.sin(time * 1.7 + p.ph + i * 1.9)) * quiet); }
     c.globalCompositeOperation = 'source-over';
     if (p.flip) { c.translate(p.x * 2, 0); c.scale(-1, 1); }
+    if (p.fade < 0.99) c.globalAlpha = p.fade;      // see-through while it hides a fighter (drawGlow resets the alpha)
     c.drawImage(f.img, p.x - (FLORA_W / 2) * k, p.y - (FLORA_H - 4) * k, FLORA_W * k, FLORA_H * k);
     return;
   }
@@ -1655,6 +1652,9 @@ export function drawDoor(c, d, room, time) {
     if (d.reward.elite) {
       c.fillStyle = B.wallDark; c.beginPath(); c.arc(x + 17, my - 14, 10, 0, TAU); c.fill();
       drawIcon(c, 'skull', x + 17, my - 14, 15, { glow: false });
+    } else if (d.reward.twist) {
+      c.fillStyle = B.wallDark; c.beginPath(); c.arc(x + 17, my - 14, 11, 0, TAU); c.fill();
+      drawIcon(c, d.reward.twist, x + 17, my - 14, 18, { glow: false });
     }
   }
 }

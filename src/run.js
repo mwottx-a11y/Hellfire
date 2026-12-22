@@ -18,10 +18,14 @@ import { WRATH_MAX } from './wrath.js';
 import { audio } from './audio.js';
 import { clearGore } from './gore.js';
 import { ui } from './ui.js';
+import { TWISTS, rollTwist, rollAffix, strewJars, deathRites } from './twists.js';
+import { saveRun, clearRun, savedRun, restoreFields } from './runsave.js';
 import { resetHeld } from './input.js';
 import { CIRCLES, CIRCLE_HP, CIRCLE_DMG, CIRCLE_GLASS, CIRCLE_BUDGET, realmOf, realmId, residentCircle } from './circles.js';
 
 export const ROOMS_PER_BIOME = 7;
+// how hard each realm hits, by Circle: a steady climb rather than a cliff at the third realm
+const REALM_DMG = [[0.8, 1.08, 1.28], [0.92, 1.12, 1.32], [0.95, 1.15, 1.35]];
 const circleOf = (run) => CIRCLES[run.circle || 0];
 
 // [type, weight, first room index in the realm where it may appear, max per wave]
@@ -64,21 +68,28 @@ export { enterHub };
 // ---------------------------------------------------------------------------------------------
 // Run setup
 // ---------------------------------------------------------------------------------------------
-export function startRun(circle = 0) {
-  const m = G.meta;
-  circle = Math.max(0, Math.min(circle | 0, (m.circle || 0), CIRCLES.length - 1));
-  residentCircle(circle, true);      // this Circle's Guardians and props; the others' sheets can go
-  ui.hideToast();                    // a Hearth hint must not follow Wick through the gate
-  m.runs++;
-  const pen = penanceMods(m.penance || 0);
-  G.run = {
+/** A fresh run state for this Circle, from what is equipped at the Hearth. */
+function newRun(circle) {
+  const m = G.meta, pen = penanceMods(m.penance || 0);
+  return {
     weapon: m.weapon, circle, biome: 0, room: 0, boons: {}, slots: {}, runes: [], anvils: 0, anvilOffered: -1,
     cinders: rank('purse') * 30, cindersEarned: 0, glass: 0, kills: 0, dmgDealt: 0, dmgTaken: 0, roomDmgTaken: 0, time: 0,
     secondWind: rank('second'), rerolls: rank('fated'), bonusHp: 0,
     hpScale: 1, dmgScale: 1, speedScale: 1, penance: m.penance || 0, pen,
     phase: 'intro', phaseT: 0, enc: null, spec: null, exits: [], won: false, rooms: 0, flowT: 0,
     memento: m.memento, wrath: m.memento === 'cage' ? WRATH_MAX : 0, wrathLock: 0, wrathActive: 0, wraths: 0, memOffered: -1, ward: false,
+    twist: null, chain: 0, chainT: -9, dodges: 0, resumed: 0,
   };
+}
+
+export function startRun(circle = 0) {
+  const m = G.meta;
+  circle = Math.max(0, Math.min(circle | 0, (m.circle || 0), CIRCLES.length - 1));
+  residentCircle(circle, true);      // this Circle's Guardians and props; the others' sheets can go
+  ui.hideToast();                    // a Hearth hint must not follow Wick through the gate
+  m.runs++;
+  clearRun();
+  G.run = newRun(circle);
   m.stats.weaponsUsed[m.weapon] = (m.stats.weaponsUsed[m.weapon] || 0) + 1;
   const token = MEMENTOS[m.memento];
   const firstPatron = token && token.patron ? token.patron : pickPatron();
@@ -86,7 +97,7 @@ export function startRun(circle = 0) {
   saveMeta();
   transition(() => {
     loadRoom({ kind: 'combat', reward: { type: 'boon', patron: firstPatron } });
-    recalcStats(true);
+    recalcStats(true); saveRun(0);
     const B0 = BIOMES[CIRCLES[circle].realms[0]];
     ui.banner(B0.name, circle ? 'Circle ' + CIRCLES[circle].num + ' · ' + CIRCLES[circle].name : B0.sub);
     ui.updateHud();
@@ -99,6 +110,27 @@ export function startRun(circle = 0) {
       m.seen.tut = true; saveMeta();
     }
   });
+}
+
+/** Pick up the saved descent where it was left. */
+export function resumeRun() {
+  const s = savedRun();
+  if (!s) return false;
+  residentCircle(s.circle, true);
+  ui.hideToast();
+  G.uiOpen = false; G.paused = false;
+  const run = G.run = restoreFields(newRun(s.circle), s);
+  run.pen = penanceMods(run.penance || 0);
+  G.mode = 'run';
+  transition(() => {
+    loadRoom(s.spec, s);
+    recalcStats(true);
+    const p = G.player;
+    p.hp = Math.min(p.stats.maxHp, s.hp); p.castCharges = Math.min(p.stats.castMax, s.cast === undefined ? 9 : s.cast);
+    ui.banner(BIOMES[realmId(run)].name, 'The descent continues');
+    ui.updateHud();
+  });
+  return true;
 }
 
 function rewardLook(r) {
@@ -148,7 +180,13 @@ function genExits(spec) {
     else if (t === 'glass') reward = { type: 'glass', amount: Math.round((14 + b * 8 + randInt(0, 4)) * k * CIRCLE_GLASS[run.circle]) };
     else reward = { type: t };
     reward.elite = elite;
-    out.push({ kind: elite ? 'elite' : 'combat', reward });
+    const ex = { kind: elite ? 'elite' : 'combat', reward };
+    // some plain chambers have a twist, shown on the door and paid a little better
+    if (!elite && i + b >= 1 && chance(0.27)) {
+      const tw = rollTwist();
+      if (!out.some((x) => x.twist === tw)) { ex.twist = tw; reward.twist = true; if (reward.amount) reward.amount = Math.round(reward.amount * 1.35); }
+    }
+    out.push(ex);
   }
   // once per realm, an Ember of Memory may wait behind one of the doors (always by the fourth chamber)
   const mem = nextMemory(realmOf(run));
@@ -161,16 +199,15 @@ function genExits(spec) {
   return shuffle(out);
 }
 
-function loadRoom(spec) {
+function loadRoom(spec, resume) {
   const run = G.run;
   clearCombat(); clearParticles(); clearGore(); clearAmbient(); G.interactables.length = 0;
-  run.spec = spec;
-  run.exits = genExits(spec);
-  run.rooms++;
+  run.spec = spec; run.twist = spec.twist || null; run.chain = 0;
+  if (!resume) { run.exits = genExits(spec); run.rooms++; }
   const b = run.biome, i = run.room;
   const c = run.circle, depth = b * ROOMS_PER_BIOME + i;
   run.hpScale = (1 + 0.07 * depth) * [1, 1.25, 1.55][b] * CIRCLE_HP[c] * run.pen.hp;
-  run.dmgScale = (1 + 0.035 * depth) * [0.8, 1.15, 1.45][b] * CIRCLE_DMG[c] * run.pen.dmg;
+  run.dmgScale = (1 + 0.03 * depth) * REALM_DMG[c][b] * CIRCLE_DMG[c] * run.pen.dmg;
   run.speedScale = run.pen.speed;
   run.roomDmgTaken = 0;
   run.ward = memento('key');
@@ -180,7 +217,7 @@ function loadRoom(spec) {
     const ex = run.exits[k];
     if (!ex) return;
     const look = rewardLook(ex.reward);
-    d.reward = { icon: look.icon, iconColor: look.iconColor, elite: ex.kind === 'elite' };
+    d.reward = { icon: look.icon, iconColor: look.iconColor, elite: ex.kind === 'elite', twist: ex.twist && TWISTS[ex.twist].icon };
     d.color = look.color; d.exit = ex; d.label = look.label;
   });
   // place the player at the southern entrance and walk them in
@@ -188,7 +225,7 @@ function loadRoom(spec) {
   if (!p || p.dead) p = createPlayer(room.spawn.x, room.spawn.y);
   p.x = room.spawn.x; p.y = room.spawn.y + 10; p.vx = p.vy = p.kx = p.ky = 0;
   p.state = 'idle'; p.atk = null; p.orbit = null; p.invuln = 0.6;
-  p.autoWalk = { x: room.spawn.x, y: room.spawn.y - 52, t: 0.7 };
+  p.autoWalk = { x: room.spawn.x, y: room.spawn.y - 52, t: 0.5 };
   for (const cp of p.cape) { cp.x = p.x; cp.y = p.y - 10; }
   snapCamera(p.x, p.y, 40);
   updateFlow(room, p.x, p.y);
@@ -199,12 +236,19 @@ function loadRoom(spec) {
   if (deep > G.meta.deepest) { G.meta.deepest = deep; }
   // quiet embers
   const resp = rank('respite');
-  if (resp && run.rooms > 1) healPlayer(Math.ceil(p.stats.maxHp * 0.03 * resp), true);
+  if (resp && run.rooms > 1 && !resume) healPlayer(Math.ceil(p.stats.maxHp * 0.03 * resp), true);
   run.phase = 'intro'; run.phaseT = 0;
   const boss = spec.kind === 'boss' || spec.kind === 'final';
-  if (spec.kind === 'combat' || spec.kind === 'elite') {
+  run.resumed = resume && spec.kind !== 'shop' ? resume.cleared || 0 : 0;
+  if (run.twist === 'jars') strewJars(room);
+  if (run.resumed) {
+    run.enc = null;                        // this chamber was already won before the game was closed
+    audio.music(realmId(run)); audio.setIntensity(0);
+  } else if (spec.kind === 'combat' || spec.kind === 'elite') {
     run.enc = buildEncounter(spec);
     audio.music(realmId(run)); audio.setIntensity(1);
+    const tw = TWISTS[run.twist];
+    if (tw) later(0.35, () => { ui.toast(tw.name, tw.desc, 2400); audio.sfx('uiSelect', { pitch: 0.8 }); });
   } else if (boss) {
     run.enc = { boss: true, waves: [], idx: 0, t: 0 };
     audio.music(null, { fade: 0.8 });
@@ -214,20 +258,23 @@ function loadRoom(spec) {
     if (spec.kind === 'shop') setupShop(room);
   }
   ui.updateHud();
+  if (!resume) saveRun(0);
 }
 
 function buildEncounter(spec) {
   const run = G.run, i = run.room, b = run.biome;
-  const budget = 5.8 + i * 1.6 + b * 4.4 + CIRCLE_BUDGET[run.circle] + (spec.kind === 'elite' ? 2 : 0) + run.penance * 0.8;
+  const tw = TWISTS[spec.twist] || {}, many = tw.count || 1;
+  const budget = (5.8 + i * 1.6 + b * 4.4 + CIRCLE_BUDGET[run.circle] + (spec.kind === 'elite' ? 2 : 0) + run.penance * 0.8) * (tw.budget || 1);
   const nw = b === 0 && i === 0 ? 2 : (i >= 3 && chance(0.35)) ? 4 : 3;
-  const roster = ROSTER[realmId(run)].filter((r) => i >= r[2]);
+  let roster = ROSTER[realmId(run)].filter((r) => i >= r[2]);
+  if (many > 1) roster = roster.filter((r) => ENEMIES[r[0]].cost <= 2.5);        // a swarm is made of small fry
   const waves = [];
   for (let w = 0; w < nw; w++) {
     let left = budget * (0.5 + 0.14 * w);
     const list = [], counts = {};
     let guard = 0;
     while (left >= 1 && guard++ < 40) {
-      const opts = roster.filter((r) => ENEMIES[r[0]].cost <= left + 0.3 && (counts[r[0]] || 0) < r[3]);
+      const opts = roster.filter((r) => ENEMIES[r[0]].cost <= left + 0.3 && (counts[r[0]] || 0) < r[3] * many && list.length < 11);
       if (!opts.length) break;
       const t = weighted(opts.map((r) => [r[0], r[1]]));
       counts[t] = (counts[t] || 0) + 1;
@@ -240,8 +287,12 @@ function buildEncounter(spec) {
   if (spec.kind === 'elite') {
     const opts = roster.filter((r) => ENEMIES[r[0]].cost >= 2.5 && r[0] !== 'lurker');
     const t = opts.length ? pick(opts)[0] : roster[0][0];
-    waves[waves.length - 1].unshift({ type: t, elite: true });
-    if (waves.length > 1 && chance(0.5)) waves[0].unshift({ type: opts.length ? pick(opts)[0] : t, elite: true });
+    waves[waves.length - 1].unshift({ type: t, elite: true, affix: rollAffix() });
+    if (waves.length > 1 && chance(0.5)) waves[0].unshift({ type: opts.length ? pick(opts)[0] : t, elite: true, affix: rollAffix() });
+  } else if (!spec.twist && i >= 2 && b + run.circle > 0 && chance(0.18)) {
+    // now and then a lone champion turns up uninvited
+    const opts = roster.filter((r) => ENEMIES[r[0]].cost <= 3.5 && r[0] !== 'lurker' && r[0] !== 'bloat');
+    if (opts.length) waves[waves.length - 1].unshift({ type: pick(opts)[0], elite: true, affix: rollAffix() });
   }
   return { waves, idx: 0, t: 0 };
 }
@@ -252,7 +303,7 @@ function spawnWave(list) {
   list.forEach((s, k) => {
     const pt = randomFloorPoint(room, (x, y) => dist(x, y, p.x, p.y) > 170 && !pts.some((q) => dist(q.x, q.y, x, y) < 44), 80);
     pts.push(pt);
-    spawnEnemy(s.type, pt.x, pt.y, { elite: s.elite, delay: 0.65 + k * 0.07 });
+    spawnEnemy(s.type, pt.x, pt.y, { elite: s.elite, affix: s.affix, delay: 0.6 + k * 0.06 });
   });
 }
 
@@ -270,15 +321,16 @@ export function updateRun(dt) {
   const enc = run.enc;
   switch (run.phase) {
     case 'intro':
-      if (run.phaseT > 0.75) {
-        if (enc && enc.boss) startBossIntro();
+      if (run.phaseT > 0.5) {
+        if (run.resumed === 1) { run.phase = 'cleared'; run.phaseT = 0; }
+        else if (enc && enc.boss) startBossIntro();
         else if (enc) { run.phase = 'fight'; run.phaseT = 0; }
         else { run.phase = 'doors'; openDoors(true); }
       }
       break;
     case 'bossintro':
       p.lock = 0.2;
-      if (run.phaseT > 2.6) { run.phase = 'fight'; run.phaseT = 0; }
+      if (run.phaseT > run.introDur) { run.phase = 'fight'; run.phaseT = 0; }
       break;
     case 'fight': {
       if (p.dead) break;
@@ -286,7 +338,7 @@ export function updateRun(dt) {
       if (enc.boss) {
         if (enc.bossDead) {
           enc.deadT += dt;
-          if (enc.deadT > 2.4 && G.enemies.length === 0) { run.phase = 'cleared'; run.phaseT = 0; bossCleared(); }
+          if (enc.deadT > 2.1 && G.enemies.length === 0) { run.phase = 'cleared'; run.phaseT = 0; bossCleared(); }
         }
         break;
       }
@@ -297,7 +349,7 @@ export function updateRun(dt) {
       break;
     }
     case 'cleared':
-      if (run.phaseT > 0.9) { run.phase = 'reward'; spawnReward(run.spec.reward); }
+      if (run.phaseT > 0.6) { run.phase = 'reward'; spawnReward(run.spec.reward); }
       break;
     case 'reward': break;
     case 'doors':
@@ -312,6 +364,7 @@ export function updateRun(dt) {
 
 function roomCleared() {
   const p = G.player;
+  saveRun(1);
   audio.sfx('roomClear'); audio.setIntensity(0);
   slowmo(0.55, 0.25); flash('#ffffff', 0.22);
   for (const pr of G.projectiles) if (pr.team === 'enemy') pr.dead = true;
@@ -320,7 +373,7 @@ function roomCleared() {
   if (heal) later(0.5, () => healPlayer(heal));
   // every cleared chamber pays a little soulglass, so even a short descent buys progress
   const b = G.run.biome;
-  later(0.7, () => addGlass([4, 5, 7][b] * CIRCLE_GLASS[G.run.circle] * (G.run.spec.kind === 'elite' ? 2 : 1)));
+  later(0.7, () => addGlass([4, 5, 7][b] * CIRCLE_GLASS[G.run.circle] * (G.run.spec.kind === 'elite' ? 2 : G.run.twist ? 1.5 : 1)));
   if (G.run.roomDmgTaken === 0 && G.run.spec.kind !== 'shop') G.meta.stats.flawless++;
   if (G.run.roomDmgTaken === 0 && G.run.spec.kind !== 'shop') later(0.4, () => {
     floatText(...up(p.x, p.y, 70), 'FLAWLESS', '#ffd166', 16, { dur: 1.2 }); for (let i = 0; i < 6; i++) spawnPickup('cinder', p.x, p.y, 1);
@@ -331,14 +384,21 @@ function roomCleared() {
 function spawnReward(r) {
   const room = G.room;
   const look = rewardLook(r);
-  const pt = nearestFloor(room, room.cx, room.cy);
+  // a few steps from Wick, on the way to the doors, so the walk is never wasted
+  const p = G.player, open = room.doors.filter((d) => d.exit);
+  let pt = nearestFloor(room, room.cx, room.cy);
+  if (open.length) {
+    const dx = open.reduce((n, d) => n + d.x, 0) / open.length, dy = open[0].y + 60, L = dist(p.x, p.y, dx, dy) || 1, k = clamp(110 / L, 0, 0.75);
+    pt = nearestFloor(room, p.x + (dx - p.x) * k, p.y + (dy - p.y) * k);
+    if (dist(pt.x, pt.y, p.x, p.y) < 36) pt = nearestFloor(room, room.cx, room.cy);
+  }
   audio.sfx('boonOffer', { volume: 0.7 });
   fx.ring(pt.x, pt.y, 10, 90, look.color, 0.5, 6, true);
   flashLight(pt.x, pt.y, 260, look.color, 0.5);
   G.interactables.push({
     kind: 'reward', x: pt.x, y: pt.y, r: 30, auto: true, icon: look.icon, iconColor: look.iconColor, color: look.color, born: G.time, sortY: pt.y, draw: drawRewardOrb,
     use(it) {
-      if (G.time - it.born < 0.45) return;
+      if (G.time - it.born < 0.25) return;
       it.dead = true;
       sparks(...up(it.x, it.y, 24), 16, look.color, 320);
       giveReward(r, () => { G.run.phase = 'doors'; openDoors(); });
@@ -362,7 +422,7 @@ function giveReward(r, done) {
   const run = G.run, p = G.player;
   const finish = () => { recalcStats(); ui.updateHud(); done && done(); };
   switch (r.type) {
-    case 'boon': offerBoon(r.patron, r.elite ? 0.3 : 0, finish); break;
+    case 'boon': offerBoon(r.patron, r.elite ? 0.3 : r.twist ? 0.12 : 0, finish); break;
     case 'kindling': {
       const choices = rollKindlingChoices();
       if (!choices.length) { run.cinders += 40; floatText(...up(p.x, p.y, 60), '+40 cinders', '#ffb347', 15); finish(); break; }
@@ -383,6 +443,7 @@ function giveReward(r, done) {
       finish();
     }); break;
     case 'heart': run.bonusHp += 25; recalcStats(); healPlayer(25); audio.sfx('levelUp'); floatText(...up(p.x, p.y, 74), '+25 MAX HEALTH', '#ff7a8a', 16, { dur: 1.3 }); finish(); break;
+    case 'boss': offerBoon(pickPatron(), 0.6, finish); break;      // a Guardian's ember: a boon with far better odds
     default: finish();
   }
 }
@@ -405,6 +466,7 @@ function openDoors(quiet) {
   let any = false;
   for (const d of room.doors) if (d.exit) { d.open = true; any = true; }
   if (any && !quiet) { audio.sfx('door'); shake(3); }
+  if (any) saveRun(2);
   ui.updateHud();
 }
 
@@ -419,7 +481,7 @@ function useDoor(d) {
     if (wasBoss) { run.biome++; run.room = 0; } else run.room++;
     loadRoom(ex);
     if (wasBoss) { const B = BIOMES[realmId(run)]; ui.banner(B.name, B.sub); }
-  });
+  }, 0.52);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -431,12 +493,15 @@ function startBossIntro() {
   const id = circleOf(run).bosses[run.biome];
   const pos = nearestFloor(room, room.cx, room.cy - 90);
   const boss = spawnBoss(id, pos.x, pos.y);
-  boss.spawnT = 1.5; boss.spawnDur = 1.5;
+  // the full introduction the first time; a brisk one for a Guardian you have met
+  const met = (G.meta.stats.bossMeets[id] || 0) > 0;
+  run.introDur = met ? 1.35 : 2.6;
+  boss.spawnT = boss.spawnDur = met ? 0.95 : 1.5;
   audio.sfx('bossRoar');
   audio.music(circleOf(run).bossMusic[run.biome], { fade: 0.4 }); audio.setIntensity(1);
   shake(10);
   onBossMet(id);
-  ui.bossIntro(Object.assign({}, BOSSES[id], { quote: bossQuote(id, BOSSES[id].quote) }));
+  ui.bossIntro(Object.assign({}, BOSSES[id], { quote: bossQuote(id, BOSSES[id].quote) }), met ? 1500 : 2700);
   ui.updateHud();
 }
 
@@ -445,6 +510,7 @@ hooks.onEnemyKilled = (e) => {
   if (!run) return;
   G.meta.kills++;
   if (e.elite) addGlass(3, e.x, e.y);
+  deathRites(e, spawnEnemy);
   if (e.boss) {
     run.enc.bossDead = true; run.enc.deadT = 0;
     audio.sfx('bossDeath'); audio.music(null, { fade: 0.6 });
@@ -462,12 +528,14 @@ hooks.onEnemyKilled = (e) => {
 function bossCleared() {
   const run = G.run, p = G.player;
   G.boss = null;
+  if (run.spec.kind !== 'final') saveRun(1);
   addGlass([35, 55, 120][run.biome] * CIRCLE_GLASS[run.circle]);
   healPlayer(Math.round(p.stats.maxHp * 0.3));
   ui.updateHud();
   const id = circleOf(run).bosses[run.biome];
   if (run.spec.kind === 'final') {
     run.won = true;
+    clearRun();
     audio.music('victory');
     const m = G.meta, c = run.circle;
     m.wins++; m.lastResult = 'win'; m.seen.winTalk = false;
@@ -488,6 +556,7 @@ function bossCleared() {
 
 hooks.onPlayerDeath = () => {
   const run = G.run;
+  clearRun();
   audio.sfx('playerDeath'); audio.music('death', { fade: 0.3 });
   slowmo(1.4, 0.15); flash('#ff1030', 0.6); shake(18);
   const p = G.player;
@@ -566,4 +635,10 @@ function setupShop(room) {
 
 hooks.startRun = startRun;
 hooks.enterHub = enterHub;
-hooks.abandonRun = () => { if (G.run && !G.run.won) { G.meta.lastResult = 'death'; saveMeta(); } transition(() => enterHub('abandon')); };
+hooks.resumeRun = resumeRun;
+hooks.onCloseCall = () => {
+  if (G.meta.seen.dodge) return;
+  G.meta.seen.dodge = true; saveMeta();
+  later(0.5, () => ui.toast('Close call!', 'Dash through a blow and your next strike is a sure critical', 3800));
+};
+hooks.abandonRun = () => { clearRun(); if (G.run && !G.run.won) { G.meta.lastResult = 'death'; saveMeta(); } transition(() => enterHub('abandon')); };

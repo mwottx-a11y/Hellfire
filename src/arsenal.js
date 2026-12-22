@@ -24,9 +24,9 @@ const solidAt = (x, y) => { const r = G.room, k = tileAt(r, x, y); return k === 
 // Pyrelance: long thrusts, a lunging finisher, and a spear hurled to burst where it lands.
 // ---------------------------------------------------------------------------------------------
 const SPEAR = [
-  { dur: 0.24, hitAt: 0.075, dmg: 17, range: 124, arc: 0.6, lunge: 18, knock: 110 },
-  { dur: 0.24, hitAt: 0.075, dmg: 17, range: 124, arc: 0.6, lunge: 18, knock: 110 },
-  { dur: 0.42, hitAt: 0.15, dmg: 38, range: 158, arc: 0.66, lunge: 72, knock: 380, heavy: true },
+  { dur: 0.24, hitAt: 0.075, dmg: 19, range: 124, arc: 0.6, lunge: 18, knock: 110 },
+  { dur: 0.24, hitAt: 0.075, dmg: 19, range: 124, arc: 0.6, lunge: 18, knock: 110 },
+  { dur: 0.42, hitAt: 0.15, dmg: 42, range: 158, arc: 0.66, lunge: 72, knock: 380, heavy: true },
 ];
 
 const spear = {
@@ -333,8 +333,8 @@ function drawArrow(c, pr) {
 // Anvilfall: slow, crushing swings that shake the floor, and a leap that lands like a falling anvil.
 // ---------------------------------------------------------------------------------------------
 const HAMMER = [
-  { dur: 0.54, hitAt: 0.28, dmg: 44, range: 96, arc: 1.7, lunge: 30, knock: 380, smash: true },
-  { dur: 0.5, hitAt: 0.22, dmg: 38, range: 106, arc: 2.7, lunge: 26, knock: 440, sweep: true },
+  { dur: 0.54, hitAt: 0.28, dmg: 46, range: 96, arc: 1.7, lunge: 30, knock: 380, smash: true },
+  { dur: 0.5, hitAt: 0.22, dmg: 40, range: 106, arc: 2.7, lunge: 26, knock: 440, sweep: true },
 ];
 const hammer = {
   specialCd: 5, comboLen: 2, atkMove: 0.15, specMove: 0, aimRange: 240, lockDash: true,

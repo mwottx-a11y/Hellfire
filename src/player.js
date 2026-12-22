@@ -17,9 +17,9 @@ import { doWrath, updateWrath, WRATH_MAX } from './wrath.js';
 import { memento } from './meta.js';
 
 const BLADE = [
-  { dur: 0.25, hitAt: 0.07, dmg: 20, range: 84, arc: 2.1, lunge: 26, knock: 130, dir: 1 },
-  { dur: 0.25, hitAt: 0.07, dmg: 22, range: 84, arc: 2.1, lunge: 26, knock: 130, dir: -1 },
-  { dur: 0.42, hitAt: 0.15, dmg: 42, range: 104, arc: 1.25, lunge: 62, knock: 420, dir: 1, heavy: true },
+  { dur: 0.25, hitAt: 0.07, dmg: 22, range: 84, arc: 2.1, lunge: 26, knock: 130, dir: 1 },
+  { dur: 0.25, hitAt: 0.07, dmg: 24, range: 84, arc: 2.1, lunge: 26, knock: 130, dir: -1 },
+  { dur: 0.42, hitAt: 0.15, dmg: 46, range: 104, arc: 1.25, lunge: 62, knock: 420, dir: 1, heavy: true },
 ];
 const FIST = { dur: 0.15, hitAt: 0.045, dmg: 10, range: 58, arc: 1.8, lunge: 16, knock: 60 };
 const FIST_END = { dur: 0.26, hitAt: 0.08, dmg: 24, range: 66, arc: 1.9, lunge: 30, knock: 340, heavy: true };
@@ -32,7 +32,7 @@ export function createPlayer(x, y) {
     hp: 100, stats: {}, invuln: 0, hurtT: 0, dead: false, deadT: 0,
     dashCharges: 1, dashRegen: 0, dashLock: 0, dashDir: 0, dashHit: null, dashTrail: 0, dashFrom: null,
     castCharges: 2, castRegen: 0, specialCd: 0,
-    umbral: 0, staticT: 2, orbit: null, hazT: 0,
+    dodgeT: 0, riposteT: 0, umbral: 0, staticT: 2, orbit: null, hazT: 0,
     runPhase: 0, cape: [], ghostT: 0, stepT: 0, swingVis: 0, swingDir: 1, punchSide: 1,
     prompt: null, autoWalk: null, lock: 0,
   };
@@ -56,6 +56,7 @@ export function recalcStats(fill) {
   s.castRegen = 3.4 / (memento('shell') ? 1.35 : 1);
   s.wrathRate = (1 + val('s_thunder') / 100) * (memento('note') ? 1.3 : 1) * (1 + rank('banked') * 0.1);
   s.dashMax = 1 + rank('swift');
+  s.dashRegen = memento('hand') ? 0.47 : 0.72;
   s.castMax = 2 + rank('reservoir');
   const w = weapon();
   s.specialCd = (ARSENAL[w] ? ARSENAL[w].specialCd : w === 'chakram' ? 7 : 3) * (hasRune('r_swift') ? 0.65 : 1);
@@ -399,7 +400,7 @@ function startDash() {
   p.state = 'dash'; p.stateT = 0;
   p.dashDir = p.moving ? p.moveAng : p.aim;
   p.aim = p.dashDir;
-  p.invuln = Math.max(p.invuln, 0.27);
+  p.invuln = Math.max(p.invuln, 0.27); p.dodgeT = 0.24;
   p.dashHit = new Set(); p.dashTrail = 0; p.dashFrom = { x: p.x, y: p.y };
   p.atk = null;
   audio.sfx('dash');
@@ -442,13 +443,13 @@ export function updatePlayer(dt) {
   const p = G.player, room = G.room, s = p.stats;
   if (!p) return;
   if (p.dead) { p.deadT += dt; updateCape(p, dt); return; }
-  p.invuln -= dt; p.hurtT -= dt; p.specialCd -= dt; p.dashLock -= dt; p.umbral -= dt; p.lock -= dt; p.dsT -= dt;
+  p.invuln -= dt; p.hurtT -= dt; p.specialCd -= dt; p.dashLock -= dt; p.umbral -= dt; p.lock -= dt; p.dsT -= dt; p.dodgeT -= dt; p.riposteT -= dt;
   if (p.state !== 'special') p.lift = 0;
   // squash-and-stretch: a hop of anticipation on each swing, flattened into a smear while dashing
   if (p.sqState !== p.state) { if (p.state === 'attack' || p.state === 'special') kick(p, 3); p.sqState = p.state; }
   springSq(p, dt, p.state === 'dash' ? 0.22 : 0);
   // recharge
-  if (p.dashCharges < s.dashMax) { p.dashRegen += dt; if (p.dashRegen >= (memento('hand') ? 0.47 : 0.72)) { p.dashRegen = 0; p.dashCharges++; if (hooks.onHud) hooks.onHud(); } } else p.dashRegen = 0;
+  if (p.dashCharges < s.dashMax) { p.dashRegen += G.run && !G.enemies.length ? dt * 1.8 : dt; if (p.dashRegen >= s.dashRegen) { p.dashRegen = 0; p.dashCharges++; if (hooks.onHud) hooks.onHud(); } } else p.dashRegen = 0;
   if (p.castCharges < s.castMax) { p.castRegen -= dt; if (p.castRegen <= 0) { p.castCharges++; p.castRegen = p.castCharges < s.castMax ? s.castRegen : 0; if (hooks.onHud) hooks.onHud(); } }
   if (p.comboT > 0) { p.comboT -= dt; if (p.comboT <= 0) p.combo = 0; }
 
@@ -558,7 +559,9 @@ export function updatePlayer(dt) {
   updateOrbit(dt);
   updateWrath(dt);
 
-  // --- movement ---
+  // --- movement (a brisker walk once the chamber is won) ---
+  const calm = G.run && !G.enemies.length && G.run.phase !== 'fight' && G.run.phase !== 'bossintro';
+  if (calm) speedMul *= 1.28;
   const tvx = mx * s.speed * speedMul, tvy = my * s.speed * speedMul;
   const k = damp(p.moving ? 22 : 16, dt);
   p.vx = lerp(p.vx, tvx, k); p.vy = lerp(p.vy, tvy, k);
@@ -652,12 +655,21 @@ export function drawPlayer(c) {
   } else if (p.invuln > 0 && p.state !== 'dash' && !hurt && Math.sin(t * 40) > 0.2) c.globalAlpha = 0.55;
   const lift = p.lift || 0;
   shadow(c, x, y + 1, 13 * (1 - lift / 200), 5.5 * (1 - lift / 200), 0.4);
+  // a warm ring at Wick's feet while foes are about, so the eye finds the hero first in a crowd
+  if (G.enemies.length && !p.dead) {
+    const near = p.riposteT > 0;
+    c.globalCompositeOperation = 'lighter';
+    c.strokeStyle = near ? '#fff3c4' : '#ffb35a'; c.lineWidth = near ? 2.4 : 1.6; c.globalAlpha = near ? 0.9 : 0.5;
+    c.beginPath(); c.ellipse(x, y + 1, 18, 9.4, 0, 0, TAU); c.stroke();
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  }
   // the whole figure, weapon and all, squashes about the feet
   const sq = p.sq || 0;
   c.save(); c.translate(x, y); c.scale(sqX(sq), sqY(sq)); c.translate(-x, -y);
   if (lift) { c.save(); c.translate(0, -lift); }
   // aura when empowered
   if (p.umbral > 0) { c.globalCompositeOperation = 'lighter'; drawGlow(c, x, y - 18, 34, '#b06bff', 0.45 + 0.15 * Math.sin(t * 14)); c.globalCompositeOperation = 'source-over'; }
+  if (p.riposteT > 0) { c.globalCompositeOperation = 'lighter'; drawGlow(c, x, y - 18, 32, '#ffe9b0', 0.4 + 0.2 * Math.sin(t * 20)); c.globalCompositeOperation = 'source-over'; }
   // weapon behind the body when it points up/away
   const wAng = weaponAngle(p, w);
   const behind = Math.sin(wAng) < -0.25;

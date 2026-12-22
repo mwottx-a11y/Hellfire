@@ -2,7 +2,7 @@
 import { SPRITES } from './spritedata.js';
 import { LAZY_SHEETS } from './circles.js';
 import { G, hooks } from './state.js';
-import { clamp, damp, rand, lerp } from './util.js';
+import { clamp, damp, rand, lerp, shade } from './util.js';
 import {
   initGfx, ctx, canvas, applyCamera, applyGround, applyBillboard, viewBounds, setMaxDpr, getMaxDpr,
   updateParticles, drawParticles, updateEffects, drawEffects, updateTexts, drawTexts,
@@ -31,6 +31,8 @@ import * as combatMod from './combat.js';
 import * as enemiesMod from './enemies.js';
 import * as bossesMod from './bosses.js';
 import * as spritesMod from './sprites.js';
+import { TWISTS } from './twists.js';
+import { touchRun } from './runsave.js';
 
 let started = false;
 let lastT = 0;
@@ -56,9 +58,10 @@ function boot() {
   ui.showHud(false);
   G.uiOpen = true;
 
-  ui.title(() => {
+  ui.title((cont) => {
     started = true;
-    enterHub('boot');
+    if (!(cont && hooks.resumeRun())) enterHub('boot');
+    else ui.showHud(true);
     audio.sfx('boonGet', { volume: 0.6 });
   }, () => {
     audio.init();
@@ -67,7 +70,9 @@ function boot() {
     audio.resume();
   }, spritesReady);
 
+  window.addEventListener('pagehide', touchRun);
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) touchRun();
     if (document.hidden) {
       audio.suspend();
       if (started && G.run && !G.uiOpen && !G.player.dead) ui.pause();
@@ -75,7 +80,9 @@ function boot() {
   });
   window.addEventListener('blur', () => { if (started && G.run && !G.uiOpen && G.player && !G.player.dead && input.touch) ui.pause(); });
 
-  window.__game = { G, ui, audio, hooks, input, boons: boonsMod, combat: combatMod, enemies: enemiesMod, bosses: bossesMod, sprites: spritesMod, perf };
+  window.__game = { G, ui, audio, hooks, input, boons: boonsMod, combat: combatMod, enemies: enemiesMod, bosses: bossesMod, sprites: spritesMod, perf,
+    // balance tests: advance the game by fixed ticks without drawing (set G.debug.sim so the frame loop stands aside)
+    tick(dt, n = 1) { for (let i = 0; i < n; i++) { G.real += dt; step(dt); updateTransition(dt); ui.frame(); } } };
   requestAnimationFrame(frame);
 }
 
@@ -92,7 +99,7 @@ function frame(now) {
   if (!lastT) lastT = now;
   const rawDt = (now - lastT) / 1000;
   lastT = now;
-  if (document.hidden) return;
+  if (document.hidden || G.debug.sim) return;
   const realDt = Math.min(0.05, Math.max(0, rawDt));
   G.real += realDt;
 
@@ -206,6 +213,16 @@ function push(x, y, kind, o) {
 }
 const byDepth = (a, b) => a.d - b.d;
 
+/** Ease a tall thing toward see-through while Wick, or a foe near Wick, stands behind it. h: its height on screen. */
+function veil(o, h, p, wx = o.cx, wy = o.cy, w = 40) {
+  const ox = isoX(wx, wy), oy = isoY(wx, wy), od = wy - wx;
+  const hides = (x, y) => y - x < od - 4 && Math.abs(isoX(x, y) - ox) < w && oy - isoY(x, y) < h && oy - isoY(x, y) > -6;
+  let hid = !p.dead && hides(p.x, p.y);
+  if (!hid) for (const e of G.enemies) if (!e.dead && !(e.spawnT > 0) && Math.abs(e.x - p.x) + Math.abs(e.y - p.y) < 420 && hides(e.x, e.y)) { hid = true; break; }
+  if (o.fade === undefined) o.fade = 1;
+  o.fade += ((hid ? 0.36 : 1) - o.fade) * 0.14;
+}
+
 function render(fade) {
   const room = G.room, p = G.player, t = G.time, B = room.biome;
   const c = ctx;
@@ -242,10 +259,14 @@ function render(fade) {
     const it = live[i], o = it.o;
     switch (it.kind) {
       case 0:
+        veil(o, 105, p);
+        if (o.fade < 0.99) c.globalAlpha = o.fade;
         if (o.spr && spritesMod.spriteReady(o.spr)) { applyBillboard(c, o.cx, o.cy); spritesMod.drawSprite(c, o.spr, o.frame, 2, o.cx, o.cy); }
         else { applyCamera(c); c.drawImage(o.sprite, o.sx, o.sy, o.sw, o.sh); }
         break;
-      case 1: applyBillboard(c, o.x, o.y, o.h || 0); drawProp(c, o, room, t); break;
+      case 1:
+        if (o.kind === 'flora' && room.kind !== 'hub') { veil(o, 40, p, o.x, o.y, 30); if (o.fade < 0.99) c.globalAlpha = o.fade; }
+        applyBillboard(c, o.x, o.y, o.h || 0); drawProp(c, o, room, t); c.globalAlpha = 1; break;
       case 2: applyBillboard(c, o.x, o.y); o.draw(c, o, t); break;
       case 3: applyBillboard(c, o.x, o.y); drawEnemy(c, o); break;
       case 4: applyBillboard(c, o.x, o.y); drawPickup(c, o); break;
@@ -265,7 +286,7 @@ function render(fade) {
   addRoomLights(room, t);
   if (!p.dead) light(...up(p.x, p.y, 16), 310, '#ffb070', 1);
   else light(...up(p.x, p.y, 16), 250 * Math.max(0.25, 1 - p.deadT * 0.5), '#ff7040', 0.8);
-  for (const e of G.enemies) if (!e.dead && !(e.spawnT > 0)) light(...up(e.x, e.y, e.r), e.boss ? 240 : e.r * 4.2 + 30, e.boss || e.elite ? e.color : null, e.boss ? 0.9 : 0.55);
+  for (const e of G.enemies) if (!e.dead && !(e.spawnT > 0)) light(...up(e.x, e.y, e.r), e.boss ? 240 : e.r * 5 + 34, e.boss || e.elite ? e.color : null, e.boss ? 0.9 : 0.72);
   for (const pr of G.projectiles) light(...up(pr.x, pr.y, PROJ_LIFT), 70, pr.color || null, 0.6);
   for (const tg of G.telegraphs) { if (tg.shape === 'line') continue; light(tg.x, tg.y, (tg.r || 60) * 1.5, null, 0.5); }
   goreLights();
@@ -320,6 +341,16 @@ function drawPointers(c) {
 /** Small name plates over hub stations and the price/name of shop wares, so the world explains itself. */
 function drawLabels(c) {
   let any = false;
+  // open doors say what waits behind them, written at the threshold where the HUD never covers it
+  if (G.mode === 'run' && G.run && G.run.phase === 'doors' && !G.trans) for (const d of G.room.doors) {
+    if (!d.open || !d.exit || !d.label) continue;
+    const tw = TWISTS[d.exit.twist], sub = tw ? tw.name : d.exit.kind === 'elite' ? 'Elite' : '';
+    const x = isoX(d.x, d.y), y = isoY(d.x, d.y) + 13;
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = 'rgba(8,4,10,0.9)';
+    c.font = '700 10px Cinzel, serif';
+    c.strokeText(d.label.toUpperCase(), x, y); c.fillStyle = shade(d.color || '#ffe9b0', 0.35); c.fillText(d.label.toUpperCase(), x, y);
+    if (sub) { c.font = '700 9px Cinzel, serif'; c.strokeText(sub.toUpperCase(), x, y + 12); c.fillStyle = tw ? tw.color : '#ff8a7a'; c.fillText(sub.toUpperCase(), x, y + 12); }
+  }
   for (const it of G.interactables) {
     if (it.dead || !it.title) continue;
     if (!any) { any = true; c.font = "700 10px Cinzel, serif"; c.textAlign = 'center'; c.textBaseline = 'middle'; }

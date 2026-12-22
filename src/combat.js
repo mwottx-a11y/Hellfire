@@ -8,8 +8,9 @@ import { blocksProjectile, outOfRoom, tileAt, HAZARD } from './world.js';
 import { audio } from './audio.js';
 import { vibrate } from './input.js';
 import { addWrath } from './wrath.js';
-import { memento, rank } from './meta.js';
+import { memento, rank, WEAPONS } from './meta.js';
 import { goreHit, goreKill, gorePlayerHurt } from './gore.js';
+import { affixHurt } from './twists.js';
 
 export const BURN_DPS = 5;         // per stack
 export const MAX_BURN = 8;
@@ -185,11 +186,13 @@ export function damageEnemy(e, amount, o = {}) {
     if (e.chill > 0 && has('duo_snow')) { dmg *= 1 + val('duo_snow') / 100; addChill(e, 1.5); }
     if (has('duo_wild')) addBurn(e, 1);
   }
-  // crits
+  // crits (a blow struck just after a close call always lands one)
   let crit = false;
+  const riposte = direct && p && (p.riposteT > 0 || p.riposteAt === G.time);
+  if (riposte && p.riposteT > 0) { p.riposteT = 0; p.riposteAt = G.time; audio.sfx('dashStrike', { volume: 0.8, pitch: 1.3 }); }
   if (direct || (kind === 'bolt' && has('duo_black'))) {
     let cc = (p ? p.stats.crit : 0) + (o.critBonus || 0) + (kind === 'bolt' ? val('duo_black') / 100 : 0);
-    crit = o.crit || chance(cc);
+    crit = o.crit || riposte || chance(cc);
     if (crit) dmg *= (p ? p.stats.critMult : 1.6);
   }
   dmg = Math.max(1, Math.round(dmg));
@@ -246,6 +249,7 @@ export function damageEnemy(e, amount, o = {}) {
   }
   if (!o.noProc && o.slot) procSlot(o.slot, e, o);
   if (e.onHurt) e.onHurt(e, dmg, o);
+  if (e.coins > 0 && direct) affixHurt(e);
   return dmg;
 }
 
@@ -331,6 +335,10 @@ export function killEnemy(e, o = {}) {
   if (run) {
     run.kills++;
     const st = G.meta.stats; st.kills = (st.kills || 0) + 1;
+    // an unbroken string of kills stokes the Wrath, and a long one shakes loose a little health
+    run.chain = G.time - (run.chainT || -9) < 1.4 ? (run.chain || 0) + 1 : 1; run.chainT = G.time;
+    if (run.chain >= 3) addWrath(2);
+    if (run.chain === 5 || run.chain > 5 && run.chain % 4 === 1) spawnPickup('heal', e.x, e.y, 4);
     if (has('b_gorge')) healPlayer(Math.round(val('b_gorge')), true);
   }
   const col = e.color || '#ff7a2a';
@@ -367,8 +375,26 @@ export function killEnemy(e, o = {}) {
 // ---------------------------------------------------------------------------------------------
 // Player damage / healing
 // ---------------------------------------------------------------------------------------------
+const NEAR = ['CLOSE CALL!', 'MISSED ME!', 'TOO SLOW!', 'NOT TODAY!', 'NEARLY SNUFFED!'];
+let nearT = 0, nearSlowT = 0;
+/** Dashing through a blow that would have landed: a heartbeat of slow motion, a little Wrath, and a sure critical to answer with. */
+function closeCall(p) {
+  if (G.mode !== 'run' || nearT > G.time) return;
+  nearT = G.time + 0.9; p.dodgeT = 0;
+  p.riposteT = 1.6;
+  if (G.run) G.run.dodges = (G.run.dodges || 0) + 1;
+  addWrath(8);
+  audio.sfx('dashStrike', { volume: 0.5, pitch: 1.7 }); audio.sfx('coin', { volume: 0.5, pitch: 1.6 });
+  fx.ring(...up(p.x, p.y, 16), 8, 62, '#fff3c4', 0.28, 4);
+  sparks(...up(p.x, p.y, 16), 8, '#ffe9b0', 260);
+  floatText(...up(p.x, p.y, 62), NEAR[(Math.random() * NEAR.length) | 0], '#fff3c4', 18, { dur: 0.95 });
+  vibrate(12);
+  if (nearSlowT <= G.time) { nearSlowT = G.time + 2; slowmo(0.26, 0.3); }
+  if (hooks.onCloseCall) hooks.onCloseCall();
+}
 export function damagePlayer(amount, o = {}) {
   const p = G.player;
+  if (p && p.dodgeT > 0 && !o.hazard) closeCall(p);
   if (!p || p.dead || p.invuln > 0 || G.debug.god && !o.force) return false;
   if (G.mode !== 'run') return false;
   if (G.run && G.run.ward) {
@@ -382,7 +408,10 @@ export function damagePlayer(amount, o = {}) {
     return true;
   }
   let dmg = amount * (1 - val('i_comfort') / 100) * (1 - rank('hide') * 0.04);
+  // close-quarters weapons brace you while you swing: standing your ground is a real choice, not just a risk
+  if ((p.state === 'attack' || p.state === 'special') && G.run && WEAPONS[G.run.weapon].melee) dmg *= 0.72;
   dmg = Math.max(1, Math.round(dmg));
+  if (G.debug.onHurt) G.debug.onHurt(dmg, o);
   addWrath(dmg * 0.8);
   p.hp -= dmg;
   p.invuln = o.hazard ? 0.55 : 0.75;
@@ -549,7 +578,7 @@ export function updateProjectiles(dt) {
     if (!p.ghost && (blocksProjectile(room, p.x, p.y) || outOfRoom(room, p.x, p.y))) { killProjectile(p, true); continue; }
     if (p.team === 'enemy') {
       if (pl && !pl.dead && dist2(p.x, p.y, pl.x, pl.y) < (p.r + pl.r * 0.75) ** 2) {
-        if (pl.invuln > 0) { if (pl.state === 'dash') continue; }
+        if (pl.invuln > 0) { if (pl.dodgeT > 0) closeCall(pl); if (pl.state === 'dash') continue; }
         if (damagePlayer(p.dmg, { x: p.x - p.vx * 0.1, y: p.y - p.vy * 0.1 })) killProjectile(p, true);
       }
     } else {

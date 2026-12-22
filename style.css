@@ -277,5 +277,8 @@ button.row { width: 100%; text-align: left; touch-action: manipulation; }
 #btn-begin { font: 700 clamp(15px, calc(4 * var(--vmin)), 20px) 'Cinzel', serif; letter-spacing: 0.3em; text-transform: uppercase; color: #fff3de; padding: 16px 34px; border: 1px solid var(--gold-dim); border-radius: 40px;
   background: rgba(20, 8, 6, 0.55); animation: beginPulse 1.6s ease-in-out infinite; touch-action: manipulation; }
 @keyframes beginPulse { 50% { box-shadow: 0 0 30px rgba(255, 140, 50, 0.6); border-color: var(--gold); } }
+#btn-hearth { display: block; margin: 16px auto 0; padding: 10px 26px; font: 700 13px 'Cinzel', serif; letter-spacing: 0.2em; text-transform: uppercase; color: #cbbba8; background: rgba(20, 8, 6, 0.45); border: 1px solid rgba(200, 160, 110, 0.3); border-radius: 30px; touch-action: manipulation; }
+.nextbar { height: 6px; width: min(260px, 70%); margin: 4px auto 0; border-radius: 4px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.nextbar i { display: block; height: 100%; background: linear-gradient(90deg, #7a5cff, var(--glass)); }
 #title-note { margin-top: 26px; font-size: 13px; color: rgba(234, 223, 206, 0.5); letter-spacing: 0.06em; }
 

@@ -2,10 +2,12 @@
 import { G, T } from './state.js';
 import { drawSprite, spriteReady, dirIndex, spriteAnchor, entityFrame, hasFrame } from './sprites.js';
 import { TAU, clamp, lerp, rand, randInt, chance, pick, angDiff, angTo, angApproach, dist, compact, mix, damp } from './util.js';
-import { fx, sparks, embers, smoke, shake, drawGlow, drawFlame, shadow, flashLight, light, up, kick, springSq, sqX, sqY } from './gfx.js';
+import { fx, sparks, embers, smoke, shake, hitstop, drawGlow, drawFlame, shadow, flashLight, light, up, kick, springSq, sqX, sqY } from './gfx.js';
 import { moveEntity, lineClear, flowDir, inHazard, randomFloorPoint, resolveCircle, tileAt, FLOOR } from './world.js';
-import { damagePlayer, damageEnemy, healPlayer, telegraph, bullet, updateStatuses, killEnemy, explosion, spawnZone } from './combat.js';
+import { damagePlayer, damageEnemy, healPlayer, telegraph, bullet, updateStatuses, killEnemy, explosion, spawnZone, stun } from './combat.js';
 import { has } from './boons.js';
+import { AFFIXES, TWISTS, initAffix, tickAffix, slam, blastDmg } from './twists.js';
+import { goreHit } from './gore.js';
 import { audio } from './audio.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -168,7 +170,7 @@ function* bloatBrain(e) {
   setState(e, 'windup');
   e.fused = true;
   audio.sfx('telegraph', { pitch: 1.3 });
-  telegraph({ x: e.x, y: e.y, r: 90, dur: 0.7, dmg: 22 * e.dmg, hurtEnemies: 40, persist: true, color: '#c8ff4a', onFire: (t) => { explosion(t.x, t.y, 90, '#c8ff4a'); } });
+  telegraph({ x: e.x, y: e.y, r: 90, dur: 0.7, dmg: 22 * e.dmg, hurtEnemies: blastDmg(40), persist: true, color: '#c8ff4a', onFire: (t) => { explosion(t.x, t.y, 90, '#c8ff4a'); } });
   yield* wait(e, 0.7);
   e.exploded = true;
   killEnemy(e, {});
@@ -331,7 +333,7 @@ function* execBrain(e) {
       while (dt2 > 0) {
         const dt = yield; dt2 -= dt;
         moveEntity(G.room, e, Math.cos(e.lockAng) * 1000 * dt, Math.sin(e.lockAng) * 1000 * dt);
-        if (!hit && touching(e, 12)) hit = damagePlayer(18 * e.dmg, { x: e.x, y: e.y }) || true;
+        if (!hit && touching(e, 12)) hit = damagePlayer(15 * e.dmg, { x: e.x, y: e.y }) || true;
       }
       yield* wait(e, 0.22);
     }
@@ -559,11 +561,13 @@ export function spawnEnemy(type, x, y, o = {}) {
   const run = G.run;
   const hs = (run ? run.hpScale : 1), ds = (run ? run.dmgScale : 1);
   const elite = !!o.elite;
-  const hp = Math.round(def.hp * hs * (elite ? 1.9 : 1) * (o.hpMul || 1));
+  const tw = run && !def.boss && TWISTS[run.twist] || {};      // the chamber's twist, if it has one
+  const size = (elite ? 1.22 : 1) * (o.size || 1) * (elite ? 1 : tw.size || 1);
+  const hp = Math.round(def.hp * hs * (elite ? 1.9 : 1) * (o.hpMul || 1) * (elite ? 1 : tw.hp || 1));
   const e = {
     def, type: def.id, name: def.name, x, y, vx: 0, vy: 0, kx: 0, ky: 0,
-    r: def.r * (elite ? 1.22 : 1), hp, maxHp: hp, armor: elite ? Math.round(hp * 0.4) : (def.armor ? Math.round(def.armor * hs) : 0), maxArmor: 0,
-    speed: def.speed * (run ? run.speedScale : 1) * (elite ? 1.08 : 1), mass: def.mass * (elite ? 1.6 : 1), dmg: ds * (elite ? 1.2 : 1),
+    r: def.r * size, scale: size, hp, maxHp: hp, armor: elite ? Math.round(hp * 0.4) : (def.armor ? Math.round(def.armor * hs) : 0), maxArmor: 0,
+    speed: def.speed * (run ? run.speedScale : 1) * (elite ? 1.08 : 1) * (tw.speed || 1), mass: def.mass * (elite ? 1.6 : tw.size > 1 ? 1.5 : 1), dmg: ds * (elite ? 1.2 : tw.dmg || 1),
     color: def.color, bodyColor: def.body, cinders: o.minion ? [0, 1] : def.cinders, flying: !!def.flying, shield: !!def.shield, boss: !!def.boss,
     interruptible: !!def.interruptible, elite, facing: Math.PI / 2, state: 'idle', stateT: 0, anim: rand(10), flash: 0,
     spawnT: o.delay === undefined ? 0.7 : o.delay, spawnDur: o.delay === undefined ? 0.7 : Math.max(0.01, o.delay), strafe: chance(0.5) ? 1 : -1,
@@ -571,6 +575,7 @@ export function spawnEnemy(type, x, y, o = {}) {
     onDeath: def.onDeath, onHurt: def.onHurt,
   };
   e.maxArmor = e.armor;
+  if (elite && o.affix) initAffix(e, o.affix);
   e.brain = def.brain(e); e.brain.next();
   G.enemies.push(e);
   if (e.spawnT > 0) audio.sfx('enemySpawn', { volume: 0.5 });
@@ -579,7 +584,7 @@ export function spawnEnemy(type, x, y, o = {}) {
 ENEMIES.bloat.onDeath = (e) => {
   if (e.exploded) return;
   // popped early: a short-fused blast where it fell
-  telegraph({ x: e.x, y: e.y, r: 80, dur: 0.5, dmg: 16 * e.dmg, hurtEnemies: 40, persist: true, color: '#c8ff4a', onFire: (t) => explosion(t.x, t.y, 80, '#c8ff4a') });
+  telegraph({ x: e.x, y: e.y, r: 80, dur: 0.5, dmg: 14 * e.dmg, hurtEnemies: blastDmg(40), persist: true, color: '#c8ff4a', onFire: (t) => explosion(t.x, t.y, 80, '#c8ff4a') });
 };
 
 export function updateEnemies(dt) {
@@ -612,7 +617,31 @@ export function updateEnemies(dt) {
     // knockback
     if (e.dummy) e.kx = e.ky = 0;
     if (e.kx || e.ky) {
-      moveEntity(room, e, e.kx * dt, e.ky * dt);
+      const sp = Math.hypot(e.kx, e.ky), ox = e.x, oy = e.y;
+      const blocked = moveEntity(room, e, e.kx * dt, e.ky * dt);
+      if (sp > 240 && !e.boss && !(e.slamT > G.time)) {
+        if (blocked && dist(ox, oy, e.x, e.y) < sp * dt * 0.6) {
+          // thrown into a wall: it splats, and is dazed for a moment
+          e.slamT = G.time + 0.7;
+          const d = slam(e, sp), a = Math.atan2(e.ky, e.kx);
+          goreHit(e, d, { angle: a + Math.PI, heavy: true });
+          e.kx *= -0.25; e.ky *= -0.25; kick(e, 9); shake(4); hitstop(0.035);
+          damageEnemy(e, d, { kind: 'aoe', noProc: true, color: '#ffe9b0', angle: a });
+          stun(e, 0.45);
+        } else for (let j = 0; j < list.length; j++) {
+          // thrown into another foe: both take the knock, and the second one goes flying in turn
+          const o = list[j];
+          if (o === e || o.dead || o.boss || o.dummy || o.spawnT > 0 || o.untargetable || o.slamT > G.time || dist(e.x, e.y, o.x, o.y) > e.r + o.r + 3) continue;
+          e.slamT = G.time + 0.5; o.slamT = G.time + 0.12;
+          const d = slam(e, sp, o), a = Math.atan2(o.y - e.y, o.x - e.x), k = 0.75 / Math.max(0.8, o.mass);
+          if (!(o.armor > 0)) { o.kx += Math.cos(a) * sp * k; o.ky += Math.sin(a) * sp * k; }
+          e.kx *= 0.3; e.ky *= 0.3; kick(e, 5); kick(o, 6); hitstop(0.03);
+          damageEnemy(o, d, { kind: 'aoe', noProc: true, color: '#ffe9b0', angle: a });
+          if (!e.dead) damageEnemy(e, d, { kind: 'aoe', noProc: true, color: '#ffe9b0', angle: a });
+          break;
+        }
+        if (e.dead) continue;
+      }
       const k = Math.max(0, 1 - 7 * dt); e.kx *= k; e.ky *= k;
       if (Math.abs(e.kx) + Math.abs(e.ky) < 4) { e.kx = 0; e.ky = 0; }
     }
@@ -628,7 +657,8 @@ export function updateEnemies(dt) {
     }
     e.moving = false;
     const comfort = e.chill > 0 && has('i_comfort') ? 0.8 : 1;
-    const r = e.brain.next(dt * slow * comfort);
+    if (e.affix) tickAffix(e, dt);
+    const r = e.brain.next(dt * slow * comfort * (e.haste || 1));
     if (r.done && !e.dead) { e.brain = e.def.brain(e); e.brain.next(); }
     if (e.dead) continue;
     if (!e.moving) { e.vx *= 0.8; e.vy *= 0.8; }
@@ -692,13 +722,13 @@ export function drawEnemy(c, e) {
   const flash = e.flash > 0;
   const C = flash ? () => '#ffffff' : frozen ? (col) => mix(col, '#bfeeff', 0.62) : e.chill > 2 ? (col) => mix(col, '#8fd8ff', 0.25) : (col) => col;
   if (!e.untargetable) shadow(c, e.x, e.y + 1, e.r * (e.flying ? 0.75 : 1.05), e.r * 0.4, e.flying ? 0.25 : 0.4);
-  if (e.elite) { c.globalCompositeOperation = 'lighter'; drawGlow(c, e.x, e.y - e.r, e.r * 3, '#ffd54a', 0.22 + 0.08 * Math.sin(t * 6)); c.globalCompositeOperation = 'source-over'; }
+  if (e.elite) { c.globalCompositeOperation = 'lighter'; const ac = e.affix ? AFFIXES[e.affix].color : '#ffd54a'; drawGlow(c, e.x, e.y - e.r, e.r * 3.2, ac, 0.3 + 0.1 * Math.sin(t * 6)); c.strokeStyle = ac; c.lineWidth = 2; c.globalAlpha = 0.75; c.setLineDash([9, 6]); c.lineDashOffset = -t * 22; c.beginPath(); c.ellipse(e.x, e.y + 1, e.r * 1.5, e.r * 0.78, 0, 0, TAU); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
   if (e.state === 'windup' && !frozen) {
     c.globalCompositeOperation = 'lighter';
     drawGlow(c, e.x, e.y - e.r, e.r * 2.8, '#ff3a2a', 0.3 + 0.3 * Math.abs(Math.sin(e.stateT * 16)));
     c.globalCompositeOperation = 'source-over';
   }
-  const sc = e.elite ? 1.22 : 1;
+  const sc = e.scale || 1;
   c.save();
   c.translate(e.x, e.y);
   const sq = e.sq || 0, br = frozen ? 0 : Math.sin(e.anim * 3.1 + e.r) * 0.022;
@@ -901,6 +931,12 @@ export function drawEnemyBar(c, e) {
   c.fillStyle = 'rgba(8,4,10,0.85)'; c.fillRect(x - 1, y - 1, w + 2, 6);
   c.fillStyle = '#ff3a4a'; c.fillRect(x, y, w * clamp(e.hp / e.maxHp, 0, 1), 4);
   if (e.maxArmor > 0 && e.armor > 0) { c.fillStyle = '#ffd54a'; c.fillRect(x, y - 4, w * clamp(e.armor / e.maxArmor, 0, 1), 3); }
+  if (e.affix) {
+    const A = AFFIXES[e.affix];
+    c.font = '700 9px Cinzel, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    c.lineWidth = 3; c.strokeStyle = 'rgba(8,4,10,0.9)'; c.strokeText(A.name.toUpperCase(), e.x, y - 11);
+    c.fillStyle = A.color; c.fillText(A.name.toUpperCase(), e.x, y - 11);
+  }
 }
 
 // Each draw function works in local space: origin at the feet, +y down.

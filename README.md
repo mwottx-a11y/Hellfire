@@ -20,8 +20,10 @@ python3 -m http.server 8000
 It can also be hosted as-is on GitHub Pages or any static host. On a phone, use "Add to Home
 Screen" for a full-screen app.
 
-It plays in either orientation, but the rooms are wider than they are tall, so **landscape shows much
-more of them**. Held upright, a phone gets a small "turn sideways" tip at the hearth that can be dismissed.
+It always plays in **landscape**: held upright, the whole game is turned sideways on the screen.
+
+A descent is saved at every chamber door and again when a chamber is won, so the game can be closed at any
+time: the title screen and the Gate Below then offer to continue it.
 
 ### Controls
 
@@ -40,7 +42,7 @@ Touch play auto-aims at the nearest foe. With a mouse you aim with the cursor. M
 pushing the stick up walks Wick up the screen, whichever way that is in the room.
 
 On a touch screen the five action buttons can be moved and resized: **Pause → Controls → Move & resize buttons**, then drag
-each one to where your thumb rests. Portrait and landscape keep separate layouts, and the movement area switches to whichever
+each one to where your thumb rests. The movement area switches to whichever
 side the attack button is not on, so dragging the buttons to the left gives a left-handed layout.
 
 ## The loop
@@ -67,6 +69,11 @@ side the attack button is not on, so dragging the buttons to the left gives a le
   - **III, the Lightless Deep**: the Ossuary Dunes, the Crimson Maw, the Lightless Throne
     (Ossira, Gullet, Nox).
 - **Rats and moths** share every room. They run from you and go splat if you catch them.
+- **Fighting well pays.** Dash *through* a blow for a **close call**: a burst of Wrath, and your next strike is a sure
+  critical. Knock foes into walls, or into each other, to hurt them. Chains of quick kills feed Wrath and drop healing.
+  Close-range weapons are **braced**: less damage taken mid-swing.
+- **Elites** carry one of six traits (Molten, Crackling, Frenzied, Nesting, Fuming, Gilded), and some doors lead to a
+  **twisted** chamber (Swarm, Powder Keg, Gold Fever, Overgrown, Crockery), shown on the door and better paid.
 - **Boons** come from five exiled patrons (fire, storm, frost, shadow, blood). Each can rewrite
   your Attack, Special, Dash or Cast, or grant a passive blessing. Holding boons from two patrons
   unlocks their Pact. Boons come in four rarities and can be stoked to higher levels.

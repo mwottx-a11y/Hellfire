@@ -28,8 +28,8 @@ export const BOSS_IDS = CIRCLES.flatMap((c) => c.bosses);
 
 // How much harder, and richer, each Circle is. A Circle starts from a fresh build, so its first realm sits a little
 // above Circle I's first realm and its last realm well above Circle I's last; Reliquary ranks bridge the gap.
-export const CIRCLE_HP = [1, 1.45, 1.95];
-export const CIRCLE_DMG = [1, 1.22, 1.45];
+export const CIRCLE_HP = [1, 1.55, 2.2];
+export const CIRCLE_DMG = [1, 1.4, 1.75];
 export const CIRCLE_GLASS = [1, 1.6, 2.3];
 export const CIRCLE_BUDGET = [0, 2.2, 4.4];
 

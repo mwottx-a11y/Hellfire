@@ -475,6 +475,14 @@ const texts = [];
 export function floatText(x, y, text, color = '#fff', size = 16, o) {
   if (texts.length > 40) texts.shift();
   const t = { x: isoX(x, y) + rand(-8, 8), y: isoY(x, y), vy: (o && o.vy) || -70, vx: rand(-25, 25), text: String(text), color, size, t: 0, dur: (o && o.dur) || 0.75, bold: !o || o.bold !== false };
+  // callouts (words, not damage numbers) stack upward instead of printing over one another
+  t.word = size >= 13 && /[A-Za-z]{3}/.test(t.text);
+  if (t.word) for (let n = 0; n < 4; n++) {
+    let u = null;
+    for (const v of texts) if (v.word && v.t < v.dur * 0.8 && Math.abs(v.x - t.x) < (v.text.length * v.size + t.text.length * size) * 0.36 && Math.abs(v.y - t.y) < (v.size + size) * 0.56) { u = v; break; }
+    if (!u) break;
+    t.y = u.y - (u.size + size) * 0.6; t.vx = u.vx = 0; t.vy = Math.min(t.vy, u.vy);
+  }
   texts.push(t);
   return t;
 }

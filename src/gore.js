@@ -315,7 +315,8 @@ export function goreKill(e, o = {}) {
     audio.sfx(burst ? 'pop' : 'squelch', { volume: e.boss ? 1 : burst ? 0.8 : 0.55, pitch: clamp(1.3 - e.r / 40, 0.7, 1.3) });
     if (burst && (e.boss || e.elite || G.time > wordT)) {
       wordT = G.time + 1.2;
-      floatText(...up(e.x, e.y, e.r * 2 + 34), e.boss ? 'KA-SPLOOSH!' : pick(WORDS), b.h, e.boss ? 30 : 21, { dur: 1, vy: -90 });
+      // (above the damage number that made it, not on top of it)
+      floatText(...up(e.x, e.y, e.r * 2 + 58), e.boss ? 'KA-SPLOOSH!' : pick(WORDS), b.h, e.boss ? 30 : 19, { dur: 1, vy: -100 });
     }
     if (e.boss || e.elite || (burst && chance(0.2))) screenSplat(b, e.boss ? 7 : e.elite ? 3 : 2);
   }

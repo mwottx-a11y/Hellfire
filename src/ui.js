@@ -14,6 +14,7 @@ import { resetHeld, clearInput } from './input.js';
 import { editLayout } from './layout.js';
 import { BIOMES, HUB_ROOMS } from './world.js';
 import { WRATH_MAX, WRATHS, wrathPatron } from './wrath.js';
+import { savedRun } from './runsave.js';
 
 const $ = (id) => document.getElementById(id);
 let el = {};
@@ -43,6 +44,21 @@ function close(quiet) {
 function on(node, fn, snd = 'uiTap') {
   if (!node) return;
   node.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (snd) audio.sfx(snd); fn(e); });
+}
+
+/** One line describing a saved descent. */
+const runLine = (s) => `${BIOMES[CIRCLES[s.circle].realms[s.biome]].name}, chamber ${s.room + 1} \u00b7 ${WEAPONS[s.weapon].name} \u00b7 ${Object.keys(s.boons).length} boons.`;
+/** What the soulglass in hand can buy, or how far off the next rank is: the reason to go again. */
+function spendHint() {
+  const g = G.meta.glass, open = UPGRADES.map((u) => ({ u, c: nextCost(u.id) })).filter((x) => x.c !== null).sort((a, b) => a.c - b.c);
+  if (!open.length) return '';
+  const can = open.filter((x) => x.c <= g);
+  if (can.length) {
+    const best = can.slice(-3).reverse().map((x) => esc(x.u.name)).join(', ');
+    return `<p class="note"><b style="color:var(--glass)">You can strengthen ${best}</b> at the Reliquary.</p>`;
+  }
+  const n = open[0];
+  return `<p class="note">${n.c - g} more soulglass for <b>${esc(n.u.name)}</b>.</p><div class="nextbar"><i style="width:${Math.round(clamp(g / n.c, 0, 1) * 100)}%"></i></div>`;
 }
 
 function restart(node, cls = 'hidden') { node.classList.add(cls); void node.offsetWidth; node.classList.remove(cls); }
@@ -162,7 +178,7 @@ export const ui = {
     const castK = p.castCharges < p.stats.castMax && p.castCharges < 1 ? clamp(p.castRegen / (p.stats.castRegen || 3.4), 0, 1) : 0;
     const castR = Math.round(castK * 30) / 30;
     if (last.castR !== castR) { last.castR = castR; el.bCast.style.setProperty('--cd', castR); }
-    const dashK = p.dashCharges < 1 ? clamp(1 - p.dashRegen / 0.72, 0, 1) : 0;
+    const dashK = p.dashCharges < 1 ? clamp(1 - p.dashRegen / (p.stats.dashRegen || 0.72), 0, 1) : 0;
     const dashR = Math.round(dashK * 20) / 20;
     if (last.dashR !== dashR) { last.dashR = dashR; el.bDash.style.setProperty('--cd', dashR); }
     // wrath meter (button on touch, thin bar under the health bar everywhere)
@@ -228,12 +244,13 @@ export const ui = {
     restart(b);
     clearTimeout(ui._wt); ui._wt = setTimeout(() => b.classList.add('hidden'), 1500);
   },
-  bossIntro(def) {
+  bossIntro(def, ms = 2700) {
     el.bossintro.querySelector('.bi-name').textContent = def.name.toUpperCase();
     el.bossintro.querySelector('.bi-title').textContent = def.title;
     el.bossintro.querySelector('.bi-quote').textContent = '“' + def.quote + '”';
+    el.bossintro.style.animationDuration = ms + 'ms';
     restart(el.bossintro);
-    clearTimeout(ui._it); ui._it = setTimeout(() => el.bossintro.classList.add('hidden'), 2700);
+    clearTimeout(ui._it); ui._it = setTimeout(() => el.bossintro.classList.add('hidden'), ms);
   },
 
   // -------------------------------------------------------------------------------- Boon / rune choice
@@ -348,7 +365,7 @@ export const ui = {
           : locked ? '<div class="cost no" style="text-align:right;font-size:11px;line-height:1.2">FREE THE<br>CHAINSMITH</div>'
           : `<button class="btn small ${can ? '' : 'ghost'}" data-buy="${w.id}" ${can ? '' : 'disabled'}><span class="cost" style="color:${can ? '#2a1050' : ''}"><img alt="" src="${iconURL('soulglass', 18)}">${w.cost}</span></button>`;
         return `<div class="row ${sel ? 'sel' : ''}"><img class="ic" alt="" src="${iconURL(owned ? w.icon : 'lock', 40)}">
-          <div class="tx"><div class="nm">${esc(w.name)} <span style="font-weight:400;color:#a8998f;font-size:12px">· ${esc(w.sub)}</span></div><div class="ds">${esc(w.desc)}</div><div class="ds" style="color:#d8a070">${esc(w.special)}</div>${locked ? '<div class="ds" style="color:#ff9a4a">Ilsa can forge this once she is free. She is held in the Cinder Vaults.</div>' : ''}</div>${btn}</div>`;
+          <div class="tx"><div class="nm">${esc(w.name)} <span style="font-weight:400;color:#a8998f;font-size:12px">· ${esc(w.sub)}</span></div><div class="ds">${esc(w.desc)}</div><div class="ds" style="color:#d8a070">${esc(w.special)}</div>${w.melee ? '<div class="ds" style="color:#9fc4d8">Braced: 28% less damage taken mid-swing.</div>' : ''}${locked ? '<div class="ds" style="color:#ff9a4a">Ilsa can forge this once she is free. She is held in the Cinder Vaults.</div>' : ''}</div>${btn}</div>`;
       }).join('');
       const root = open(`<div class="panel" style="--c:#ffb35a">
         <div class="p-head"><img class="hicon" alt="" src="${iconURL('swords', 44)}"><div class="grow"><h2>The Armory</h2><div class="sub">Choose your weapon</div></div><div class="purse"><img alt="" src="${iconURL('soulglass', 24)}">${m.glass}</div></div>
@@ -364,7 +381,7 @@ export const ui = {
 
   gate() {
     const render = (quiet) => {
-      const m = G.meta, w = WEAPONS[m.weapon];
+      const m = G.meta, w = WEAPONS[m.weapon], sv = savedRun();
       const pm = penanceMods(m.penance || 0);
       const M = MEMENTOS[m.memento];
       const mrow = M ? `<div class="row" style="margin-top:7px"><img class="ic" alt="" src="${iconURL(M.icon, 40, { color: M.color })}"><div class="tx"><div class="nm">${esc(M.name)}</div><div class="ds">${esc(M.desc)}${m.mementos.length > 1 ? ' <i style="color:#a8998f">Change it at the Shrine.</i>' : ''}</div></div></div>` : '';
@@ -389,13 +406,15 @@ export const ui = {
           ${pen}
           <div class="stats" style="margin-top:12px"><div>Descents <b>${m.runs}</b></div><div>Victories <b>${m.wins}</b></div><div>Foes slain <b>${m.stats.kills}</b></div><div>Best time <b>${m.bestTime ? fmtTime(m.bestTime) : '—'}</b></div></div>
         </div>
-        <div class="p-foot"><button class="btn ghost" id="x">Not yet</button><button class="btn" id="go">Descend</button></div></div>`, { quiet });
+        ${sv ? `<p class="note">${esc(runLine(sv))} Descending anew lets it go out.</p>` : ''}
+        <div class="p-foot"><button class="btn ghost" id="x">Not yet</button>${sv ? '<button class="btn" id="cont">Continue</button>' : ''}<button class="btn${sv ? ' ghost' : ''}" id="go">Descend${sv ? ' anew' : ''}</button></div></div>`, { quiet });
       on(root.querySelector('#x'), () => close());
+      on(root.querySelector('#cont'), () => { close(true); hooks.resumeRun(); }, 'boonGet');
       on(root.querySelector('#go'), () => { close(true); hooks.startRun(ci); }, 'boonGet');
       root.querySelectorAll('[data-circle]').forEach((b) => on(b, () => { m.gateCircle = +b.dataset.circle; saveMeta(); residentCircle(m.gateCircle, false); render(true); }, 'uiSelect'));
       on(root.querySelector('#pm'), () => { m.penance = Math.max(0, (m.penance || 0) - 1); saveMeta(); render(true); });
       on(root.querySelector('#pp'), () => { m.penance = Math.min(m.maxPenance || 0, (m.penance || 0) + 1); saveMeta(); render(true); });
-      panelKeys = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'Enter' || e.key.toLowerCase() === 'e') { close(true); audio.sfx('boonGet'); hooks.startRun(ci); } };
+      panelKeys = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'Enter' || e.key.toLowerCase() === 'e') { close(true); audio.sfx('boonGet'); if (sv) hooks.resumeRun(); else hooks.startRun(ci); } };
     };
     render();
   },
@@ -528,7 +547,7 @@ export const ui = {
         <div class="stats" style="margin-top:10px"><div>Time <b>${fmtTime(run.time)}</b></div><div>Slain <b>${run.kills}</b></div><div>Rerolls <b>${run.rerolls}</b></div><div>Second Wind <b>${run.secondWind}</b></div></div>`;
     }
     const root = open(`<div class="panel" style="--c:#ffe9b0">
-      <div class="p-head"><img class="hicon" alt="" src="${iconURL('pause', 44)}"><div class="grow"><h2>Paused</h2></div></div>
+      <div class="p-head"><img class="hicon" alt="" src="${iconURL('pause', 44)}"><div class="grow"><h2>Paused</h2>${run ? '<div class="sub">Your descent is kept at every chamber door. You can close the game and come back.</div>' : ''}</div></div>
       <div class="p-body scroll">
         ${build}
         <div class="sec">Settings</div>
@@ -569,11 +588,12 @@ export const ui = {
         <p class="lead">${lines[(Math.random() * lines.length) | 0]}</p>
         <div class="stats"><div>Reached <b>${esc(s.realm.replace('The ', ''))} ${s.room}</b></div><div>Time <b>${fmtTime(s.time)}</b></div><div>Foes slain <b>${s.kills}</b></div><div>Boons <b>${s.boons}</b></div><div>Damage dealt <b>${s.dmg}</b></div><div>Weapon <b>${esc(s.weapon)}</b></div></div>
         <div class="glassgain"><img alt="" src="${iconURL('soulglass', 26)}">+${s.glass} soulglass carried home</div>
-        <p class="note">Spend it at the Reliquary to grow stronger for good.</p>
+        ${spendHint()}
       </div>
-      <div class="p-foot"><button class="btn" id="x">Return to the Hearth</button></div></div>`, { quiet: true });
+      <div class="p-foot"><button class="btn ghost" id="again">Descend again</button><button class="btn" id="x">Return to the Hearth</button></div></div>`, { quiet: true });
     const go = () => { close(true); hooks.abandonRun(); };
     on(root.querySelector('#x'), go);
+    on(root.querySelector('#again'), () => { close(true); hooks.startRun(s.circle || 0); }, 'boonGet');
     panelKeys = (e) => { if (e.key === 'Enter' || e.key === ' ' || e.key.toLowerCase() === 'e') go(); };
   },
   victory(s) {
@@ -586,35 +606,45 @@ export const ui = {
         <div class="glassgain"><img alt="" src="${iconURL('soulglass', 26)}">+${s.glass} soulglass</div>
         <p class="note">Penance ${Math.min(10, s.penance + 1)} is now open at the Gate: a harder descent, richer in soulglass.</p>
       </div>
-      <div class="p-foot"><button class="btn" id="x">Return to the Hearth</button></div></div>`, { quiet: true });
+      <div class="p-foot"><button class="btn ghost" id="again">Descend again</button><button class="btn" id="x">Return to the Hearth</button></div></div>`, { quiet: true });
     const go = () => { close(true); hooks.abandonRun(); };
     on(root.querySelector('#x'), go);
+    on(root.querySelector('#again'), () => { close(true); hooks.startRun(s.circle || 0); }, 'boonGet');
     panelKeys = (e) => { if (e.key === 'Enter') go(); };
   },
 
   // -------------------------------------------------------------------------------- Title
   /** `unlock` runs inside the tap itself (audio needs that); `onBegin` runs once `ready` has settled too. */
   title(onBegin, unlock, ready) {
-    const btn = $('btn-begin');
+    const btn = $('btn-begin'), s = savedRun();
     if (!document.body.classList.contains('touch')) btn.textContent = 'Click to begin';
+    if (s) {
+      // a descent was cut short: offer it first, with the Hearth as the second choice
+      btn.textContent = 'Continue the descent';
+      const h = document.createElement('button');
+      h.id = 'btn-hearth'; h.textContent = 'To the Hearth';
+      btn.after(h);
+      $('title-note').textContent = runLine(s);
+    }
     let done = false, loaded = !ready;
     if (ready) ready.then(() => { loaded = true; });
-    const go = (e) => {
+    const go = (e, hearth) => {
       if (done) return; done = true;
-      if (e) e.preventDefault();
+      if (e) { e.preventDefault(); e.stopPropagation(); }
       if (unlock) unlock();
       lockLandscape();
       const fin = () => {
         el.title.classList.add('out');
         setTimeout(() => el.title.classList.add('hidden'), 700);
-        onBegin();
+        onBegin(!!s && !hearth);
       };
       if (loaded) return fin();
       btn.textContent = 'Kindling\u2026';
       Promise.race([ready, new Promise((r) => setTimeout(r, 6000))]).then(fin);
     };
-    btn.addEventListener('click', go);
-    el.title.addEventListener('click', go);
+    btn.addEventListener('click', (e) => go(e));
+    if (s) $('btn-hearth').addEventListener('click', (e) => go(e, true));
+    else el.title.addEventListener('click', (e) => go(e));
     window.addEventListener('keydown', (e) => { if (!done && (e.key === 'Enter' || e.key === ' ')) go(e); });
   },
   isOpen: () => G.uiOpen,
